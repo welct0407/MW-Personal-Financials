@@ -740,8 +740,12 @@ for (const language of ['en', 'th'] as const) {
     await other(page, async samsPage => {await open(samsPage, sam, 'accounts', [alex]); await make(samsPage, 'Yen', 'JPY', 'cash', large)});
     await open(page, alex, 'accounts', [sam]);
     await make(page, 'Everyday', 'THB', 'bank', '9999999999.99');
-    await whole('accounts and the saved message');
     await make(page, 'Tokyo', 'JPY', 'cash', large);
+    // The sheet closes before the list has the new accounts, and only an amount without satang is in the message.
+    await expect(row(page, 'Everyday')).toContainText('10,000,000,000 THB');
+    await expect(row(page, 'Tokyo')).toContainText('999,999,999,999 JPY');
+    await expect(status(page, '999,999,999,999 JPY')).toBeVisible();
+    await whole('accounts and the saved message');
     // A foreign expense, with every amount as large as it can be.
     await page.locator('.add-button').click();
     await sheet(page).locator('.chooses select').selectOption('JPY');
@@ -780,6 +784,7 @@ for (const language of ['en', 'th'] as const) {
     await page.locator('.action-sheet-destructive').click();
     await done(page);
     await main.getByRole('switch').check();
+    await expect(row(page, 'Everyday')).toContainText('10,000,000,000 THB');
     await whole('archived');
     await page.goto('/#settings');
     await main.locator(`#view-${sam.userId}`).click();

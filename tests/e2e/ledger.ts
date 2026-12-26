@@ -52,11 +52,22 @@ export async function other<T>(page: Page, use: (page: Page) => Promise<T>): Pro
   try { return await use(opened); } finally { await opened.unrouteAll({behavior: 'ignoreErrors'}); await context.close(); }
 }
 
-/** Amounts on the screen that are split over two lines, or do not fit what they stand in. */
-export const brokenAmounts = (page: Page) => page.evaluate(() => {
+/**
+ * Amounts on the screen that are split over two lines, or do not fit what they stand in. It measures at once, so first
+ * wait for the amounts. The code of a test's own currency is random and takes room beside the amount: while measuring,
+ * the given codes are WWW, the widest one, so the result is the same every time.
+ */
+export const brokenAmounts = (page: Page, codes: string[] = []) => page.evaluate(codes => {
   const front = document.querySelector('dialog.action-sheet:modal') ?? document.querySelector('dialog:modal') ?? document.body, broken: string[] = [];
   let found = 0;
-  const texts = document.createTreeWalker(front, NodeFilter.SHOW_TEXT);
+  const texts = document.createTreeWalker(front, NodeFilter.SHOW_TEXT), swapped: [Text, string][] = [];
+  for (const code of codes) {
+    for (texts.currentNode = front; texts.nextNode();) {
+      const node = texts.currentNode as Text;
+      if (node.data.includes(code)) {swapped.push([node, node.data]); node.data = node.data.replaceAll(code, 'WWW')}
+    }
+  }
+  texts.currentNode = front;
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
     const text = node.nodeValue ?? '', parent = node.parentElement;
     if (!parent?.checkVisibility() || parent.closest('.visually-hidden, option')) continue;
@@ -74,5 +85,6 @@ export const brokenAmounts = (page: Page) => page.evaluate(() => {
     found++;
     if (input.scrollWidth > input.clientWidth) broken.push(`${input.value} in a field, ${input.scrollWidth} in ${input.clientWidth} px`);
   }
+  for (const [node, data] of swapped.reverse()) node.data = data;
   return {found: found > 0, broken};
-});
+}, codes);

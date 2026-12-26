@@ -273,7 +273,7 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .amount input:focus-visible,.choices :focus-visible,.chooses select:focus-visible { outline: none }
 .amount:has(>input:focus-visible),.chooses:has(:focus-visible) { outline: 3px solid var(--tint); outline-offset: -3px; border-radius: 22px }
 .choices label:has(:focus-visible) { outline: 3px solid var(--tint); outline-offset: 2px }
-.amount-value { font-size: min(1em,6.5vw); flex: 1 1 max(8rem,var(--chars)*.62em + 3.2em); max-width: 100%; display: flex; align-items: center; gap: 8px; min-width: 0 }
+.amount-value { font-size: min(1em,6vw); flex: 1 1 max(8rem,var(--chars)*.62em + 3.2em); max-width: 100%; display: flex; align-items: center; gap: 8px; min-width: 0 }
 .amount-value input { flex: 1; width: 0; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--label); font: inherit; text-align: right; font-variant-numeric: tabular-nums }
 .field:has(>select)>label,.field.wide>label { min-width: 0 }
 .topbar .secondary-button { font-size: var(--type-bar-title) }

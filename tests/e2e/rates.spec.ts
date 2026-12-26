@@ -611,7 +611,7 @@ for (const language of ['en', 'th'] as const) {
         await page.setViewportSize({width, height: 750});
         await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
         const at = `${where}, ${width} px, text ${size || '100%'}`;
-        expect(await brokenAmounts(page), at).toEqual({found: true, broken: []});
+        expect(await brokenAmounts(page, [code, whole]), at).toEqual({found: true, broken: []});
         expect(await page.evaluate(() => {
           const front = document.querySelector('dialog:modal') ?? document.body;
           const small = [...front.querySelectorAll('button, a, select, input[type=text]')].filter(node => node.checkVisibility() && !node.closest('footer')).filter(node => {const {width, height} = node.getBoundingClientRect(); return width < 43.9 || height < 43.9}).map(node => node.textContent);
@@ -666,7 +666,7 @@ test('estimates fit a small phone at twice the text size, and Confirm stands bes
   for (const [width, size] of [[320, ''], [320, '212.5%'], [440, ''], [820, ''], [1180, '']] as const) {
     await page.setViewportSize({width, height: 750});
     await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
-    expect(await brokenAmounts(page), `${width} ${size}`).toEqual({found: true, broken: []});
+    expect(await brokenAmounts(page, [code]), `${width} ${size}`).toEqual({found: true, broken: []});
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const [line, confirm] = await box();
     if (!line || !confirm) throw new Error('No box');

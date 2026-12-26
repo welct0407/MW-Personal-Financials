@@ -23,7 +23,8 @@ Build batch B3: shared exchange rates, the baht value of foreign accounts, a lis
 | Independent review (Chase) | Server: no High or Medium; two Low, both fixed (lock limit, removed rates). Suggested amounts equal an independent model in 60,000 random cases. Screens: no defects |
 | Compatibility | The website now online (5057025): 47 of 47 browser tests against the new API and V3. The API now online on V3: 72 of 73; the one failure is a fixed list of readable views that lacks the new one |
 | Screen review (Echo) | One must fix and three should fix, all fixed; pages of 320 to 1920 px, 200% text, English and Thai, light and dark |
-| GitHub run | See the next commit or the branch's runs; it adds WebKit |
+| GitHub run 52016667953 (231d82d) | Success, 223 passed and 15 skipped, but two browser tests only on the second try. One measured before the list was drawn (test corrected). The other found that a rate field had too little room beside a currency code with wide letters at the largest text size on a 320 px screen: the size limit in `style.css` went from 6.5vw to 6vw, and the test now always uses the widest code |
+| GitHub run on the correction | See the branch's runs |
 
 ## Not run
 - Applying V3 or releasing B3 online: needs the owner's go-ahead.
