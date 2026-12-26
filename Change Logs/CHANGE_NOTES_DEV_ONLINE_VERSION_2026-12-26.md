@@ -31,6 +31,7 @@ Prepare the online DEV version of MW Wallet at `dev-wallet.mw-credit.com`. Prepa
 | Final checks after all fixes | `check` 48, `build:prod`, `test:db` 73, live-database script test, `test:e2e` 47 on Chromium, `npm audit` 0: all pass |
 | GitHub run 51992048845 on `2540350` | Pass: 48 unit, 73 database, live-database script test, 173 browser tests passed and 15 skipped (5 Chromium-only tests in 3 WebKit setups) |
 | Second review of the database script (Chase) | No defects |
+| GitHub run 52001968440 on `de99b18` | Pass: check, database, browser tests |
 
 ## Created online (26 December 2026)
 | Step | Result |
@@ -43,6 +44,8 @@ Prepare the online DEV version of MW Wallet at `dev-wallet.mw-credit.com`. Prepa
 | DNS, in MW-Credit-App | 2 added: CNAME and certificate TXT |
 | Shared sign-in list, in MW-Credit-App | Exactly two addresses added, none removed; every other sign-in setting identical before and after |
 | Website | Hosting version `3cf17f2f4367da08`, build `f4c6d6e0c163d5451d0aabbf`; headers as designed; the button opens Google's sign-in window in Chromium |
+| The two people | Entered from a private file, deleted afterwards; one is the super user |
+| Certificate | Valid; `https://dev-wallet.mw-credit.com` answers 200 since 20:16 UTC |
 
 Loan app: databases, roles, memberships and settings on the shared server were compared before and after the database step and are identical; both its sites answer 200.
 
@@ -51,15 +54,13 @@ Loan app: databases, roles, memberships and settings on the shared server were c
 - The first image build was refused because `$PROJECT_ID` in `_IMAGE` was not filled in. The name was passed in full; `cloudbuild.yaml` now has it written out.
 
 ## Not done yet
-- The two people are not entered: the owner has not given the names to show. Until then nobody can sign in, and the API's own database connection is unproven.
-- The certificate for `dev-wallet.mw-credit.com` was still being checked by Google.
-- A real sign-in, a real iPhone or iPad.
+- A real sign-in, which also proves the API's own database connection, on a real iPhone or iPad.
 
 ## Recovery
 `infrastructure/README.md` holds the way back for a release and the complete undo of DEV.
 
 ## Open questions
-The names to show for the two people.
+None.
 
 ## Remaining work
-Enter the two people, then sign in on a real iPhone. Merge the two shared changes in MW-Credit-App, or a later apply there would remove them.
+The owner signs in on a real iPhone. Merge the two shared changes in MW-Credit-App, or a later apply there would remove them.
