@@ -1,14 +1,16 @@
 import {useState} from 'react';
 import type {Category, Kind} from './api.ts';
-import {ArchivedGroup, ArchivedNotice, archiving, categoryName} from './archive.tsx';
+import {ArchivedGroup, ArchivedNotice, archiving} from './archive.tsx';
 import {Sheet} from './dialogs.tsx';
 import {cleanName, Group, Segments, SwitchRow, TextField, Trouble} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
+import {categoryName} from './money.tsx';
 import {problemText, useSaving, useSession} from './session.tsx';
+import {useSay} from './wording.ts';
 
 export function Categories({adding, setAdding}: {adding: boolean; setAdding: (adding: boolean) => void}) {
-  const {language, t} = useLanguage();
+  const {language, t} = useLanguage(), say = useSay();
   const {categories} = useSession();
   const [kind, setKind] = useState<Kind>('expense');
   const [editing, setEditing] = useState<Category | null>(null), [archived, setArchived] = useState<Category | null>(null), [showArchived, setShowArchived] = useState(false);
@@ -20,6 +22,7 @@ export function Categories({adding, setAdding}: {adding: boolean; setAdding: (ad
   return <>
     <ArchivedNotice item={archived} done={() => setArchived(null)}/>
     <Segments label={t('Kind', 'ชนิด')} value={kind} options={[['expense', t('Expense', 'รายจ่าย')], ['income', t('Income', 'รายรับ')]]} change={value => {setArchived(null); setKind(value)}}/>
+    <p className="note note-above">{say('categoriesShared')}</p>
     {live.length > 0 && <Group list>{live.map(category => <li key={category.categoryId}><button className="row" type="button" onClick={() => {setArchived(null); setEditing(category)}}>
       <span className="row-text"><span>{name(category)}</span><small>{other(category)}</small></span><Icon name="next"/>
     </button></li>)}</Group>}

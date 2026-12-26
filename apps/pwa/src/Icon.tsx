@@ -5,6 +5,7 @@ const paths = {
   choose: 'M8 10l4-4 4 4M8 14l4 4 4-4',
   clear: 'M7 7l10 10M17 7L7 17',
   settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+  view: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
 } as const;
 /** Decoration only: the control around it carries the name. */
 export function Icon({name}: {name: keyof typeof paths}) {

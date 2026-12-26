@@ -1,16 +1,7 @@
+import type {Changed, Command} from './records.ts';
 import {codeOf, type Identity} from './sign-in.ts';
 
-export type User = {userId: string; displayName: string; email: string; defaultCurrency: string; language: 'en' | 'th'; version: number};
-export type Person = {userId: string; displayName: string};
-export type Currency = {code: string; exponent: number; nameEn: string; nameTh: string};
-export const ACCOUNT_TYPES = ['cash', 'bank', 'card', 'loan', 'other'] as const;
-export type Account = {accountId: string; name: string; accountType: (typeof ACCOUNT_TYPES)[number]; ownerUserId: string | null; currency: string; archivedAt: string | null; version: number};
-export type Kind = 'expense' | 'income';
-export type Category = {categoryId: string; kind: Kind; nameEn: string | null; nameTh: string | null; sortOrder: number; archivedAt: string | null; version: number};
-
-export type Change = {operation: string; data: Record<string, string | null>; expectedVersion?: number};
-export type Command = Change & {requestId: string};
-export type Changed = User | Account | Category;
+export * from './records.ts';
 
 /** A call that did not succeed. Status 0 means that no usable answer came back. */
 export class Problem extends Error {

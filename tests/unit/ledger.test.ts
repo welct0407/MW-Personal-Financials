@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import type {Transaction} from '../../apps/pwa/src/records.ts';
+import {extended, type Loaded, refreshed, shown} from '../../apps/pwa/src/ledger.ts';
+
+const make = (id: string, day: number, more: Partial<Transaction> = {}) => ({transactionId: id, occurredOn: `2026-01-${String(day).padStart(2, '0')}`, createdAt: '2026-02-01T00:00:00.000Z', version: 1, voidedAt: null, isEstimate: false, entries: [{lineNo: 1, accountId: 'x', amount: -1}], ...more}) as Transaction;
+const ids = (loaded: Loaded, filter = {}) => shown(loaded, filter).map(item => `${item.transactionId}${item.version}`).join(' ');
+const page = (transactions: Transaction[], nextCursor: string | null = null) => ({transactions, nextCursor});
+const changed = (...records: Transaction[]) => records.map((record, at) => ({record, at: at + 1}));
+
+test('a change appears in its place, moves or goes, without loading anything', () => {
+  const loaded = refreshed(null, page([make('c', 9), make('b', 5), make('a', 1)]), 0, {});
+  assert.equal(ids({...loaded, changed: changed(make('d', 7))}), 'c1 d1 b1 a1');
+  assert.equal(ids({...loaded, changed: changed(make('a', 20, {version: 2}))}), 'a2 c1 b1');
+  assert.equal(ids({...loaded, changed: changed(make('b', 5, {version: 2, voidedAt: 'now'}))}), 'c1 a1');
+  // The same day: the one entered last comes first.
+  assert.equal(ids({...loaded, changed: changed(make('0', 5, {createdAt: '2026-02-02T00:00:00.000Z'}))}), 'c1 01 b1 a1');
+});
+test('each list keeps only what belongs in it', () => {
+  const loaded = {rows: [], next: null, changed: changed(make('a', 1, {voidedAt: 'now'}), make('b', 2, {isEstimate: true}), make('c', 3, {entries: [{lineNo: 1, accountId: 'y', amount: 1}]}))};
+  assert.deepEqual([ids(loaded), ids(loaded, {show: 'deleted'}), ids(loaded, {show: 'estimates'}), ids(loaded, {accountId: 'y'})], ['c1 b1', 'a1', 'b1', 'c1']);
+});
+test('a change below what was loaded waits for its page', () => {
+  const loaded = {...refreshed(null, page([make('c', 9), make('b', 5)], 'more'), 0, {}), changed: changed(make('a', 1), make('d', 7))};
+  assert.equal(ids(loaded), 'c1 d1 b1');
+  assert.equal(ids(extended(loaded, page([make('a', 1), make('0', 1)]))), 'c1 d1 b1 a1 01');
+});
+test('an older answer never undoes a change', () => {
+  const before = {rows: [make('a', 1)], next: null, changed: changed(make('a', 1, {version: 2, voidedAt: 'now'}), make('b', 2))};
+  // Asked for before both changes, it still has the old row and lacks the new one.
+  assert.equal(ids(refreshed(before, page([make('a', 1)]), 0, {})), 'b1');
+  assert.equal(ids(extended(before, page([make('a', 1)]))), 'b1');
+  // Asked for after both, it is right: b was deleted elsewhere.
+  assert.equal(ids(refreshed(before, page([make('a', 1, {version: 3})]), 2, {})), 'a3');
+});
+test('loading the first page again keeps the pages below it', () => {
+  const both = extended(refreshed(null, page([make('d', 9), make('c', 7)], 'one'), 0, {}), page([make('b', 5), make('a', 1)], 'two'));
+  const again = refreshed(both, page([make('e', 10), make('d', 9)], 'zero'), 0, {});
+  assert.deepEqual([ids(again), again.next], ['e1 d1 c1 b1 a1', 'two']);
+  // c is gone within the part that the page covers.
+  const without = refreshed(both, page([make('d', 9), make('b', 5)], 'zero'), 0, {});
+  assert.deepEqual([ids(without), without.next], ['d1 b1 a1', 'two']);
+  assert.equal(ids(refreshed(both, page([make('d', 9)]), 0, {})), 'd1');
+});

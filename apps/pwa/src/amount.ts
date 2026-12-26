@@ -1,0 +1,69 @@
+/**
+ * Amounts as people type and read them, and as whole numbers in the currency's smallest unit (satang, cents, yen).
+ * Nothing here uses fractions, and nothing depends on the device: what its number format uses is passed in.
+ */
+
+/** The largest amount the database accepts. */
+export const MAX_UNITS = 999_999_999_999;
+export type Marks = {decimal: '.' | ','; group: string};
+/** A comma is a decimal point only where the device's own number format has one. Anywhere else it only groups digits. */
+export function marksOf(parts: readonly {type: string; value: string}[]): Marks {
+  const value = (type: string) => parts.find(part => part.type === type)?.value;
+  const decimal = value('decimal') === ',' ? ',' : '.', group = value('group');
+  return {decimal, group: group && group !== decimal ? group : decimal === ',' ? '.' : ','};
+}
+
+/** What a field holds: its text, what that means, and why it means nothing. An empty field has no meaning and no problem. */
+export type Amount = {text: string; units: number | null; problem: 'unclear' | 'too_big' | null};
+export const NO_AMOUNT: Amount = {text: '', units: null, problem: null};
+
+const THAI_ZERO = '๐'.charCodeAt(0);
+export const latinDigits = (text: string): string => text.replace(/[๐-๙]/g, digit => String(digit.charCodeAt(0) - THAI_ZERO));
+const grouped = (whole: string, group: string): string => whole.replace(/\B(?=(?:\d{3})+$)/g, () => group);
+
+/**
+ * Reads what stands in a field. Decimals that the currency does not have are left out. Their mark stays, or the next digit
+ * typed would join the whole number: 1.5 would become 15.
+ * `whole` is for text that arrives all at once, such as a paste. There, marks that do not fit the device's number format
+ * could mean another amount, so the text is kept as it is and has no meaning.
+ */
+export function readAmount(input: string, exponent: number, {decimal, group}: Marks, whole = false): Amount {
+  const text = latinDigits(input).trim();
+  if (whole && !fits(text, decimal)) return text ? {text: input, units: null, problem: 'unclear'} : NO_AMOUNT;
+  const at = text.indexOf(decimal), digits = (part: string) => part.replace(/\D/g, '');
+  const before = digits(at < 0 ? text : text.slice(0, at)), after = at < 0 ? '' : digits(text.slice(at + 1)).slice(0, exponent), point = at >= 0;
+  if (!before && !after) return point ? {text: `0${decimal}`, units: null, problem: null} : NO_AMOUNT;
+  const units = BigInt((before || '0') + after.padEnd(exponent, '0')), shown = grouped(before.replace(/^0+(?=\d)/, '') || '0', group) + (point ? decimal + after : '');
+  return units > MAX_UNITS ? {text: shown, units: null, problem: 'too_big'} : {text: shown, units: Number(units), problem: null};
+}
+/** What a field says once the person has left it, or chosen another currency: a mark with nothing after it goes. */
+export function settleAmount(amount: Amount, exponent: number, marks: Marks): Amount {
+  if (amount.problem === 'unclear') return amount;
+  if (amount.units === null && !amount.problem) return NO_AMOUNT;
+  const read = readAmount(amount.text, exponent, marks);
+  return read.text.endsWith(marks.decimal) ? {...read, text: read.text.slice(0, -1)} : read;
+}
+/** One number, with a currency before or after it at most, and its digits in threes where they are grouped at all. */
+function fits(text: string, decimal: string): boolean {
+  const [, number] = /^[^\d.,]*([.,]?\d(?:.*\d)?[.,]?)[^\d.,]*$/u.exec(text) ?? [];
+  if (number === undefined) return false;
+  const [front, ...rest] = number.split(decimal);
+  return rest.length < 2 && /^\d*$/.test(rest[0] ?? '') && /^(?:\d*|\d{1,3}([.,\s'’])\d{3}(?:\1\d{3})*)$/u.test(front);
+}
+
+/** An amount without its sign, with all of its currency's decimals. */
+export function writeAmount(units: number, exponent: number, {decimal, group}: Marks): string {
+  const digits = String(Math.abs(units)).padStart(exponent + 1, '0'), end = digits.length - exponent;
+  return grouped(digits.slice(0, end), group) + (exponent ? decimal + digits.slice(end) : '');
+}
+export const toAmount = (units: number, exponent: number, marks: Marks): Amount => ({text: writeAmount(units, exponent, marks), units, problem: null});
+
+/**
+ * The amount in another currency, in the proportion of an exchange really made: `from` was worth `to`. Rounded half up
+ * to the smallest unit. Null when that is not an amount that can be saved.
+ */
+export function convert(units: number, from: number, to: number): number | null {
+  if (from <= 0) return null;
+  const result = (2n * BigInt(units) * BigInt(to) + BigInt(from)) / (2n * BigInt(from));
+  return result >= 1n && result <= MAX_UNITS ? Number(result) : null;
+}

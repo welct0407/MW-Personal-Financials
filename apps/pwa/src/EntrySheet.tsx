@@ -1,0 +1,231 @@
+import {type CSSProperties, useEffect, useId, useRef, useState} from 'react';
+import type {Account, Category, Change, Kind, OtherAccount, RateHint, Transaction, TransactionPage} from './api.ts';
+import {TYPES} from './AccountList.tsx';
+import {type Amount, convert, NO_AMOUNT, settleAmount, toAmount} from './amount.ts';
+import {DeleteRow, deleting} from './BalanceSheet.tsx';
+import {ActionSheet, Sheet} from './dialogs.tsx';
+import {AmountField, AmountInput, cleanName, DayField, dayFits, Group, Segments, SelectField, SwitchRow, TextField, Trouble, useAmountProblem} from './fields.tsx';
+import {Icon} from './Icon.tsx';
+import {useLanguage} from './language.tsx';
+import {categoryName, localDay, marks, useLedger} from './money.tsx';
+import {isDeleted, problemText, useSaving, useSession} from './session.tsx';
+import {useSay, type Word} from './wording.ts';
+
+const BAHT = 'THB', CHIPS = 5;
+type EntryKind = Kind | 'transfer';
+const TITLES: Record<EntryKind, Word> = {expense: 'addExpense', income: 'addIncome', transfer: 'addTransfer'};
+const EDIT_TITLES: Partial<Record<Transaction['kind'], Word>> = {expense: 'editExpense', refund: 'editRefund', income: 'editIncome', transfer: 'editTransfer'};
+
+/** An amount the person typed. It means nothing in another currency than the one it was typed in. */
+type Typed = {value: Amount; currency: string};
+type Values = {
+  kind: EntryKind; refund: boolean; amount: Amount; currency: string; accountId: string; category: Record<Kind, string>;
+  /** Whom a transfer goes to. Empty for the person's own accounts. */
+  toUserId: string; toAccountId: string; date: string; note: string;
+  /** What the account was charged or got, or what a transfer brings, when that is in another currency. */
+  other: Typed | null; baht: Typed | null;
+  /** What the person chose with the switch. Without a choice, an amount the app worked out is an estimate. */
+  estimate: boolean | null;
+};
+
+/** The last exchange of each pair, asked once. No answer is the same as none: it never holds up the person typing. */
+function useHints(pairs: (readonly [from: string, to: string] | null)[]): (from: string, to: string) => RateHint | null | undefined {
+  const {read} = useSession(), latest = useRef(read), asked = useRef(new Set<string>());
+  latest.current = read;
+  const [hints, setHints] = useState<Record<string, RateHint | null>>({}), wanted = pairs.map(pair => pair?.join('>') ?? '').join(' ');
+  useEffect(() => {
+    for (const pair of wanted.split(' ')) {
+      if (!pair || asked.current.has(pair)) continue;
+      asked.current.add(pair);
+      const [from, to] = pair.split('>');
+      latest.current<RateHint | null>(`/api/rate-hint?${new URLSearchParams({from, to})}`).catch(() => null).then(hint => setHints(known => ({...known, [pair]: hint})));
+    }
+  }, [wanted]);
+  return (from, to) => hints[`${from}>${to}`];
+}
+
+/**
+ * The open accounts of someone else, asked for only once that person is chosen and gone with the sheet. `last` is the one
+ * a transfer went to last, when that is among this person's own latest transactions.
+ */
+function useTheirs() {
+  const {read} = useSession(), [theirs, setTheirs] = useState<{userId: string; accounts: OtherAccount[] | null; failed: boolean} | null>(null), turn = useRef(0);
+  const [last, setLast] = useState<Record<string, string | undefined>>({});
+  const findLast = async (userId: string) => {
+    const {transactions} = await read<TransactionPage>('/api/transactions?limit=50');
+    const [sent] = transactions.filter(item => item.counterpartyUserId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    setLast(known => ({...known, [userId]: sent?.entries.find(entry => entry.lineNo === 2)?.accountId}));
+  };
+  const load = async (userId: string) => {
+    const mine = ++turn.current;
+    setTheirs(userId ? {userId, accounts: null, failed: false} : null);
+    if (!userId) return;
+    try {
+      const {accounts} = await read<{accounts: OtherAccount[]}>(`/api/other-accounts?${new URLSearchParams({userId})}`);
+      if (mine === turn.current) setTheirs({userId, accounts: accounts.filter(account => !account.archivedAt), failed: false});
+    } catch { if (mine === turn.current) setTheirs({userId, accounts: null, failed: true}); }
+  };
+  // Without it the person chooses, so nothing is said when it is not found.
+  return {theirs, last, load: (userId: string) => void load(userId), findLast: (userId: string) => void findLast(userId).catch(() => {})};
+}
+
+type EntrySheetProps = {transaction?: Transaction; accountId?: string; close: () => void; saved: (record: Transaction) => void; deleted: (record: Transaction) => void};
+/** Adds or changes an expense, a refund, income or a transfer. */
+export function EntrySheet({transaction, accountId, close, saved, deleted}: EntrySheetProps) {
+  const {t} = useLanguage(), say = useSay(), {user, people, currencies} = useSession(), {accounts, accountOf, nameOf, money, exponent} = useLedger();
+  const [base, setBase] = useState(transaction ?? null), [newId] = useState(() => crypto.randomUUID()), [asking, setAsking] = useState(false);
+  const amountId = useId(), noteId = useId(), amountProblem = useAmountProblem(), {theirs, last, load, findLast} = useTheirs();
+  // Accounts used last come first, in the order they had when the sheet opened.
+  const [ordered] = useState(() => accounts.filter(account => !account.archivedAt).sort((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '') || a.name.localeCompare(b.name)));
+  const field = (units: number, currency: string): Typed => ({value: toAmount(units, exponent(currency), marks), currency});
+  const start = (from: Transaction | null): Values => {
+    if (!from) return {kind: 'expense', refund: false, amount: NO_AMOUNT, currency: user.defaultCurrency, accountId: accountId ?? ordered[0]?.accountId ?? '', category: {expense: '', income: ''}, toUserId: '', toAccountId: '', date: localDay(), note: '', other: null, baht: null, estimate: null};
+    const [line, second] = from.entries, own = accountOf(line.accountId)?.currency ?? BAHT, transfer = from.kind === 'transfer';
+    const amount = transfer ? field(-line.amount, own) : field(from.originalAmount ?? 0, from.originalCurrency ?? own);
+    // A real amount counts as typed. An estimate is worked out again when what it depends on changes.
+    const other = from.isEstimate ? null : transfer ? field(second.amount, accountOf(second.accountId)?.currency ?? second.currency ?? own) : field(Math.abs(line.amount), own);
+    return {kind: transfer ? 'transfer' : from.kind === 'income' ? 'income' : 'expense', refund: from.kind === 'refund', amount: amount.value, currency: amount.currency, accountId: line.accountId,
+      category: {expense: '', income: '', ...(from.categoryId && {[from.kind === 'income' ? 'income' : 'expense']: from.categoryId})}, toUserId: from.counterpartyUserId ?? '', toAccountId: second?.accountId ?? '',
+      date: from.occurredOn, note: from.note ?? '', other, baht: from.bahtAmount === 0 ? field(0, BAHT) : null, estimate: null};
+  };
+  const [first, setFirst] = useState(() => start(base)), [values, setValues] = useState(first);
+  const saving = useSaving(), {problem} = saving, conflict = problem?.current as Transaction | undefined, settled = !saving.pending && !conflict;
+  const change = (part: Partial<Values>) => {if (!saving.pending) {setValues(known => ({...known, ...part})); if (settled) saving.clear()}};
+  /** For what the other amounts depend on: an amount that the app works out again is an estimate again. */
+  const changeBasis = (part: Partial<Values>) => change({...part, ...(!values.other && {estimate: null})});
+
+  const {kind, amount, date, toUserId} = values, transfer = kind === 'transfer', refund = values.refund && kind === 'expense', shared = base?.counterpartyUserId ?? null;
+  const person = toUserId ? nameOf(toUserId) : '', withStored = (list: Account[], id: string | undefined) => {const stored = id && !list.some(item => item.accountId === id) ? accountOf(id) : undefined; return stored ? [...list, stored] : list};
+  const mine = withStored(ordered, base?.entries[0].accountId), account = mine.find(item => item.accountId === values.accountId), own = account?.currency ?? BAHT;
+  // Where a transfer can go. The account it went to stays a choice, whatever became of it.
+  const second = base?.entries.find(entry => entry.lineNo === 2), listed: OtherAccount[] = toUserId ? theirs?.accounts ?? [] : withStored(ordered, second?.accountId).filter(item => item.accountId !== values.accountId);
+  const targets = second?.accountName && second.currency && !listed.some(item => item.accountId === second.accountId) ? [...listed, {accountId: second.accountId, name: second.accountName, accountType: 'other' as const, currency: second.currency}] : listed;
+  // One choice needs no choosing, and otherwise the one used last is likely. Not when another was chosen that is no longer there.
+  const target = targets.find(item => item.accountId === values.toAccountId) ?? (values.toAccountId ? undefined : targets.length === 1 ? targets[0] : targets.find(item => item.accountId === last[toUserId]));
+
+  // `from` is what the amount is in, `into` what the account it lands in, or is charged to, is in.
+  const from = transfer ? own : values.currency, into = transfer ? target?.currency : own, two = into !== undefined && into !== from, needsBaht = !transfer && from !== BAHT && own !== BAHT;
+  const hint = useHints([two ? [from, into] : null, needsBaht ? [from, BAHT] : null]);
+  /** The proportion between two currencies: this transaction's own, or else that of the last exchange. */
+  const stored = (to: string): RateHint | null => {
+    if (!base || (base.kind === 'transfer') !== transfer) return null;
+    const [line] = base.entries, lineCurrency = accountOf(line.accountId)?.currency, fromAmount = transfer ? -line.amount : base.originalAmount ?? 0;
+    if (from !== (transfer ? lineCurrency : base.originalCurrency) || !fromAmount) return null;
+    const toAmount = transfer ? to === (accountOf(second?.accountId ?? '')?.currency ?? second?.currency) ? second?.amount : undefined : to === lineCurrency ? Math.abs(line.amount) : to === BAHT ? base.bahtAmount : undefined;
+    return toAmount ? {fromAmount, toAmount, occurredOn: base.occurredOn} : null;
+  };
+  const rate = (to: string) => stored(to) ?? hint(from, to);
+  const worked = (typed: Typed | null, to: string): Amount => {
+    if (typed?.currency === to) return typed.value;
+    const known = rate(to), units = known && amount.units ? convert(amount.units, known.fromAmount, known.toAmount) : null;
+    return units === null ? NO_AMOUNT : toAmount(units, exponent(to), marks);
+  };
+  const typedOther = two && values.other?.currency === into, other = two ? worked(values.other, into) : null, baht = needsBaht ? worked(values.baht, BAHT) : null;
+  const estimate = two && (values.estimate ?? (!typedOther && other?.units !== null));
+
+  const category = transfer ? '' : values.category[kind], cleaned = cleanName(values.note), changed = JSON.stringify(values) !== JSON.stringify(first);
+  const accountAmount = two && !transfer ? other?.units : amount.units;
+  const ready = Boolean(amount.units && account && dayFits(date) && (transfer ? target : category) && (!other || other.units) && (!baht || baht.units !== null));
+  const submit = () => {
+    if (base && !changed) return close();
+    if (!amount.units || !account || !accountAmount) return;
+    // From here on it is the person's choice: if it is refused, nothing else takes its place by itself.
+    if (target) setValues({...values, toAccountId: target.accountId});
+    const details: Change['data'] = {transactionId: base?.transactionId ?? newId, occurredOn: date, accountId: account.accountId, note: cleaned || null, accountAmount, isEstimate: estimate,
+      ...(transfer ? {toAccountId: target?.accountId ?? '', toAmount: other ? other.units : amount.units}
+        : {categoryId: category, originalCurrency: from, originalAmount: amount.units, bahtAmount: from === BAHT ? amount.units : own === BAHT ? accountAmount : baht?.units ?? null})};
+    void saving.save(base ? {operation: 'transaction.update', data: details, expectedVersion: base.version} : {operation: 'transaction.create', data: {...details, kind: refund ? 'refund' : kind}},
+      record => {close(); saved(record as Transaction)});
+  };
+  const latest = () => {if (conflict) {const next = start(conflict); setBase(conflict); setFirst(next); setValues(next)}};
+  const remove = () => {if (base) void saving.save(deleting(base), record => {close(); deleted(record as Transaction)})};
+
+  // The accounts of the person a transfer went to are there when it is changed. A refused one is no longer among them.
+  const gone = problem?.field === 'toAccountId', loadTheirs = useRef(load);
+  loadTheirs.current = load;
+  useEffect(() => {if (shared) loadTheirs.current(shared)}, [shared]);
+  useEffect(() => {if (gone && toUserId) loadTheirs.current(toUserId)}, [gone, toUserId]);
+
+  /** The same digits, read in the decimals of another currency. */
+  const reread = (currency: string) => exponent(currency) === exponent(from) ? {} : {amount: settleAmount(amount, exponent(currency), marks)};
+  const chooseAccount = (id: string) => changeBasis({accountId: id, ...(id === values.toAccountId && {toAccountId: ''}), ...(transfer && reread(accountOf(id)?.currency ?? from))});
+  const chooseKind = (next: EntryKind) => {
+    if (toUserId) load('');
+    change({kind: next, other: null, baht: null, estimate: null, toUserId: '', toAccountId: '', ...reread(next === 'transfer' ? own : values.currency)});
+  };
+  const choosePerson = (userId: string) => {load(userId); if (userId) findLast(userId); changeBasis({toUserId: userId, toAccountId: ''})};
+  const typeOther = (value: Amount) => change({other: into ? {value, currency: into} : null, ...(!typedOther && other?.units !== null && {estimate: null})});
+
+  const noteProblem = problem?.field === 'note' ? problemText(problem, t) : null, wrong = amountProblem(amount), busy = saving.busy, open = ready && settled || busy;
+  const explained = transfer && toUserId ? noteId : undefined, name = {name: person}, hinted = into && two ? rate(into) : null;
+  const text = (item: Account) => `${item.name} · ${item.currency}`, otherText = (item: OtherAccount) => item.name === second?.accountName && item.accountType === 'other' ? `${item.name} · ${item.currency}` : `${item.name} · ${item.currency} · ${t(...TYPES[item.accountType])}`;
+  const currencyNote = !two || hinted === undefined ? null : typedOther && !estimate ? null : hinted && amount.units ? estimate ? say('estimateOn', {currency: from}) : null : hinted ? null : say('firstTime', {currency: from});
+  const sharedNote = explained ? say(base ? 'changesShared' : 'transferShared', name) : null;
+  const amounts = <>
+    <div className="amount" style={{'--chars': amount.text.length} as CSSProperties}>
+      <label htmlFor={amountId}>{transfer ? say('amountSent') : say('amount')}</label>
+      {transfer ? <span className="amount-currency">{from}</span> : <span className="amount-currency chooses"><span aria-hidden="true">{from}</span><Icon name="choose"/>
+        <select aria-label={say('currency')} value={values.currency} onChange={event => changeBasis({currency: event.target.value, ...reread(event.target.value)})}><CurrencyOptions list={currencies}/></select></span>}
+      <AmountInput id={amountId} value={amount} exponent={exponent(from)} first={!base} describedBy={wrong ? `${amountId}-error` : undefined} change={value => changeBasis({amount: value})}/>
+      {wrong && <p className="row-error" id={`${amountId}-error`} role="alert">{wrong}</p>}
+    </div>
+    {other && into && <>
+      <AmountField label={transfer ? toUserId ? say('theyReceive', name) : say('amountReceived') : say(kind === 'income' || refund ? 'paidInto' : 'charged', {account: account?.name ?? ''})} value={other} currency={into} exponent={exponent(into)} change={typeOther}/>
+      <SwitchRow label={say('estimate')} on={estimate} change={on => change({estimate: on})}/>
+    </>}
+    {baht && <AmountField label={say('bahtValue')} value={baht} currency={BAHT} exponent={exponent(BAHT)} change={value => change({baht: {value, currency: BAHT}})}/>}
+  </>;
+  const notes = <>{currencyNote && <span>{currencyNote}</span>}{baht && <span>{say('bahtNote')}</span>}{sharedNote && <span id={noteId}>{sharedNote}</span>}</>, noted = currencyNote || baht || sharedNote ? notes : undefined;
+  /** Deleted on another device: nothing is left to save or delete here. */
+  const deletedElsewhere = problem !== null && isDeleted(problem);
+  return <><Sheet title={say(base ? EDIT_TITLES[base.kind] ?? 'editExpense' : TITLES[kind])} action={deletedElsewhere ? null : t('Save', 'บันทึก')} describedBy={explained} ready={open} busy={busy} changed={changed && !saving.pending} close={close} submit={submit}>
+    {!noteProblem && !gone && <Trouble saving={saving} loadLatest={latest}/>}
+    {!base && <Segments<EntryKind> className="segments-kind" label={say('kind')} value={kind} options={[['expense', say('expense')], ['income', say('income')], ['transfer', say('transfer')]]} change={chooseKind}/>}
+    {transfer ? <Group note={noted}>
+      <SelectField label={say('from')} value={values.accountId} options={mine.map(item => [item.accountId, text(item)])} change={chooseAccount}/>
+      {shared && <div className="row"><span className="row-text">{say('transferToWho')}</span><span className="row-value">{person}</span></div>}
+      {!base && people.length === 1 && <div className="row field"><span className="row-text">{say('transferToWho')}</span><Segments label={say('transferToWho')} value={toUserId} options={[['', say('you')], ...people.map(item => [item.userId, item.displayName] as const)]} change={choosePerson}/></div>}
+      {!base && people.length > 1 && <SelectField label={say('transferToWho')} value={toUserId} options={[['', say('you')], ...people.map(item => [item.userId, item.displayName] as const)]} change={choosePerson}/>}
+      {toUserId && !theirs?.accounts && (theirs?.failed || !targets.length) && <div className="row">{theirs?.failed ? <div className="trouble" role="alert"><p>{say('theirAccountsFailed', name)}</p><button className="secondary-button" type="button" onClick={() => load(toUserId)}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>
+        : <span className="connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</span>}</div>}
+      {targets.length > 0 && <SelectField label={say('toAccount')} value={target?.accountId ?? ''} placeholder={say('choose')} options={targets.map(item => [item.accountId, toUserId ? otherText(item) : `${item.name} · ${item.currency}`])}
+        error={gone && <p className="row-error" role="alert">{say('theirAccountGone')}</p>} change={id => changeBasis({toAccountId: id})}/>}
+      {!targets.length && (toUserId ? theirs?.accounts && <p className="row">{say('theirAccountsNone', name)}</p> : <p className="row">{say('oneAccount')}</p>)}
+      {amounts}
+    </Group> : <>
+      <Group note={noted}>{amounts}</Group>
+      <CategoryChoice kind={kind} value={category} change={id => change({category: {...values.category, [kind]: id}})}/>
+    </>}
+    <Group>
+      {!transfer && <SelectField label={say('account')} value={values.accountId} options={mine.map(item => [item.accountId, text(item)])} change={chooseAccount}/>}
+      <DayField label={say('date')} value={date} change={value => change({date: value})}/>
+    </Group>
+    {!deletedElsewhere && <button className="primary-button save-wide" type="submit" disabled={!open} aria-busy={busy} aria-describedby={explained}>{amount.units ? say(refund ? 'saveRefund' : 'saveAmount', {amount: money(amount.units, from)}) : t('Save', 'บันทึก')}</button>}
+    <Group>
+      <TextField wide label={say('note')} value={values.note} maxLength={200} error={noteProblem} change={value => change({note: value})}/>
+      {!base && kind === 'expense' && <SwitchRow label={say('refund')} detail={say('refundNote')} on={refund} change={on => change({refund: on})}/>}
+    </Group>
+    {base && !deletedElsewhere && <DeleteRow disabled={!settled || busy} choose={() => shared ? setAsking(true) : remove()}/>}
+  </Sheet>
+  {asking && <ActionSheet title={say('deleteShared', name)} action={say('deleteBoth')} cancel={say('cancel')} close={() => setAsking(false)} choose={remove}/>}</>;
+}
+function CurrencyOptions({list}: {list: {code: string; nameEn: string; nameTh: string}[]}) {
+  const {language} = useLanguage();
+  return list.map(item => <option key={item.code} value={item.code}>{item.code} · {language === 'th' ? item.nameTh : item.nameEn}</option>);
+}
+
+/** The categories used most, one tap away. All of them are behind "More". They keep their places while the sheet is open. */
+function CategoryChoice({kind, value, change}: {kind: Kind; value: string; change: (id: string) => void}) {
+  const {language} = useLanguage(), say = useSay(), {categories} = useLedger(), name = useId();
+  const text = (category: Category) => categoryName(category, language);
+  const [ranked] = useState(() => [...categories].sort((a, b) => (b.recentCount ?? 0) - (a.recentCount ?? 0) || a.sortOrder - b.sortOrder || text(a).localeCompare(text(b), language)).map(item => item.categoryId));
+  const all = categories.filter(item => item.kind === kind && (!item.archivedAt || item.categoryId === value)).sort((a, b) => a.sortOrder - b.sortOrder || text(a).localeCompare(text(b), language));
+  const live = ranked.map(id => all.find(item => item.categoryId === id)).filter(item => item !== undefined);
+  const chips = live.length > CHIPS + 1 ? live.slice(0, CHIPS) : live, more = live.length > chips.length, chosen = chips.some(item => item.categoryId === value) ? undefined : all.find(item => item.categoryId === value);
+  return <fieldset className="choices">
+    <legend className="visually-hidden">{say('category')}</legend>
+    {chips.map(item => <label key={item.categoryId}><input type="radio" name={name} checked={item.categoryId === value} onChange={() => change(item.categoryId)}/><span>{text(item)}</span></label>)}
+    {more && <label className={chosen && 'chosen'}><span aria-hidden="true">{chosen ? text(chosen) : say('more')}</span>
+      <select aria-label={say('more')} value={chosen?.categoryId ?? ''} onChange={event => change(event.target.value)}><option value="" disabled>{say('more')}</option>{all.map(item => <option key={item.categoryId} value={item.categoryId}>{text(item)}</option>)}</select></label>}
+  </fieldset>;
+}

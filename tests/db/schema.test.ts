@@ -20,23 +20,24 @@ async function refused(client: pg.Client, code: string, sql: string, values: unk
 const DENIED = '42501', BROKEN_RULE = '23000', DUPLICATE = '23505', CHECK = '23514';
 const addPerson = async (email = `${randomUUID()}@example.test`): Promise<string> =>
   (await owner.query('INSERT INTO app.users (email, display_name) VALUES ($1, $2) RETURNING user_id', [email, 'Test person'])).rows[0].user_id;
-const addAccount = async (person: string, name = 'Wallet'): Promise<string> =>
-  (await owner.query("INSERT INTO app.accounts (account_id, name, account_type, currency, created_by, updated_by) VALUES ($1, $2, 'cash', 'THB', $3, $3) RETURNING account_id", [randomUUID(), name, person])).rows[0].account_id;
+const addAccount = async (person: string, name = `Wallet ${randomUUID()}`): Promise<string> =>
+  (await owner.query("INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by) VALUES ($1, $2, 'cash', 'THB', $3, $3, $3) RETURNING account_id", [randomUUID(), name, person])).rows[0].account_id;
 
 test('the first currencies and categories are there', async () => {
   const {rows: currencies} = await api.query('SELECT code, exponent FROM app.currencies');
   assert.equal(currencies.length, 13);
   assert.deepEqual(currencies.filter(row => row.exponent === 0).map(row => row.code).sort(), ['JPY', 'KRW', 'VND']);
-  const {rows} = await api.query('SELECT kind, count(*)::int AS n FROM app.categories WHERE created_by IS NULL AND name_en IS NOT NULL AND name_th IS NOT NULL GROUP BY kind ORDER BY kind');
+  const {rows} = await owner.query('SELECT kind, count(*)::int AS n FROM app.categories WHERE created_by IS NULL AND name_en IS NOT NULL AND name_th IS NOT NULL GROUP BY kind ORDER BY kind');
   assert.deepEqual(rows, [{kind: 'expense', n: 14}, {kind: 'income', n: 5}]);
 });
 test('the API role cannot delete, add people, change the audit log or change the schema', async () => {
-  for (const table of ['currencies', 'users', 'accounts', 'categories', 'commands', 'audit_log']) {
+  for (const table of ['currencies', 'users', 'accounts', 'categories', 'commands', 'audit_log', 'transactions', 'entries']) {
     await refused(api, DENIED, `DELETE FROM app.${table}`);
     await refused(api, DENIED, `TRUNCATE app.${table}`);
   }
   await refused(api, DENIED, "INSERT INTO app.users (email, display_name) VALUES ('new@example.test', 'New')");
-  for (const column of ['email', 'display_name', 'active']) await refused(api, DENIED, `UPDATE app.users SET ${column} = ${column}`);
+  await refused(api, DENIED, 'SELECT * FROM app.audit_log');
+  for (const column of ['email', 'display_name', 'active', 'is_super']) await refused(api, DENIED, `UPDATE app.users SET ${column} = ${column}`);
   await refused(api, DENIED, 'UPDATE app.commands SET payload_hash = payload_hash');
   await refused(api, DENIED, 'UPDATE app.currencies SET exponent = 2');
   await refused(api, DENIED, 'UPDATE app.audit_log SET action = action');
@@ -70,7 +71,7 @@ test('ids, currency, kind and origin never change', async () => {
   const person = await addPerson(), other = await addPerson(), account = await addAccount(person);
   const {rows: [{category_id: category}]} = await owner.query("SELECT category_id FROM app.categories WHERE name_en = 'Travel'");
   const tables = {
-    accounts: {id: account, key: 'account_id', changes: ['account_id = gen_random_uuid()', "currency = 'JPY'", "created_at = '2000-01-01'", `created_by = '${other}'`]},
+    accounts: {id: account, key: 'account_id', changes: ['account_id = gen_random_uuid()', `owner_user_id = '${other}'`, "currency = 'JPY'", "created_at = '2000-01-01'", `created_by = '${other}'`]},
     categories: {id: category, key: 'category_id', changes: ['category_id = gen_random_uuid()', "kind = 'income'", "created_at = '2000-01-01'", `created_by = '${other}'`]},
     users: {id: person, key: 'user_id', changes: ['user_id = gen_random_uuid()', "created_at = '2000-01-01'"]},
   };
@@ -80,6 +81,7 @@ test('only the owner role repairs the email or a used Google identity, with the 
   // Committed, so that the API role sees the person.
   await owner.query('COMMIT');
   const person = await addPerson(), changed = `${randomUUID()}@example.test`;
+  await api.query("SELECT set_config('app.user_id', $1, true)", [person]);
   await api.query('UPDATE app.users SET version = version + 1, firebase_uid = $2 WHERE user_id = $1', [person, `uid-${person}`]);
   for (const value of ["'uid-2'", 'NULL']) await refused(api, BROKEN_RULE, `UPDATE app.users SET version = version + 1, firebase_uid = ${value} WHERE user_id = $1`, [person]);
   await refused(api, DENIED, 'UPDATE app.users SET version = version + 1, email = $2 WHERE user_id = $1', [person, changed]);
@@ -95,12 +97,12 @@ test('only the owner role repairs the email or a used Google identity, with the 
 test('every write leaves an audit row with the person and the request', async () => {
   const person = await addPerson(), request = randomUUID();
   await owner.query("SELECT set_config('app.user_id', $1, true), set_config('app.request_id', $2, true)", [person, request]);
-  const account = await addAccount(person);
+  const account = await addAccount(person, 'Audited');
   await owner.query("UPDATE app.accounts SET name = 'Safe', version = version + 1 WHERE account_id = $1", [account]);
   const {rows} = await owner.query("SELECT table_name, action, before ->> 'name' AS before, after ->> 'name' AS after, user_id, request_id FROM app.audit_log WHERE record_id = $1 ORDER BY audit_id", [account]);
   assert.deepEqual(rows, [
-    {table_name: 'accounts', action: 'insert', before: null, after: 'Wallet', user_id: person, request_id: request},
-    {table_name: 'accounts', action: 'update', before: 'Wallet', after: 'Safe', user_id: person, request_id: request},
+    {table_name: 'accounts', action: 'insert', before: null, after: 'Audited', user_id: person, request_id: request},
+    {table_name: 'accounts', action: 'update', before: 'Audited', after: 'Safe', user_id: person, request_id: request},
   ]);
 });
 test('not even the owner changes the audit log', async () => {
@@ -109,10 +111,11 @@ test('not even the owner changes the audit log', async () => {
   await refused(owner, BROKEN_RULE, 'DELETE FROM app.audit_log');
   await refused(owner, BROKEN_RULE, 'TRUNCATE app.audit_log');
 });
-test('a live name is used once; an archived name is free again', async () => {
+test('a person has a live name once, whoever adds it; an archived name is free again', async () => {
   const person = await addPerson(), first = await addAccount(person, 'Holiday');
   await assert.doesNotReject(addAccount(person, 'Holiday fund'));
-  await refused(owner, DUPLICATE, "INSERT INTO app.accounts (account_id, name, account_type, currency, created_by, updated_by) VALUES (gen_random_uuid(), 'HOLIDAY', 'bank', 'USD', $1, $1)", [person]);
+  await assert.doesNotReject(addAccount(await addPerson(), 'Holiday'));
+  await refused(owner, DUPLICATE, "INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by) VALUES (gen_random_uuid(), 'HOLIDAY', 'bank', 'USD', $1, $2, $2)", [person, await addPerson()]);
   await owner.query('UPDATE app.accounts SET archived_at = now(), version = version + 1 WHERE account_id = $1', [first]);
   await assert.doesNotReject(addAccount(person, 'holiday'));
   await refused(owner, DUPLICATE, 'UPDATE app.accounts SET archived_at = NULL, version = version + 1 WHERE account_id = $1', [first]);

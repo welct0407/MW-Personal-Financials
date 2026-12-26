@@ -1,6 +1,6 @@
 # Database
 
-`V1__first_schema.sql` (batch B1) holds six tables: `users`, `currencies`, `accounts`, `categories`, `commands`, `audit_log`. Design: [../docs/Solution_Design.md](../docs/Solution_Design.md#b1-build-design).
+`V1__first_schema.sql` (batch B1) holds six tables: `users`, `currencies`, `accounts`, `categories`, `commands`, `audit_log`. `V2__transactions.sql` (batch B2) adds `transactions` and `entries`, the `account_balances` and `rate_pairs` views (both `security_invoker`) and the deferred checks. Row-level security keeps each person to their own transactions; a transfer to the other person is one transaction, with the receiver fixed at creation. Designs: [B1](../docs/Solution_Design.md#b1-build-design), [B2](../docs/Solution_Design.md#b2-build-design).
 
 Databases: `personal_financials_dev` and `personal_financials_prod` on the loan app's existing PostgreSQL server. They do not exist yet; creating them needs separate owner approval. Flyway keeps its own history here, starting at V1.
 
@@ -8,6 +8,8 @@ Databases: `personal_financials_dev` and `personal_financials_prod` on the loan 
 
 **Roles.** Per environment an owner role without login (`pf_<env>_owner`) and an API runtime role (`pf_<env>_api`); Flyway connects as a migrator that is a member of the owner role and runs `SET ROLE`. Roles are created outside the migration, which only grants.
 
-**People.** No person is in Git. The two allowed people are entered by hand per environment, as the owner role, in an owner-authorized step.
+**Super user.** `users.is_super` is set by hand by the owner role, with owner authorization, never by the API (the API role has no grant on it).
+
+**People.** Categories are one shared list seeded by V1, with no per-person copy; either person may change it (the database refuses category writes only with no person set or during a super user view). Every account belongs to one person. No person is in Git. The two allowed people are entered by hand per environment, as the owner role, in an owner-authorized step.
 
 The MW Credit App's migration rules apply: migrations are immutable and increasing, run only by a guarded runner with the exact tested commit, and never use `clean`, `repair`, checksum edits or automatic baselining.

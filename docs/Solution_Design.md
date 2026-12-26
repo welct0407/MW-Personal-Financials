@@ -2,17 +2,20 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. The repository holds an empty skeleton only. Nothing is deployed and no cloud resource, database, DNS record or Terraform apply exists. The `main` branch is created at commit 2994869.
+Proposal approved on 26 December 2026. Batch B1 is built and tested on a temporary database only; batch B2 is in progress. Nothing is deployed and no cloud resource, live database, DNS record or Terraform apply exists. The `main` branch is the default.
 
-Approved (26 December 2026): creating `main`, and building batch B1 including the version-one tables, tested only on a temporary database. Still needing separate owner approval: every cloud resource, the DEV and PROD databases, DNS, and the change to the shared sign-in settings in MW-Credit-App.
+Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested only on a temporary database. Still needing separate owner approval: every cloud resource, the DEV and PROD databases, DNS, and the change to the shared sign-in settings in MW-Credit-App.
 
 ## Decisions by the owner (26 December 2026)
 
 - **Stack.** PWA (React 19, TypeScript, Vite) on Firebase Hosting; one Node 24 API service per environment on Cloud Run in asia-southeast1; PostgreSQL 18 in new databases `personal_financials_dev` and `personal_financials_prod` on the loan app's existing server; Flyway from V1; the existing Google sign-in with an own allowed list; an own private bucket; Terraform, GitHub Actions, Playwright.
 - **Users.** The same two people as the loan app, both from day one.
-- **Visibility.** Both users see and edit everything; there are no private accounts. Each account is labelled as one person's or joint.
+- **Access (26 December 2026).** Each person enters and sees only their own accounts' balances and their own transactions. A super user role, granted to the owner, can view the other person's data read-only on a separate screen. Balances now, and budgets and net worth later, are per person, always in baht. This replaces the earlier decision "Both users see and edit everything; there are no private accounts; each account is labelled as one person's or joint".
+- **Accounts (26 December 2026).** Every account belongs to one person (owner required, never changed, like its currency); only that person's entries can be on it; there is one opening balance per account. There are no joint accounts in this version; they may come later. Each person lists and edits only their own accounts; the super user can also add, edit, archive and restore the other person's accounts ("Manage Sam's Accounts" in Settings, no balances), separate from the read-only view. Live account names are unique per person. An account's currency never changes after it is added; for a wrong currency, archive the account and add it again. No account answer may reveal whether or how much its owner has used it. This replaces the same day's readings that accounts are a shared list, or that both people edit each other's accounts.
+- **Transfers between people (26 December 2026).** A transfer can go from the sender's own account to an own account or the other person's. It is one transaction recorded on both sides, neither expense nor income. The other person's account is visible only after that person is chosen as the receiver. This replaces "an expense for the giver and an income for the receiver". Readings told to the owner: only the sender edits or deletes it, and the partner no longer sees or edits the owner's accounts.
 - **Currency.** Each user has a default currency that new transactions take. It can be changed at any time, for example on a trip.
 - **Totals.** Budgets, net worth and other totals are always in Thai baht.
+- **Categories (26 December 2026).** One shared list; both people can add, rename, archive and restore (owner correction, same day, replacing an earlier reading that only the super user could). This replaces the recommendation "categories per person". The super user role gives one thing only: the read-only view.
 - **Version format.** Major.minor.patch; 1.0.0 is the first release. `package.json` `version` is the only source; `/health` and `build-version.json` report it (`build-version.json` also carries `build`, the content hash). Recommendation: patch for fixes, minor for features, major for a change that breaks existing data or use. Tags are `v1.0.0`.
 - **Look and feel.** Follows the latest MW Credit App, iOS style (below).
 - **Login.** The same two user accounts as the loan app, as two separate apps (option A below). The owner accepted that login is not automatic between the two.
@@ -43,24 +46,26 @@ Later: statement import, slip reading, investments, AI chat, a read-only link to
 
 ## Who sees what
 
-Both users see and edit every account, transaction and budget. An account shows in text whether it is one person's or joint. Only people on the allowed list can sign in. Each change records who made it.
+Owner decision, 26 December 2026. Each person enters and sees only their own transactions and entries, and the balances of their own accounts. Every account belongs to one person; each person lists and edits only their own accounts. The super user can also manage the other person's account list (no balances), apart from the read-only view. A transfer to the other person shows that person's live accounts (name, type, currency, no balance) only after they are chosen as receiver; both people see the transfer. Categories are one shared list that both people can edit. A super user (the owner) can view the other person's data read-only on a separate screen and cannot change it. Only people on the allowed list can sign in. Each change records who made it. Balances, and later budgets and net worth, are per person.
+
+Each person's Settings carries the notice "{name} can view your transactions and balances, and manage your account list. Only you can change your transactions." (in the final rules of the 26 December transfer decision; the owner has not expressly confirmed the wording).
 
 ## Currency
 
 Recommendations from Archie unless marked as an owner decision above.
 
 - The default currency is only a prefill. It is stamped on the device at entry and kept when an offline entry syncs later. Changing it never rewrites records.
-- Each transaction keeps the original amount and currency, the amount in the account's currency (the only one balances use) and the baht amount frozen at entry (budgets and reports).
-- When currencies differ, the account amount is prefilled from the latest rate, marked as an estimate and corrected from the statement.
+- Each transaction keeps the original amount and currency and the baht amount frozen at entry (budgets and reports); its entries keep the amount in each account's currency (the only one balances use). Each transaction therefore implies its own rate.
+- When currencies differ, the account amount is prefilled from the last transaction with the same currency pair (B2), later from the rates table (B3), marked as an estimate and corrected from the statement.
 - A transfer stores the amount leaving and the amount arriving. Transfers stay out of income, expense and budgets.
 - Money is whole minor units with a per-currency exponent (JPY 0, THB 2), never floats.
-- Rates are typed by hand in version one. This is a recommendation the owner has seen, not a recorded decision. A non-baht account needs a rate first.
+- Rates are typed by hand in version one. This is a recommendation the owner has seen, not a recorded decision. There is no rates table until B3, where it is needed to value foreign balances in baht.
 - Net worth uses the latest rate and shows its date. Past budget figures never move.
 
 ## Keeping balances right
 
 - No stored balances: a balance is the sum of its entries.
-- Opening balance and adjustment are ordinary transaction kinds.
+- Opening balance and adjustment are ordinary transaction kinds; there is at most one opening per account.
 - Edits carry an expected version. Deletes are voids.
 - An append-only audit table is written by trigger.
 - Every command has a client request id. The same id and payload returns the stored result; the same id with a different payload is refused.
@@ -68,16 +73,16 @@ Recommendations from Archie unless marked as an owner decision above.
 
 ## Tables
 
-Purpose and key columns only. Baht is a constant, so there is no settings table. V1 holds only B1's six tables (`users`, `currencies`, `accounts`, `categories`, `commands`, `audit_log`); the rest arrive in later migrations with their batches. Exact B1 detail is in the B1 section.
+Purpose and key columns only. Baht is a constant, so there is no settings table. V1 holds B1's six tables (`users`, `currencies`, `accounts`, `categories`, `commands`, `audit_log`); V2 adds `transactions` and `entries` (B2); `fx_rates` arrives in B3 and `budgets` in B4. Exact detail is in the B1 and B2 sections.
 
 | Table | Purpose and key columns |
 | --- | --- |
 | `users` | Allowed list: Google identity, default_currency, active |
 | `currencies` | code, exponent |
 | `fx_rates` | currency, date, rate to baht, source |
-| `accounts` | name, type, owner or joint, currency (never changed; archive and recreate instead), archived_at, version |
+| `accounts` | name, type, owner (one person, never changes), currency (never changes; archive and add again), archived_at, version |
 | `categories` | name, kind, archived_at |
-| `transactions` | kind, occurred_on, category, original amount and currency, baht amount, is_estimate, note, created by, version, voided_at |
+| `transactions` | kind, occurred_on, category, original amount and currency and baht amount (the original, account and baht amounts live on the transaction and its entries), is_estimate, note, created by, version, voided_at |
 | `entries` | transaction, account, signed amount in account currency; one per income or expense, two per transfer |
 | `budgets` | category, effective month, baht amount; applies until replaced |
 | `commands` | request id, user, operation, payload hash, result |
@@ -89,9 +94,9 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 
 | Batch | Scope | Key tests |
 | --- | --- | --- |
-| B1 | Sign-in, allowed list, first schema (six tables), accounts, categories, user settings | A person not on the list is refused; account account currency cannot change; migrations apply from empty |
-| B2 | Income and expense, edit, void, balances | Balance equals the sum of entries; a stale version is refused; a void changes the balance and leaves an audit row |
-| B3 | Currencies, rates, transfers | Transfer entries net out and stay out of budgets; a non-baht account needs a rate; JPY has no decimals |
+| B1 | Sign-in, allowed list, first schema (six tables), accounts, categories, user settings | A person not on the list is refused; account currency cannot change; migrations apply from empty |
+| B2 | Opening balances, income, expense, refund, transfer, adjustment, foreign-currency entries, balances; edit and void | Balance equals the sum of entries; a stale version is refused; a void changes the balance and leaves an audit row |
+| B3 | Rates table and screen, list of estimates to confirm | A rate is stored by date; an estimate leaves the list when confirmed; JPY has no decimals |
 | B4 | Budgets and net worth | A budget applies until replaced; past months do not move when a rate changes; net worth shows its rate date |
 | B5 | Offline | An offline expense syncs once; a repeated request id returns the stored result; an archived account does not block a queued entry |
 
@@ -109,9 +114,86 @@ The design rule is the apple-design skill pinned in [AGENTS.md](../AGENTS.md) (o
 - Accounts show whose they are in text, never by colour alone.
 - Not yet checked on real Safari or an iPhone.
 
+## Access: each person's own data
+
+Owner decision, 26 December 2026 (see "Who sees what"). Archie's design, which overrides any older access wording in the B1 and B2 sections. **[R]** marks recommendations the owner has been told about but has not expressly confirmed: the super user's view covers the whole book (accounts, balances, income, transfers); no history of individual views.
+
+### Ownership keys
+
+- Every account, transaction, entry and command belongs to exactly one person; categories are one shared list (below). `owner_user_id` is `NOT NULL` and never changes. For accounts the owner is the person who adds it; for transactions, entries and commands it is the signed-in person; `ownerUserId` is in no payload.
+- Composite keys tie rows together: `entries (owner_user_id, account_id)` references `accounts`, so only an account's owner can have entries on it; `entries (owner_user_id, transaction_id)` references `transactions`; `transactions (category_id, category_kind)` references `categories` (shared, no owner).
+- Balances, rate hints, `lastUsedAt` and `recentCount` are per person automatically, because the views are `security_invoker`.
+- Transfers between people: see "Transfers between people" below.
+- Accounts (owner decision, 26 December 2026): each belongs to one person; no joint accounts in this version (they may come later, which would need a "book" key rather than a null owner). Each person edits only their own accounts; the super user can also add, edit, archive and restore the other person's. Live names are unique per person: `(owner_user_id, lower(name))`. The currency never changes after it is added. No account answer may reveal whether or how much its owner has used it.
+- Balances: the balance of an account is the sum of its entries, all the owner's. The owner and the super user's view see it; the other person sees the account's details without a balance. There is one opening balance per account.
+- Categories (owner decision, 26 December 2026): one shared list, no owner column; V1 holds it with the seed. Any signed-in listed person may read, add, rename, archive and restore. There is no `is_super` check for categories; the database refuses category writes only when no person is set or during a super user view. `recentCount` stays per person.
+
+### Names and error answers
+
+- Live account names are unique per person: `(owner_user_id, lower(name))` where not archived, so both people can have a "Cash". Live category names are unique in the shared list: `(kind, lower(name_en))` and `(kind, lower(name_th))`.
+- Another person's id answers 404 `not_found`, exactly like an id that does not exist. `version_conflict` carries `current` only from the caller's own rows.
+- A request id used by the other person answers 409 `request_id_reused`, as for the caller's own mismatch. `runCommand` must handle "no visible row" in the replay lookup (it would otherwise read `first.user_id` and crash).
+- A client-made id that collides with the other person's answers `invalid_request`.
+
+### Row-level security
+
+On `commands`, `transactions` and `entries` per person (a transfer also shows to its receiver). On `accounts`, writes are for the owner and a super user; reads outside a view include the other person's account details, which the API returns only as transfer targets and for a super user's account management. On `categories`, everyone signed in reads and writes. Writes are refused when no person is set or during a super user view. All of it is keyed on the transaction-local setting `app.user_id` (already set per transaction by `database.read` and `database.write`, which replace `inTransaction`, so it works with the pool).
+- Per-person read policy: `owner_user_id = (SELECT app.person())`; the additions for transfers are below.
+- Per-person write policies: `owner_user_id = (SELECT app.writer())`, which is empty during a view.
+- `app.person()` returns `app.view_user_id` only when the acting user has `is_super`; otherwise `app.user_id`.
+- Tables are not forced, so the owner role and the audit function still work. The API role's SELECT on `audit_log` is revoked.
+- Every API read moves from `pool.query` into a `BEGIN READ ONLY` transaction helper that sets the person. A query outside the helper returns nothing, so it fails closed.
+
+### Super user and the read-only view
+
+- Storage: `users.is_super boolean NOT NULL DEFAULT false`. The API role has no grant on the column and `guard_update` refuses a change unless `current_user` is the owner role. It is set by hand with the people-entry command, never by the API.
+- Viewing: GET `/api/accounts` (balances only), `/api/categories` and `/api/transactions` accept `?as=<userId>`. `isSuper` is re-read from the database on every request; without it the answer is 404 `not_found`. The read runs read-only with `app.view_user_id` set, SQL checks `is_super` again, and the response echoes `viewing: {userId, displayName}` with only that person's rows.
+- Writes: `POST /api/commands` never accepts a person. During a view, the read-only transaction and the write policies both refuse writes.
+
+### Session, settings and disclosure
+
+- `/api/session`: adds `user.isSuper`; `people` lists the other active people by name, as transfer targets, each with `canView` (true only for a super user); adds `viewers: [{displayName}]`, the active super users other than the caller.
+- Disclosure: each person's Settings shows a permanent row, "{name} can view your transactions and balances, and manage your account list. Only you can change your transactions." Individual views are not written to the database; the API request log records viewer and target ids, with no data.
+- Default currency and language stay per person; a view uses the viewer's language. Budgets and net worth later are per person, in baht, with the same owner column and policies. There is no household total.
+- Client memory: a view is a separate in-memory state, never merged into the session's own data. It shows a permanent banner, "Viewing <name>, read only", with Exit, and has no add, edit or delete controls. Exit, sign-out and reload drop it. A response whose `viewing.userId` does not match the current target is discarded.
+- Screens: no Owner field when adding an account (the owner is the signed-in person); the other person's accounts appear only as transfer targets after choosing that person, and for the super user under "Manage Sam's Accounts" without balances; the disclosure row in Settings; for the super user a "View <name>" row that opens the read-only view.
+
+### Transfers between people
+
+Owner decision, 26 December 2026; Archie's design, built in B2. Each person lists and edits only their own accounts; categories stay shared.
+
+- One transaction owned by the sender; each entry belongs to its account's owner. Two linked transactions would need a second version, void and sync rule. Both balances change together; both people see it. It is neither expense nor income.
+- `transactions` adds `counterparty_user_id` (null, FK to users, `<> owner_user_id`, null unless `kind = 'transfer'`) and a partial index `(counterparty_user_id, occurred_on DESC, created_at DESC, transaction_id DESC)`. Read policy: `(SELECT app.person()) IN (owner_user_id, counterparty_user_id)`; write policies stay `owner_user_id = app.writer()`.
+- `entries`: `owner_user_id` stays the account's owner (FK `(owner_user_id, account_id)` to accounts); new `transaction_owner_user_id uuid NOT NULL` with the transaction FK `(transaction_owner_user_id, transaction_id)`. Read policy `(SELECT app.person()) IN (owner_user_id, transaction_owner_user_id)`; insert and update policies `transaction_owner_user_id = (SELECT app.writer())`.
+- What each side sees: the sender sees the header and both lines. The receiver sees the sender's name, own account, amount received, date and note, never the sender's account or the amount sent (line 1 is hidden by policy).
+- Nobody can take money out of another person's account; the database enforces it. Row check on entries: `owner_user_id = transaction_owner_user_id OR (line_no = 2 AND amount > 0)`, so line 1 is always the writer's own account. `check_transaction` adds `transactions_counterparty`: `counterparty_user_id` equals line 2's owner when that differs from the transaction owner, otherwise null. Grants add INSERT (not UPDATE) of `counterparty_user_id`; `entries.owner_user_id` and `transaction_owner_user_id` get no UPDATE grant.
+- The API reads the entry owner and counterparty from the target account's row, never from the payload. An unknown or closed `toAccountId` (including another person's archived account) answers 400 `invalid_request`.
+- Balances and hints: `account_balances` adds `e.owner_user_id = (SELECT app.person())`, so a sender never gets a balance for the receiver's account. `rate_pairs` adds `t.owner_user_id = app.person()` to each part. `lastUsedAt` counts only transactions the person owns, so an incoming transfer does not reorder the receiver's pickers. The account filter accepts own accounts only.
+- Locks: `hold_accounts` answers true or false and holds nothing unless the first account is the person's own; otherwise it locks every wanted account that exists, own or not, in account-id order; an edit passes old and new accounts in one call. Order everywhere: command row, transaction row, then accounts. Two people sending to each other take locks in the same order, so there is no deadlock; the receiver's adjustment takes the same lock.
+- Target accounts: `GET /api/other-accounts?userId=<id>`, for any signed-in person and another active person; refused with `as`. A normal user gets live accounts only, with exactly four fields: `accountId`, `name`, `accountType`, `currency`. Archived accounts, `archivedAt` and `version` are returned only to the super user, who needs them to manage accounts. Never a balance or last use. `GET /api/accounts` returns own accounts only. V1 accounts read policy: `owner_user_id = app.person() OR app.writer() IS NOT NULL`, so the database exposes the other person's account details, not entries, outside a view. One extra read policy on accounts, `read_sent_to`, lets a view name the account a transfer went to. What the sender learns: names, types, currencies and archived state of the receiver's accounts.
+- Editing: only the sender edits, voids or restores, for both sides; the receiver's update, void or restore answers 403 `not_yours`, checked before the versioned update. The receiver is fixed at creation: `counterparty_user_id` and `entries.owner_user_id` never change (no UPDATE grant), and a new target account must belong to the same person as before. Line 2's `account_id` and amount are updated in place; one version. For a line on the other person's account, the transactions read adds `accountName` and `currency` for the sender only. The receiver sees changes at the next refresh; a void leaves their list and balance and shows under Deleted.
+- Currencies: `accountAmount` leaves in the sender's account currency, `toAmount` arrives in the receiver's. Same currency: they must cancel. Different: the sender types the received amount (prefilled from their own last pair) and may mark it an estimate. Transfers carry no baht amount. The receiver sees the received amount and flag, cannot correct it, and uses Correct Balance or asks the sender.
+- Super user: V1 function `app.super_writer()` (acting person active, `is_super`, not in a view). Accounts insert and update policies: `owner_user_id = app.writer() OR app.super_writer()`. Transactions and entries get no such exception, so no transaction can be written for the other person. `account.update`, `account.archive`, `account.restore` and `account.create` with `ownerUserId` on the other person's accounts need `isSuper`, otherwise 404. The view shows a shared transfer exactly as the viewed person sees it.
+- Tests, SQL as the API role: a negative line, a line 1, or a non-transfer line in the other person's account is refused; a mismatched counterparty is refused; the receiver cannot update or void or read line 1; the sender gets no balance row for the receiver's account; a non-super cannot update the other person's account, a super can but cannot insert a transaction for them. API: both balances move once and a replay does not move them again; edit of amount, edit of target, void and restore show on both sides; opposite transfers in parallel complete; an adjustment racing a transfer lands on its target; an archived or unknown target gives the same refusal; `other-accounts` returns exactly the four fields to a normal user, and archived rows and `version` only to the super user; the receiver's command answers `not_yours`; the view shows the viewed person's side only.
+
+### What a bug could still leak
+
+- A wrong or missing filter in one query: nothing, because the policies filter.
+- A bug in the single identity lookup, or in the helper that sets `app.user_id`: everything. The database trusts the API for who is asking.
+- The `users` table is not covered, so names, emails, language and default currency are open to both people.
+- A view or function created without `security_invoker` would bypass the policies.
+
+### Tests
+
+- SQL as the API role with `app.user_id` set to A: cannot select, insert or update B's rows in any of the four per-person tables; `categories` writes are refused with no person set and during a super view; with no setting, sees nothing; cannot set `is_super`; cannot read `audit_log`; with a view id but no `is_super`, sees only its own rows; with a super view, reads B's rows and every write fails; an entry that mixes owners is refused by the keys.
+- API as a normal user: every route and command with B's account, category and transaction ids returns 404 and changes nothing; `?as=B` returns 404; B's request id returns `request_id_reused`; a second live account of the same person with the same name is refused (`name_taken`), while the other person may use that name.
+- API as the super user: `?as=B` returns only B's data; a command naming B's ids returns 404; `as` on POST is ignored or refused.
+- Session: `people` and `viewers` are right for each person.
+- Browser: enter the view, see no edit controls, exit, and own data is unchanged.
+
 ## B1 build design
 
-Archie's design for Byte. Items marked **[R]** are recommendations the owner has not confirmed: the starting categories, the currency list and the fixed account currency. Real Google sign-in stays unproven until the shared sign-in settings are changed in MW-Credit-App with the owner's approval.
+Archie's design for Byte. Items marked **[R]** are recommendations the owner has not confirmed: the starting categories, the currency list and the fixed account currency (never changes). Real Google sign-in stays unproven until the shared sign-in settings are changed in MW-Credit-App with the owner's approval.
 
 ### Migration `database/migrations/V1__first_schema.sql`
 
@@ -132,11 +214,11 @@ All ids are `uuid`; all times `timestamptz default now()`.
 | Table | Columns | Constraints | API role grants |
 | --- | --- | --- | --- |
 | `currencies` | `code char(3)` PK, `exponent smallint`, `name_en`, `name_th`, `sort_order int` | code `^[A-Z]{3}$`; exponent 0 to 3 | SELECT |
-| `users` | `user_id` PK, `email text`, `firebase_uid text` null, `display_name text`, `default_currency` FK default `THB`, `language text`, `active boolean` default true, `version int` default 1, `created_at`, `updated_at` | email unique, lower-cased, trimmed, at most 254; uid unique, at most 128; name 1 to 60; language `en` or `th` | SELECT; UPDATE on `firebase_uid`, `default_currency`, `language`, `version` only; no INSERT |
-| `accounts` | `account_id` PK (client-made), `name text`, `account_type text`, `owner_user_id` FK null (null is joint), `currency` FK, `archived_at` null, `version`, `created_at`, `updated_at`, `created_by` FK, `updated_by` FK | name 1 to 60; type in `cash`, `bank`, `card`, `loan`, `other`; unique `lower(name)` where not archived | SELECT, INSERT, UPDATE |
+| `users` | `user_id` PK, `is_super boolean NOT NULL DEFAULT false` (no API grant), `email text`, `firebase_uid text` null, `display_name text`, `default_currency` FK default `THB`, `language text`, `active boolean` default true, `version int` default 1, `created_at`, `updated_at` | email unique, lower-cased, trimmed, at most 254; uid unique, at most 128; name 1 to 60; language `en` or `th` | SELECT; UPDATE on `firebase_uid`, `default_currency`, `language`, `version` only; no INSERT |
+| `accounts` | `account_id` PK (client-made), `name text`, `account_type text`, `owner_user_id` FK `NOT NULL`, immutable, `currency` FK (never changes), `archived_at` null, `version`, `created_at`, `updated_at`, `created_by` FK, `updated_by` FK | name 1 to 60; type in `cash`, `bank`, `card`, `loan`, `other`; unique `(owner_user_id, lower(name))` where not archived; unique `(owner_user_id, account_id)` for the entry key | SELECT, INSERT, UPDATE |
 | `categories` | `category_id` PK, `kind text`, `name_en` null, `name_th` null, `sort_order int` default 0, `archived_at`, `version`, `created_at`, `updated_at`, `created_by` null, `updated_by` null | kind `income` or `expense`; at least one name, each 1 to 40; unique `(kind, lower(name_en))` and `(kind, lower(name_th))` where not archived | SELECT, INSERT, UPDATE |
 | `commands` | `request_id` PK, `user_id` FK, `operation text`, `payload_hash text`, `response jsonb` null, `created_at` | keys only | SELECT, INSERT, UPDATE on `response` |
-| `audit_log` | `audit_id bigint identity` PK, `table_name`, `record_id uuid`, `action`, `before jsonb`, `after jsonb`, `user_id` null, `request_id` null, `at` | action `insert` or `update` | SELECT |
+| `audit_log` | `audit_id bigint identity` PK, `table_name`, `record_id uuid`, `action`, `before jsonb`, `after jsonb`, `user_id` null, `request_id` null, `at` | action `insert` or `update` | none (SELECT revoked; see Access) |
 
 No DELETE or TRUNCATE grant anywhere.
 
@@ -151,7 +233,7 @@ Additional B1 rules:
 - Names refuse invisible and text-direction characters, except inside a valid emoji.
 - The user id in the audit log is supplied by the API, so it records what the API reports and is not proof against a stolen API credential.
 
-Seeds **[R]**:
+Seeds **[R]**, inserted by V1 into the one shared list (see Access):
 - Currencies: THB, USD, EUR, GBP, SGD, HKD, CNY, AUD, MYR, TWD (exponent 2); JPY, KRW, VND (exponent 0).
 - Expense categories (English / Thai): Food & dining / อาหารและเครื่องดื่ม; Groceries / ของสดและของใช้ในบ้าน; Transport / การเดินทาง; Housing / ที่อยู่อาศัย; Utilities / ค่าน้ำค่าไฟ; Phone & internet / โทรศัพท์และอินเทอร์เน็ต; Health / สุขภาพ; Shopping / ช้อปปิ้ง; Entertainment / บันเทิง; Travel / ท่องเที่ยว; Insurance / ประกัน; Family / ครอบครัว; Fees & taxes / ค่าธรรมเนียมและภาษี; Other / อื่น ๆ.
 - Income categories: Salary / เงินเดือน; Business / ธุรกิจ; Interest & dividends / ดอกเบี้ยและเงินปันผล; Gifts / ของขวัญ; Other income / รายได้อื่น.
@@ -167,11 +249,11 @@ Seeds **[R]**:
 Token check: port `services/lib/firebase-claims.mjs` and `services/api/session-check.mjs` from the loan app to TypeScript with the same behaviour: `google.com` only, verified email, same claim checks. A check outage returns 503, never a sign-out. Revocation is checked on POST and on first binding, not on GET. The allowed-people lookup runs on every request, with no cache.
 
 Routes (JSON, camelCase):
-- `GET /api/session` returns `{user:{userId,displayName,email,defaultCurrency,language,version}, people:[{userId,displayName}], currencies:[{code,exponent,nameEn,nameTh}]}`.
-- `GET /api/accounts` and `GET /api/categories` include archived rows; the client filters.
+- `GET /api/session` returns `{user:{userId,displayName,email,defaultCurrency,language,version,isSuper}, people:[{userId,displayName}] (everyone gets the other person's userId and displayName only, no email, language or default currency; inactive people are left out of the names and cannot be viewed or sent to), viewers:[{displayName}], currencies:[{code,exponent,nameEn,nameTh}]}`.
+- `GET /api/accounts` and `GET /api/categories` return the lists including archived rows (the client filters). Accounts return `ownerUserId` for all, and `balance` and `lastUsedAt` only for the reader's own accounts (or the viewed person's with `?as=`); own accounts also return `hasOpening`. There is no `hasEntries`.
 - `POST /api/commands` takes `{requestId, operation, data, expectedVersion?}` and returns `200 {requestId, operation, record, replayed}`.
 
-Operations: `settings.update` (`{defaultCurrency?, language?}`); `account.create` (`{accountId, name, accountType, ownerUserId|null, currency}`); `account.update` (name, type, owner); `account.archive`; `account.restore`; `category.create` (`{categoryId, kind, nameEn?, nameTh?}`); `category.update`; `category.archive`; `category.restore`. Every operation except the two creates requires `expectedVersion`.
+Operations: `settings.update` (`{defaultCurrency?, language?}`); `account.create` (`{accountId, name, accountType, currency}`; the owner is the signed-in person); `account.update` (name, type; either person may edit any account's details); `account.archive`; `account.restore`; `category.create` (`{categoryId, kind, nameEn?, nameTh?}`); `category.update`; `category.archive`; `category.restore`. Every operation except the two creates requires `expectedVersion`.
 
 Idempotency, one database transaction per command: insert the `commands` row. If the id exists with the same user and payload hash, return the stored response. If it exists with a different user or hash, return 409 `request_id_reused`. Otherwise run `UPDATE ... SET version=version+1 WHERE id AND version=$expected`; zero rows is 404, or 409 `version_conflict` carrying `current`. Store the response and commit. Only successes are stored; any refusal rolls back.
 
@@ -196,9 +278,9 @@ Pool: `pg` with max 2, connect 5 s, idle 30 s, `statement_timeout` 5 s, `query_t
 English and Thai, iOS style, as built from Echo's spec.
 - Navigation: tabs stay at the bottom, including on an upright iPad (owner decision, 26 December 2026). Settings and "+" sit at the right of the top bar at every width.
 - Sign-in: the standard Google button in the device language. "This Account Has No Access" shows the email and Sign Out. "Unable to Check Sign-In" has Try Again and never signs the person out. A build without web settings opens on "Sign-In Is Not Set Up"; partial or wrong settings fail the build.
-- Accounts: grouped by type, owner or Joint and currency shown; no balance until B2. The add and edit sheet has name, type, owner (me, partner, joint) and currency, which defaults to the user's default and is plain text on edit ("Currency can't be changed."). Archive has no confirmation but shows "Account archived" with Undo. Show Archived is a switch, shown only when archived accounts exist; archived rows have Restore.
+- Accounts: grouped by type, currency shown; no balance until B2. The add and edit sheet has name, type and currency, which defaults to the user's default and is plain text on edit ("Currency can't be changed."). Archive has no confirmation but shows "Account archived" with Undo. Show Archived is a switch, shown only when archived accounts exist; archived rows have Restore.
 - Settings: a pushed screen with Back, not a sheet. Default currency, language (applies at once, saved per user), Categories inside it, version, and Sign Out, which asks first.
-- Categories: an Expense or Income switch, with add, rename (both language fields, one required), archive with Undo, and restore.
+- Categories: an Expense or Income switch. Everyone sees the shared list; add, rename (both language fields, one required), archive with Undo and restore are offered to both people. The screen shows the line "Shared list. Changes apply to everyone."
 - Differences from the loan app that follow Apple: filled tab icons, tinted sidebar icons, archive without confirmation, solid sheets without a grabber.
 
 ### Synthetic sign-in (tests only)
@@ -212,9 +294,125 @@ Pin version, URL and SHA-256 in `database/toolchain.json`, following the loan ap
 
 ### Test plan (Chase reviews)
 
-- SQL: migration applies from empty and validates; the API role cannot DELETE, INSERT users or alter `audit_log`; PUBLIC has nothing; a version skip is refused; currency, kind and email are immutable; each write produces an audit row with user and request id; duplicate live names are refused, an archived name can be reused.
+- SQL: migration applies from empty and validates; the API role cannot DELETE, INSERT users or alter `audit_log`; PUBLIC has nothing; a version skip is refused; currency, kind and email are immutable; each write produces an audit row with user and request id; duplicate live account names are refused per person and duplicate live category names overall, an archived name can be reused; access tests are in the Access section.
 - API: each token refusal (wrong provider, unverified email, expired, outage 503); not listed, inactive, changed email, first binding; replay returns the same response with one row; a changed payload returns 409; a stale version returns 409 with `current`; the 16 KiB limit; missing configuration exits; synthetic mode is refused outside test.
 - Browser, one journey: synthetic sign-in, add, edit, archive and restore an account, add a category, switch to Thai, change default currency, reload and see it persist.
+
+## B2 build design
+
+Archie's design for Byte, read against the code as built at 98f9a6e. Owner approval, 26 December 2026: B2 including its new tables, on a temporary database only. **[R]** marks recommendations not confirmed by the owner: no rates table yet, a transfer fee as a separate expense, no "spent by" field, no future dates.
+
+### Rates **[R]**
+
+- No `fx_rates` table in B2. Each transaction stores the actual amounts in every currency involved, so its rate is implied.
+- The app prefills a converted amount from the last transaction with the same currency pair; the first time, the person types it.
+- Later: B3 the rates table and screen (needed only to value foreign balances in baht) and a "to confirm" list of estimates; B4 budgets and net worth; B5 offline.
+
+### `V2__transactions.sql`
+
+V1 stays unchanged. V2 starts with the same owner-role guard. Every B2 table carries `owner_user_id` `NOT NULL` with the composite keys, policies and `security_invoker` views described in the Access section. It adds `ALTER TABLE app.categories ADD CONSTRAINT categories_id_kind_key UNIQUE (category_id, kind)`.
+
+`app.transactions`:
+
+| Column | Type and rule |
+| --- | --- |
+| `transaction_id` | `uuid`, PK `transactions_pkey`, client-made |
+| `kind` | `text`: `opening`, `expense`, `refund`, `income`, `transfer`, `adjustment` |
+| `occurred_on` | `date`, `>= '2000-01-01'` |
+| `category_id` | `uuid`, null |
+| `category_kind` | `text GENERATED ALWAYS AS (CASE WHEN kind IN ('expense','refund') THEN 'expense' WHEN kind = 'income' THEN 'income' END) STORED` |
+| `original_currency` | `char(3)` null, FK `transactions_original_currency_fkey` to currencies |
+| `original_amount` | `bigint` null, 1 to 999999999999 |
+| `baht_amount` | `bigint` null, 0 to 999999999999 |
+| `is_estimate` | `boolean`, default false |
+| `note` | `text` null, trimmed, 1 to 200 characters |
+| `voided_at` | `timestamptz` null |
+| `version`, `created_at`, `updated_at`, `created_by`, `updated_by` | as on `accounts` |
+
+- FK `transactions_category_fkey (category_id, category_kind)` references `categories (category_id, kind)`; this enforces the category kind with no trigger.
+- CHECK `transactions_shape`: `category_id`, `original_currency`, `original_amount` and `baht_amount` are all present for `expense`, `refund` and `income`, and all null otherwise.
+- CHECK: `is_estimate` is false for `opening` and `adjustment`.
+- Index `(occurred_on DESC, created_at DESC, transaction_id DESC)`.
+
+`app.entries`:
+
+| Column | Type and rule |
+| --- | --- |
+| `transaction_id` | `uuid`, FK to transactions |
+| `line_no` | `smallint`, 1 or 2; PK `(transaction_id, line_no)` |
+| `account_id` | `uuid`, FK `entries_account_id_fkey` |
+| `amount` | `bigint`, non-zero, absolute value at most 999999999999 |
+
+Index on `(account_id)`. An entry has no currency column; its currency is its account's, which V1 makes immutable.
+
+Grants to the API role: SELECT and INSERT on both tables; UPDATE on transactions for `occurred_on`, `category_id`, `original_currency`, `original_amount`, `baht_amount`, `is_estimate`, `note`, `voided_at`, `version`, `updated_by`; UPDATE on entries for `account_id`, `amount`; no DELETE.
+
+Triggers:
+- `guard_update('transaction_id','kind','created_at','created_by')` on transactions.
+- `write_audit('transaction_id')` on both tables; entry audit rows carry `table_name` `entries`.
+- One deferred constraint trigger function, `app.check_transaction()`: `AFTER INSERT OR UPDATE` on both tables, `DEFERRABLE INITIALLY DEFERRED`, raising SQLSTATE 23514 with a `CONSTRAINT` name. Per transaction, voided ones included, it checks:
+  - `transactions_entries`, entry count and signs: `expense` one negative; `refund` and `income` one positive; `opening` and `adjustment` one, either sign; `transfer` line 1 negative (the sender's own account) and line 2 positive on a different account, own or the other person's (see Transfers between people), the two summing to zero when the accounts share a currency.
+  - `transactions_amounts`: if original currency equals account currency, the absolute entry equals `original_amount`; if the account currency is THB, `baht_amount` equals the absolute entry; if the original currency is THB, `baht_amount` equals `original_amount`.
+  - `transactions_one_opening`: at most one non-void opening per account (the API also locks the account row first).
+  - `transactions_touched`: the parent's `updated_at = now()`, so entries never change without a version bump.
+
+Views (SELECT granted):
+- `app.account_balances (account_id, balance)`: sum of entries of non-void transactions, cast to `bigint`.
+- `app.rate_pairs (occurred_on, created_at, from_currency, from_amount, to_currency, to_amount)` from non-void rows: original to account currency; account currency to THB; transfer line 1 to line 2.
+
+### Kinds and rules
+
+- **Opening:** one per account, editable and voidable, with a date the person chooses (default today); an ordinary dated entry.
+- **Refund:** its own kind with an expense category; B4 subtracts it from spending.
+- **Transfer fee [R]:** no fee field; a fee is a separate expense.
+- **Adjustment ("Correct balance"):** create sends `targetBalance`; the API locks the account, stores the difference and refuses zero with 409 `no_change`.
+- **Card and loan accounts:** balances are stored naturally, so debt is negative. Screens show "Owed 1,200" for a negative balance and "In credit" for a positive one; the opening form asks for "Amount owed". Paying a card is a transfer into it.
+- **Kind never changes.** A wrong kind is voided and re-entered.
+- **Person [R]:** `created_by` only; no "spent by" column.
+- **Dates [R]:** `occurredOn` is the device's local calendar date as `YYYY-MM-DD`, never converted. The API refuses dates after the server's UTC date plus one day; no future entries.
+- **Baht amount:** the client computes prefills in integer arithmetic, rounding half up to the target currency's minor unit. The API never converts; it only checks the equalities above. The amount is frozen at create and changes only by an explicit edit.
+- **`isEstimate`:** allowed only when the original and account currencies differ, or a transfer crosses currencies. An ordinary edit that sets the real amount clears it.
+- **Archived accounts and categories:** the API does not refuse them (matches the B5 rule). Pickers hide them; an edit still shows its current archived value.
+- **Archiving an account with a balance:** allowed, after a confirmation that shows the balance.
+
+### API
+
+Operations on `POST /api/commands`: `transaction.create`, `transaction.update` (full replacement; no `kind`), `transaction.void`, `transaction.restore`. All except create take `expectedVersion`.
+
+Fields:
+- All kinds: `transactionId`, `kind`, `occurredOn`, `accountId`, `note`.
+- `expense`, `refund`, `income`: `categoryId`, `originalCurrency`, `originalAmount`, `accountAmount`, `bahtAmount`, `isEstimate`. All positive; the API sets the sign.
+- `transfer`: `toAccountId`, `accountAmount`, `toAmount`, `isEstimate`.
+- `opening`: signed `accountAmount`.
+- `adjustment`: `targetBalance` on create, signed `accountAmount` on update.
+- Amounts are JSON integers in minor units. A field that does not belong to the kind is `invalid_request`. The parser and the client's `Change` type must accept numbers and booleans.
+
+Behaviour: update bumps the transaction version, then updates entries in place. Void sets `voided_at`; restore clears it. Updating a voided transaction is 409 `voided`. A stale version is 409 `version_conflict` with `current` (the transaction with its entries). Idempotency is unchanged.
+
+New `CONSTRAINTS` entries: `transactions_pkey` to invalid `transactionId`; `transactions_one_opening` to 409 `opening_exists`; `transactions_category_fkey` to invalid `categoryId`; `entries_account_id_fkey` to invalid `accountId`; the other trigger names to `invalid_request`. Deferred errors arrive at COMMIT, inside the existing catch.
+
+Reads:
+- `GET /api/accounts` adds `balance`.
+- `GET /api/transactions?accountId=&includeVoided=1&limit=50&before=<cursor>` returns `{transactions:[{..., entries:[{lineNo, accountId, amount}]}], nextCursor}`. Order is `occurred_on`, `created_at`, `transaction_id`, all descending. The cursor is opaque and carries `created_at` as text. `accountId` matches either entry. Maximum limit 100.
+- `GET /api/rate-hint?from=&to=` returns the latest pair in either direction, `{fromAmount, toAmount, occurredOn}`, or null.
+- BIGINT values return as numbers after a safe-integer check.
+
+### Client and screens
+
+- Memory: accounts with balances and categories stay in session data; the open list's pages are held only while that screen is open; nothing is stored on the device.
+- Refresh: after every successful save, reload accounts and the first page of the open list (command responses carry no balances). The return-to-app refresh covers the other person's changes. An open form learns of a change only at save: it shows "Changed on another device." with Load Latest, and the person saves again. If the record was deleted, only Cancel is left.
+- Accounts show their balance in their own currency; no baht total until B4. Account detail shows the person's own transactions, "Correct balance", and "Set opening balance" when none exists.
+- Add account offers an optional opening amount and date, as a second command; if it fails the account remains and the detail screen offers it again.
+- Add sheet: Expense, Income or Transfer, with a Refund switch on Expense. Entry currency starts as the person's default. If it equals the account's currency one amount field shows; otherwise an "Amount charged to account" field appears, prefilled from the hint and marked as an estimate until confirmed; a non-baht account adds a "Value in baht" field.
+- Delete shows an Undo toast, plus a "Show deleted" filter with Restore (`show=deleted`). A deleted transfer is listed for both people; the receiver sees it read-only, with no Restore. `show=estimates` lists estimates to confirm, for the sender only.
+
+### Test plan by risk
+
+- SQL: each `check_transaction` rule is refused at commit; a category of the wrong kind is refused; an entry change without a parent bump is refused; the API role cannot DELETE; balance equals the entry sum after create, edit, account change, void and restore.
+- API: the same request twice creates one transaction; a stale version returns `current`; a second opening returns `opening_exists`; an adjustment lands exactly on its target; JPY has no decimals; a baht card used in yen moves the balance by the account amount only; cross-currency and same-currency transfers; paging is stable across equal dates; the hint works in both directions; audit rows are written for both tables.
+- Browser, one journey: opening balance, expense, foreign expense, transfer and void with Undo, checking balances after each.
+
+Build order: V2 and its SQL tests; balances in the accounts read; create and list; update, void and restore; transfer and adjustment; rate hint; screens.
 
 ## Login across the two apps
 

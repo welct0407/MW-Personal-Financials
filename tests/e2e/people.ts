@@ -4,15 +4,20 @@ import {connectOwner} from '../db/connections.ts';
 
 export type Person = {email: string; name: string; userId: string};
 /** A new person for every test, so tests and devices never share settings and can run side by side. */
-export async function addPerson(language: 'en' | 'th' = 'en'): Promise<Person> {
+export async function addPerson(language: 'en' | 'th' = 'en', {isSuper = false, called = 'Pat'} = {}): Promise<Person> {
   const owner = await connectOwner();
   try {
-    const key = randomUUID(), email = `${key}@example.test`, name = `Pat ${key.slice(0, 8)}`;
-    const {rows} = await owner.query('INSERT INTO app.users (user_id, email, display_name, language) VALUES ($1, $2, $3, $4) RETURNING user_id', [randomUUID(), email, name, language]);
+    const key = randomUUID(), email = `${key}@example.test`, name = `${called} ${key.slice(0, 8)}`;
+    const {rows} = await owner.query('INSERT INTO app.users (user_id, email, display_name, language, is_super) VALUES ($1, $2, $3, $4, $5) RETURNING user_id', [randomUUID(), email, name, language, isSuper]);
     return {email, name, userId: rows[0].user_id};
   } finally { await owner.end(); }
 }
-/** Accounts and categories are shared by everyone, so each test uses its own names. */
+/** Gives or takes the role as the owner does, at the database. */
+export async function setSuper({userId}: Person, isSuper: boolean): Promise<void> {
+  const owner = await connectOwner();
+  try { await owner.query('UPDATE app.users SET is_super = $2, version = version + 1 WHERE user_id = $1', [userId, isSuper]); } finally { await owner.end(); }
+}
+/** Categories are shared by everyone, and accounts are counted in the database, so each test uses its own names. */
 export const unique = (name: string) => `${name} ${randomUUID().slice(0, 8)}`;
 
 export async function signIn(page: Page, email: string) {

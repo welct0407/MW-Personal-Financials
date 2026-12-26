@@ -195,7 +195,8 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
   nav a { position: relative; z-index: 1; flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 2px 6px; border-radius: calc(var(--tab-bar-capsule) / 2 - var(--tab-pad)); font-size: var(--type-tab-label); }
   nav a:active { background-color: var(--glass-fill-pressed); }
   nav a:focus-visible { outline-offset: -3px; }
-  nav a > span { max-width: 100%; overflow: hidden; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+  /* The size leaves room to spare. Where a font is wider still, a label reaches into the gap beside it and is never cut. */
+  nav a > span { line-height: 1.5; white-space: nowrap; }
 }
 @media (max-width: 430px) { nav { --tab-pad: 3px; --tab-inset: 8px; } nav a { padding: 2px 1px; } }
 @media (max-width: 380px) { nav { --tab-inset: 6px; } nav a { padding: 2px 0; } }
@@ -227,6 +228,80 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
   nav { border-color: var(--label-secondary); background: var(--bg-cell); box-shadow: none; }
   nav a[aria-current] { box-shadow: inset 0 0 0 1.5px var(--label); }
 }
+
+/* ---------- Transactions and balances ---------- */
+@media (max-width:1050px) { :root { --tab-accessory: calc(var(--tab-bar-capsule) + 8px) }
+.add-button { position: fixed; z-index: 46; right: max(12px,env(safe-area-inset-right)); bottom: var(--tab-bar-bottom); width: var(--tab-bar-capsule); height: var(--tab-bar-capsule); padding: 0; border-radius: 50%; display: grid; place-items: center } }
+@media (max-width:430px) { .add-button { right: 8px } }
+@media (max-width:380px) { .add-button { right: 6px } }
+@media (min-width:768px) and (max-width:1050px) { nav { left: 0; right: 0; width: min(560px,100% - 32px - 2*var(--tab-accessory)); margin-inline: auto }
+.add-button { right: calc(50% - min(560px,100% - 32px - 2*var(--tab-accessory))/2 - var(--tab-accessory)) } }
+@media (max-width:767px) { nav { right: calc(max(var(--tab-inset),env(safe-area-inset-right)) + var(--tab-accessory)) } }
+.amount { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px var(--card-inset) }
+.amount label { flex: 0 0 auto }
+/* --chars: how many the amount has. The field moves to a line of its own before it is too narrow for them, and the vw
+   sizes let the largest amount fit a phone at any text size, so a number is never cut or split. */
+.amount input { flex: 1 1 max(9rem,var(--chars)*.62em); min-width: 0; max-width: 100%; height: 52px; border: 0; padding: 0; background: none; color: var(--label); font: inherit; font-size: min(calc(34rem/17),44px,8vw); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums }
+.choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(max(5.8rem,30%),1fr)); gap: 8px; margin: 0 0 16px }
+.choices label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 4px 8px; border-radius: 22px; background: var(--bg-cell); font-size: var(--type-subhead); line-height: 1.25; text-align: center; overflow-wrap: anywhere }
+.choices :is(input,select) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; font: inherit; cursor: pointer }
+.choices label:is(:has(input:checked),.chosen) { background: var(--tint-button); color: var(--tint-on-button); font-weight: 600 }
+.save-wide { width: 100%; min-height: 50px; border-radius: 25px; margin-bottom: 24px }
+.row.money { position: relative; flex-wrap: wrap }
+.row.money:not(.money-plain) { padding-right: calc(var(--card-inset) + 26px) }
+.row.money>.icon-next { position: absolute; right: var(--card-inset); top: 50%; translate: 0 -50% }
+.row.money>.row-value { flex: 0 1 auto; margin-left: auto; text-align: right; color: var(--label); font-size: min(1em,7.2vw); font-variant-numeric: tabular-nums }
+.row.money>.row-value small { display: block; color: var(--label-secondary); font-size: min(var(--type-subhead),7.2vw) }
+/* A label and what it says. */
+.fact>.row-text { flex: 0 1 auto }
+.fact>.row-value { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow-wrap: anywhere }
+.figure,.fact>.figure { font-size: min(1em,7.2vw); overflow-wrap: normal }
+.fact,.notice>p,.save-wide { font-size: min(var(--type-body),7.2vw) }
+@media (max-width:767px) { nav a { padding: 2px 1px } }
+@media (max-width:360px) { :root { --tab-accessory: 0px }
+.add-button { bottom: calc(var(--tab-bar-clearance) + 8px) } }
+/* All in one row or, when that is too narrow, all below each other. */
+.segments-kind { display: flex; flex-wrap: wrap }
+.segments-kind label { flex: 1 1 calc((16.4rem - 100%)*999); min-width: 0; max-width: 100% }
+
+/* A choice behind a word: the device's own list lies over it, unseen. */
+.chooses { position: relative; display: inline-flex; align-items: center; gap: 2px; min-width: 44px; min-height: 44px }
+.chooses select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font: inherit; cursor: pointer }
+.amount-currency { color: var(--label-secondary) }
+.amount .row-error { padding-bottom: 3px }
+.amount input:focus-visible,.choices :focus-visible,.chooses select:focus-visible { outline: none }
+.amount:has(>input:focus-visible),.chooses:has(:focus-visible) { outline: 3px solid var(--tint); outline-offset: -3px; border-radius: 22px }
+.choices label:has(:focus-visible) { outline: 3px solid var(--tint); outline-offset: 2px }
+.amount-value { font-size: min(1em,6.5vw); flex: 1 1 max(8rem,var(--chars)*.62em + 3.2em); max-width: 100%; display: flex; align-items: center; gap: 8px; min-width: 0 }
+.amount-value input { flex: 1; width: 0; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--label); font: inherit; text-align: right; font-variant-numeric: tabular-nums }
+.field:has(>select)>label,.field.wide>label { min-width: 0 }
+.topbar .secondary-button { font-size: var(--type-bar-title) }
+.note>span { display: block }
+.note-above { margin: 0 16px 12px }
+.balance { display: grid; gap: 2px }
+.balance h2 { color: var(--label-secondary); font-size: var(--type-subhead); font-weight: 400 }
+.balance p { font-size: min(var(--type-title1),8vw); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums }
+.balance small { color: var(--label-secondary) }
+.show-more { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 auto 24px }
+.trouble { scroll-margin-top: 72px }
+@media (min-width:1051px) { .add-button { display: inline-grid; place-items: center; width: 44px; padding: 0; border-radius: 50% } }
+
+/* ---------- Viewing another person (class "app viewing"; no nav, no "+") ---------- */
+/* DOM order: header, .viewer, main. The bar is dark on a light screen and light on a dark one, at every width. */
+.viewing { display: flex; flex-direction: column; min-height: 100dvh }
+.viewing main { flex: 1; width: 100%; padding-bottom: 24px }
+.viewing .content { width: 100%; max-width: 760px; margin-inline: auto }
+.viewer { order: 3; position: sticky; bottom: var(--tab-bar-bottom); z-index: 45; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: min(560px,100% - 24px); margin: 0 auto var(--tab-bar-bottom); padding: 8px 8px 8px 16px; border: 1px solid transparent; border-radius: 30px; background: var(--label); color: var(--bg-cell); box-shadow: var(--glass-float-shadow) }
+.viewer .icon { flex: none }
+.viewer p { flex: 1 1 7rem; min-width: 0; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25 }
+.viewer small { display: block; font-size: var(--type-subhead); font-weight: 400 }
+.viewer button { min-height: 44px; margin-left: auto; padding: 8px 20px; border: 0; border-radius: 22px; background: var(--bg-cell); color: var(--label); font: inherit; font-weight: 600; cursor: pointer }
+.viewer button:active { opacity: .8 }
+.viewer button:focus-visible { outline-color: var(--bg-cell) }
+@media (min-width:1051px) { .viewing { height: 100dvh }
+.viewing main { min-height: 0 }
+.viewer { margin-top: 12px } }
+@media (forced-colors:active) { .viewer,.viewer button { border: 1px solid ButtonText } }
 
 /* Windows High Contrast removes shadows and backgrounds, so controls and bars get a system border. */
 @media (forced-colors: active) { .primary-button, .secondary-button, .round-button, .google-button, .sheet-cancel, .switch, .segments, dialog, nav { border: 1px solid ButtonText; } }

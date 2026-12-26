@@ -4,7 +4,9 @@ The app is shown to its users as **MW Wallet**; the test version as **MW Wallet 
 
 A small PWA for two people to track accounts, income, expenses, transfers, budgets and net worth. It runs on iPhone, iPad and browser, and reuses the MW Credit App's cloud ecosystem as a separate app.
 
-**Status:** batch B1 built (sign-in, accounts, categories, settings) and tested on a temporary local database only. Nothing is deployed, no live database exists and there are no transactions yet. See [docs/Solution_Design.md](docs/Solution_Design.md).
+**Status:** batches B1 (sign-in, accounts, categories, settings) and B2 (opening balances, income, expense, refund, transfer, adjustment, foreign-currency entries, balances) are built and tested on temporary databases only. Nothing is deployed and no live database exists. See [docs/Solution_Design.md](docs/Solution_Design.md).
+
+**Who sees what:** each account belongs to one person and each person sees only their own transactions and balances. Categories are one shared list both people can edit. A transfer can go to the other person's account and is recorded on both sides; only the sender changes it. The owner has a super user role: a read-only view of the other person's data, and management of the other person's account details. There are no joint accounts.
 
 ## Commands
 
@@ -27,7 +29,7 @@ A small PWA for two people to track accounts, income, expenses, transfers, budge
 | --- | --- |
 | `apps/pwa/` | React PWA source, service worker, icons |
 | `services/api/` | API handler and server; `services/lib/` shared helpers |
-| `database/` | Flyway migrations (V1); see [database/README.md](database/README.md) |
+| `database/` | Flyway migrations (V1 first schema, V2 transactions); see [database/README.md](database/README.md) |
 | `tests/` | Unit and Playwright tests |
 | `docs/` | Design and records |
 | `Change Logs/` | Change notes |

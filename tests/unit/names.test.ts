@@ -5,7 +5,7 @@ import {parseCommand} from '../../services/api/commands.ts';
 import {Refusal} from '../../services/lib/refusal.ts';
 
 const nameOf = (name: string) =>
-  parseCommand({requestId: randomUUID(), operation: 'account.create', data: {accountId: randomUUID(), name, accountType: 'cash', ownerUserId: null, currency: 'THB'}}).data.name;
+  parseCommand({requestId: randomUUID(), operation: 'account.create', data: {accountId: randomUUID(), name, accountType: 'cash', currency: 'THB'}}).data.name;
 
 test('names with characters nobody can see are refused', () => {
   for (const hidden of ['7', 'ad', '34f', '61c', '180e', '200b', '200c', '200d', '200e', '200f', '2028', '2029', '202a', '202e', '2060', '2064', '2066', '2069', '2800', '3164', 'fe0f', 'feff', 'ffa0', 'e0067'])

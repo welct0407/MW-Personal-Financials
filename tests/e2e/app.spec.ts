@@ -5,15 +5,22 @@ import type {Page} from '@playwright/test';
 
 const title = (page: Page) => page.getByRole('heading', {level: 1});
 const sheet = (page: Page) => page.getByRole('dialog');
-const save = (page: Page) => sheet(page).getByRole('button', {name: 'Save'}).click();
+const save = (page: Page) => sheet(page).getByRole('button', {name: 'Save', exact: true}).click();
 const row = (page: Page, name: string) => page.getByRole('listitem').filter({hasText: name});
 async function open(page: Page, email: string, screen = '') {
   await page.goto(`/#${screen}`);
   await signIn(page, email);
   await expect(page.getByRole('navigation')).toBeVisible();
 }
+const addButton = (page: Page) => page.getByRole('main').getByRole('button', {name: 'Add Account'});
+/** From the list of accounts to the sheet with an account's details. */
+async function edit(page: Page, name: string) {
+  await row(page, name).getByRole('link').click();
+  await expect(title(page)).toHaveText(name);
+  await page.getByRole('button', {name: 'Edit', exact: true}).click();
+}
 async function addAccount(page: Page, name: string) {
-  await page.locator('.topbar').getByRole('button', {name: 'Add Account'}).click();
+  await addButton(page).click();
   await sheet(page).getByLabel('Name', {exact: true}).fill(name);
   await save(page);
   await expect(sheet(page)).toHaveCount(0);
@@ -26,30 +33,31 @@ const rowsNamed = async (name: string): Promise<number> => {
 test('accounts, categories and settings are kept', async ({page, person}) => {
   const wallet = unique('Wallet'), purse = unique('Purse'), pets = unique('Pets');
   await open(page, person.email, 'accounts');
-  // Add: the name has the focus, and the person and their currency are filled in.
-  await page.locator('.topbar').getByRole('button', {name: 'Add Account'}).click();
+  // Add: the name has the focus, and the person's currency is filled in.
+  await addButton(page).click();
   await expect(sheet(page).getByLabel('Name', {exact: true})).toBeFocused();
-  await expect(sheet(page).getByRole('button', {name: 'Save'})).toBeDisabled();
-  await expect(sheet(page).getByLabel('Owner')).toHaveValue(person.userId);
+  await expect(sheet(page).getByRole('button', {name: 'Save', exact: true})).toBeDisabled();
   await expect(sheet(page).getByLabel('Currency')).toHaveValue('THB');
   await sheet(page).getByLabel('Name', {exact: true}).fill(wallet);
   await sheet(page).getByLabel('Type').selectOption('Cash');
   await sheet(page).getByLabel('Currency').selectOption('JPY');
   await save(page);
-  await expect(page.locator('.topbar').getByRole('button', {name: 'Add Account'})).toBeFocused();
-  await expect(row(page, wallet)).toContainText(`${person.name}JPY`);
+  // The button that opened the sheet went with the empty list.
+  await expect(title(page)).toBeFocused();
+  await expect(row(page, wallet)).toContainText(`${wallet}0 JPY`);
   // Edit: the currency is fixed.
-  await row(page, wallet).getByRole('button').click();
+  await edit(page, wallet);
   await expect(sheet(page).getByRole('heading', {name: 'Edit Account'})).toBeFocused();
   await expect(sheet(page)).toContainText('Currency can’t be changed.');
   await expect(sheet(page).getByRole('combobox', {name: 'Currency'})).toHaveCount(0);
   await sheet(page).getByLabel('Name', {exact: true}).fill(purse);
-  await sheet(page).getByLabel('Owner').selectOption('Joint');
   await save(page);
-  await expect(row(page, purse)).toContainText('JointJPY');
+  await expect(title(page)).toHaveText(purse);
+  await page.getByRole('link', {name: 'Back'}).click();
+  await expect(row(page, purse)).toContainText(`${purse}0 JPY`);
   // Archive, undo, archive again and restore from the archived list.
   for (const back of ['Undo', 'Restore']) {
-    await row(page, purse).getByRole('button').click();
+    await edit(page, purse);
     await sheet(page).getByRole('button', {name: 'Archive Account'}).click();
     await expect(page.getByRole('status').filter({hasText: 'Account archived'})).toBeVisible();
     await expect(row(page, purse)).toHaveCount(0);
@@ -58,7 +66,7 @@ test('accounts, categories and settings are kept', async ({page, person}) => {
       await row(page, purse).getByRole('button', {name: `Restore ${purse}`}).click();
       await expect(row(page, purse).getByRole('button', {name: /Restore/})).toHaveCount(0);
     } else await page.getByRole('button', {name: 'Undo'}).click();
-    await expect(row(page, purse)).toBeVisible();
+    await expect(row(page, purse).getByRole('link')).toBeVisible();
   }
   // Settings and categories.
   await page.getByRole('link', {name: 'Settings'}).click();
@@ -83,14 +91,26 @@ test('accounts, categories and settings are kept', async ({page, person}) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'th');
   await expect(page.getByLabel('สกุลเงินเริ่มต้น')).toHaveValue('EUR');
   await page.getByRole('link', {name: 'บัญชี'}).click();
-  await expect(row(page, purse)).toContainText('ร่วมกัน');
+  await expect(row(page, purse)).toContainText('JPY');
+});
+
+test('nobody sees what another person has entered', async ({page, person, browser}) => {
+  const name = unique('Private');
+  await open(page, person.email, 'accounts');
+  await addAccount(page, name);
+  await expect(row(page, name)).toBeVisible();
+  const other = await (await browser.newContext({baseURL: test.info().project.use.baseURL})).newPage();
+  await open(other, (await addPerson()).email, 'accounts');
+  await expect(other.getByRole('heading', {name: 'No Accounts'})).toBeVisible();
+  await expect(other.getByText(name)).toHaveCount(0);
+  await other.context().close();
 });
 
 test('the archived notice is in view after archiving from the end of a long list', async ({page, person}) => {
   const name = unique('Zz last');
   await page.setViewportSize({width: 440, height: 500});
   await open(page, person.email, 'accounts');
-  await page.locator('.topbar').getByRole('button', {name: 'Add Account'}).click();
+  await addButton(page).click();
   await sheet(page).getByLabel('Name', {exact: true}).fill(name);
   await sheet(page).getByLabel('Type').selectOption('Other');
   await save(page);
@@ -98,7 +118,7 @@ test('the archived notice is in view after archiving from the end of a long list
     await page.setViewportSize({width, height});
     // Long enough to scroll, however many accounts other tests have made.
     await page.addStyleTag({content: '.group { margin-top: 700px }'});
-    await row(page, name).getByRole('button').click();
+    await edit(page, name);
     await sheet(page).getByRole('button', {name: 'Archive Account'}).click();
     const undo = page.getByRole('button', {name: 'Undo'});
     await expect(undo).toBeInViewport({ratio: 1});
@@ -135,7 +155,7 @@ test('nothing personal stays on the device, and signing out clears the screen', 
 
 test('a changed form asks before it is left', async ({page, person}) => {
   await open(page, person.email, 'accounts');
-  const add = page.locator('.topbar').getByRole('button', {name: 'Add Account'}), form = page.getByRole('dialog', {name: 'Add Account'});
+  const add = addButton(page), form = page.getByRole('dialog', {name: 'Add Account'});
   await add.click();
   await page.keyboard.press('Escape');
   await expect(form).toHaveCount(0);
@@ -163,7 +183,7 @@ test.describe('by touch', () => {
       for (let y = 45; y <= to; y += 20) await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: 220, y}]});
       await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
     };
-    await page.locator('.topbar').getByRole('button', {name: 'Add Account'}).click();
+    await addButton(page).click();
     await swipe(80);
     await expect(form).toBeVisible();
     await form.getByLabel('Name', {exact: true}).fill('Half');
@@ -188,12 +208,12 @@ test.describe('with a broken connection or a change elsewhere', () => {
       await route.fetch();
       await route.abort('connectionreset');
     });
-    await page.locator('.topbar').getByRole('button', {name: 'Add Account'}).click();
+    await addButton(page).click();
     await sheet(page).getByLabel('Name', {exact: true}).fill(name);
     await save(page);
     await expect(sheet(page).getByRole('alert')).toContainText('No reply');
     await expect(sheet(page).getByRole('button', {name: 'Try Again'})).toBeFocused();
-    await expect(sheet(page).getByRole('button', {name: 'Save'})).toBeDisabled();
+    await expect(sheet(page).getByRole('button', {name: 'Save', exact: true})).toBeDisabled();
     await sheet(page).getByRole('button', {name: 'Try Again'}).click();
     await expect(sheet(page)).toHaveCount(0);
     await expect(row(page, name)).toBeVisible();
@@ -206,7 +226,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     const name = unique('Left');
     await open(page, person.email, 'accounts');
     await page.route('**/api/commands', async route => {await route.fetch(); await route.abort('connectionreset')});
-    await page.locator('.topbar').getByRole('button', {name: 'Add Account'}).click();
+    await addButton(page).click();
     await sheet(page).getByLabel('Name', {exact: true}).fill(name);
     await save(page);
     await sheet(page).getByRole('button', {name: 'Cancel'}).click();
@@ -217,13 +237,13 @@ test.describe('with a broken connection or a change elsewhere', () => {
     const name = unique('Shared'), theirs = unique('Theirs'), mine = unique('Mine');
     await open(page, person.email, 'accounts');
     await addAccount(page, name);
-    await row(page, name).getByRole('button').click();
+    await edit(page, name);
     const other = await (await browser.newContext({baseURL: test.info().project.use.baseURL})).newPage();
-    await open(other, (await addPerson()).email, 'accounts');
-    await row(other, name).getByRole('button').click();
+    await open(other, person.email, 'accounts');
+    await edit(other, name);
     await sheet(other).getByLabel('Name', {exact: true}).fill(theirs);
     await save(other);
-    await expect(row(other, theirs)).toBeVisible();
+    await expect(title(other)).toHaveText(theirs);
     await other.context().close();
     const field = sheet(page).getByLabel('Name', {exact: true});
     await field.fill(mine);
@@ -234,14 +254,14 @@ test.describe('with a broken connection or a change elsewhere', () => {
     await expect(field).toHaveValue(theirs);
     await field.fill(mine);
     await save(page);
-    await expect(row(page, mine)).toBeVisible();
+    await expect(title(page)).toHaveText(mine);
   });
 
   test('a name in use is explained at the field, and a failed setting goes back', async ({page, person}) => {
     const name = unique('Taken');
     await open(page, person.email, 'accounts');
     await addAccount(page, name);
-    await page.locator('.topbar').getByRole('button', {name: 'Add Account'}).click();
+    await addButton(page).click();
     const field = sheet(page).getByLabel('Name', {exact: true});
     // A character nobody can see is left out by the app, or else refused by the API: either way it never makes a second name.
     await field.fill(`${name}\uFE0F`);
@@ -358,13 +378,20 @@ test.describe('on a device in Thai', () => {
 });
 
 for (const language of ['en', 'th'] as const) {
-  test(`navigation labels are never cut off at twice the text size (${language})`, async ({page}) => {
+  test(`navigation labels fit with room to spare, also at twice the text size (${language})`, async ({page}) => {
     await open(page, (await addPerson(language)).email);
-    await page.evaluate(() => {document.documentElement.style.fontSize = '212.5%'});
-    for (const [width, height] of [[320, 690], [440, 850], [820, 1106], [1180, 746], [1440, 900]]) {
+    for (const size of ['', '212.5%']) for (const [width, height] of [[320, 690], [375, 750], [390, 760], [402, 790], [440, 850], [820, 1106], [1180, 746], [1440, 900]]) {
+      await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
       await page.setViewportSize({width, height});
-      const cut = await page.locator('nav a > span').evaluateAll(labels => labels.filter(label => label.scrollWidth > label.clientWidth + 1 || label.scrollHeight > label.clientHeight + 1).map(label => label.textContent));
-      expect(cut, `${width} px`).toEqual([]);
+      // With room to spare, because the font of a real iPhone has other widths.
+      const tight = await page.locator('nav a > span').evaluateAll(labels => labels.map(label => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const {left, right} = (label.parentElement as HTMLElement).getBoundingClientRect(), text = range.getBoundingClientRect();
+        const beside = label.previousElementSibling as Element, room = beside.getBoundingClientRect().right <= text.left ? right - text.left : right - left;
+        return {label: label.textContent, spare: room / text.width - 1};
+      }).filter(({spare}) => spare < .06));
+      expect(tight, `${width} px`).toEqual([]);
     }
   });
 
@@ -379,12 +406,17 @@ for (const language of ['en', 'th'] as const) {
       expect(found, where).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where).toBe(true);
     };
-    await page.locator('.topbar button').click();
-    await page.locator('dialog input').fill(name);
+    await page.getByRole('main').getByRole('button').click();
+    await page.locator('dialog input').first().fill(name);
     await small('sheet');
     await page.locator('dialog [type=submit]').click();
     await expect(page.locator('dialog')).toHaveCount(0);
     await small('accounts');
+    await page.locator('.add-button').click();
+    await small('entry sheet');
+    await page.keyboard.press('Escape');
+    await page.getByRole('listitem').filter({hasText: name}).getByRole('link').click();
+    await small('account');
     for (const [hash, title] of [['settings', /Settings|การตั้งค่า/], ['categories', /Categories|หมวดหมู่/]] as const) {
       await page.goto(`/#${hash}`);
       await expect(page.getByRole('heading', {level: 1})).toHaveText(title);

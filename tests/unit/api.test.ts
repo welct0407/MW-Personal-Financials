@@ -4,7 +4,7 @@ import type {AddressInfo} from 'node:net';
 import {after, before, test} from 'node:test';
 import {createHandler} from '../../services/api/handler.ts';
 import {appVersion, buildInfo, parseVersion} from '../../services/lib/build-info.ts';
-import {createPool} from '../../services/lib/database.ts';
+import {createDatabase} from '../../services/lib/database.ts';
 import {verifyFirebaseClaims} from '../../services/lib/firebase-claims.ts';
 import {syntheticVerifyIdToken} from '../../services/test-support/synthetic-sign-in.ts';
 
@@ -15,14 +15,14 @@ const verify = verifyFirebaseClaims({projectId: 'test-project', verifyIdToken: a
   return verifyIdToken(token, checkRevoked);
 }});
 // Nothing listens on port 1, so these tests also show that no database is needed to refuse someone.
-const pool = createPool({host: '127.0.0.1', port: 1, database: 'none', user: 'none', password: undefined});
-const server = createServer(createHandler({origins: [web], verify, pool}));
+const database = createDatabase({host: '127.0.0.1', port: 1, database: 'none', user: 'none', password: undefined});
+const server = createServer(createHandler({origins: [web], verify, database}));
 let base = '';
 before(async () => {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-after(async () => {server.close(); await pool.end()});
+after(async () => {server.close(); await database.end()});
 
 test('health answers with the build and is never cached', async () => {
   const response = await fetch(`${base}/health`);
@@ -31,7 +31,7 @@ test('health answers with the build and is never cached', async () => {
   assert.deepEqual(await response.json(), {status: 'ok', version: appVersion, commit: 'unknown'});
 });
 test('every API route refuses a request without a valid sign-in', async () => {
-  for (const path of ['session', 'accounts', 'categories', 'commands', 'unknown']) for (const method of ['GET', 'POST', 'DELETE']) {
+  for (const path of ['session', 'accounts', 'categories', 'transactions', 'rate-hint', 'accounts?as=x', 'commands', 'unknown']) for (const method of ['GET', 'POST', 'DELETE']) {
     for (const [authorization, status, code] of [[undefined, 401, 'sign_in_required'], ['Basic x', 401, 'sign_in_required'], ['Bearer anything', 401, 'session_invalid'], ['Bearer outage', 503, 'session_check_unavailable']] as const) {
       const response = await fetch(`${base}/api/${path}`, {method, headers: authorization ? {authorization} : {}});
       assert.equal(response.status, status);

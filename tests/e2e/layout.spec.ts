@@ -18,7 +18,7 @@ test('phones and an upright iPad have a floating tab bar, wider screens a sideba
   await page.setViewportSize({width: 440, height: 850});
   await page.goto('/');
   await signIn(page, person.email);
-  expect(await nav.boundingBox()).toMatchObject({x: 12, width: 416, height: 62, y: 850 - 12 - 62});
+  expect(await nav.boundingBox()).toMatchObject({x: 12, width: 416 - 70, height: 62, y: 850 - 12 - 62});
   // The highlight is as far from the left end on the first tab as from the right end on the last one.
   await page.emulateMedia({reducedMotion: 'reduce'});
   const gap = (end: 'left' | 'right') => nav.evaluate((bar, side) => {

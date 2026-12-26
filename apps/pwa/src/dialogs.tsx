@@ -83,12 +83,12 @@ function useSwipeDown(dialog: RefObject<HTMLDialogElement | null>, dismiss: () =
   }, [dialog]);
 }
 
-type SheetProps = {title: string; action: string; ready: boolean; busy: boolean; changed: boolean; close: () => void; submit: () => void; children: ReactNode};
+type SheetProps = {title: string; action: string | null; describedBy?: string; ready: boolean; busy: boolean; changed: boolean; close: () => void; submit: () => void; children: ReactNode};
 /**
  * A form over the screen: Cancel on the left, the saving button on the right. `[data-first]` inside gets the focus, or
- * else the title. Leaving with changes asks first. While a change is being sent the sheet stays.
+ * else the title. Without an `action` there is only Cancel. Leaving with changes asks first. While a change is being sent the sheet stays.
  */
-export function Sheet({title, action, ready, busy, changed, close, submit, children}: SheetProps) {
+export function Sheet({title, action, describedBy, ready, busy, changed, close, submit, children}: SheetProps) {
   const {t} = useLanguage();
   const [asking, setAsking] = useState(false);
   const titleId = useId();
@@ -102,13 +102,23 @@ export function Sheet({title, action, ready, busy, changed, close, submit, child
         <div className="sheet-bar">
           <button className="sheet-cancel" type="button" disabled={busy} onClick={leave}>{t('Cancel', 'ยกเลิก')}</button>
           <h2 id={titleId} tabIndex={-1}>{title}</h2>
-          <button className="primary-button" type="submit" disabled={!ready} aria-busy={busy}>{busy && <span className="spinner" aria-hidden="true"/>}{action}</button>
+          {action && <button className="primary-button" type="submit" disabled={!ready} aria-busy={busy} aria-describedby={describedBy}>{busy && <span className="spinner" aria-hidden="true"/>}{action}</button>}
         </div>
         <div className="sheet-body">{children}</div>
       </form>
     </dialog>
     {asking && <ActionSheet title={t('Your changes are not saved.', 'การแก้ไขยังไม่ได้บันทึก')} action={t('Discard Changes', 'ละทิ้งการแก้ไข')} cancel={t('Keep Editing', 'แก้ไขต่อ')} close={() => setAsking(false)} choose={close}/>}
   </>;
+}
+
+/** Something to read over the screen, with nothing to save. */
+export function InfoSheet({title, closeLabel, close, children}: {title: string; closeLabel: string; close: () => void; children: ReactNode}) {
+  const titleId = useId(), dialog = useModal(close, 'h2');
+  useSwipeDown(dialog, close);
+  return <dialog className="sheet" ref={dialog} aria-labelledby={titleId}>
+    <div className="sheet-bar"><button className="sheet-cancel" type="button" onClick={close}>{closeLabel}</button><h2 id={titleId} tabIndex={-1}>{title}</h2></div>
+    <div className="sheet-body">{children}</div>
+  </dialog>;
 }
 
 type ActionSheetProps = {title: string; action: string; cancel: string; close: () => void; choose: () => void};

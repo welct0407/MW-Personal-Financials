@@ -1,9 +1,14 @@
 -- First schema: people, currencies, accounts, categories, command results and the audit log.
+-- Everybody keeps the one list of categories. Each account belongs to one person, who keeps it and sees what happens in
+-- it (V2); a super user may also keep the details of other people's accounts. Row policies hold the API role to this.
 -- The runner supplies two role names: owner_role (owns everything, no login) and api_role (the API's login).
 DO $$
 BEGIN
   IF current_user <> '${owner_role}' THEN
     RAISE EXCEPTION 'Run this migration as the owner role';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${api_role}' AND (rolsuper OR rolbypassrls)) OR pg_has_role('${api_role}', '${owner_role}', 'MEMBER') THEN
+    RAISE EXCEPTION 'The API role must not be able to get around the row policies';
   END IF;
 END $$;
 
@@ -23,6 +28,8 @@ CREATE TABLE app.currencies (
 );
 
 -- The allowed people. Rows are added by the owner role only; firebase_uid is set at the first sign-in.
+-- is_super lets a person look at another person's data, read only, and keep the details of their accounts. The owner role
+-- grants it by hand.
 CREATE TABLE app.users (
   user_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email text NOT NULL CONSTRAINT users_email_key UNIQUE
@@ -32,28 +39,32 @@ CREATE TABLE app.users (
   default_currency char(3) NOT NULL DEFAULT 'THB' CONSTRAINT users_default_currency_fkey REFERENCES app.currencies,
   language text NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'th')),
   active boolean NOT NULL DEFAULT true,
+  is_super boolean NOT NULL DEFAULT false,
   version int NOT NULL DEFAULT 1 CHECK (version >= 1),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- owner_user_id null means a joint account.
+-- An account belongs to one person. The person and the currency never change: a refusal that depended on use would tell a
+-- super user what happens in it. A wrong choice means archive and add again. The person is part of the key that entries
+-- point at, so an entry always says truly whose account it is in.
 CREATE TABLE app.accounts (
   account_id uuid CONSTRAINT accounts_pkey PRIMARY KEY,
   name text NOT NULL CHECK (name = btrim(name) AND char_length(name) BETWEEN 1 AND 60),
   account_type text NOT NULL CHECK (account_type IN ('cash', 'bank', 'card', 'loan', 'other')),
-  owner_user_id uuid CONSTRAINT accounts_owner_user_id_fkey REFERENCES app.users,
+  owner_user_id uuid NOT NULL CONSTRAINT accounts_owner_fkey REFERENCES app.users,
   currency char(3) NOT NULL CONSTRAINT accounts_currency_fkey REFERENCES app.currencies,
   archived_at timestamptz,
   version int NOT NULL DEFAULT 1 CHECK (version >= 1),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid NOT NULL REFERENCES app.users,
-  updated_by uuid NOT NULL REFERENCES app.users
+  updated_by uuid NOT NULL REFERENCES app.users,
+  CONSTRAINT accounts_owner_key UNIQUE (owner_user_id, account_id)
 );
-CREATE UNIQUE INDEX accounts_live_name_key ON app.accounts (lower(name)) WHERE archived_at IS NULL;
+CREATE UNIQUE INDEX accounts_live_name_key ON app.accounts (owner_user_id, lower(name)) WHERE archived_at IS NULL;
 
--- created_by null means a starting category. Added categories list after the starting ones and before "Other" (9000).
+-- One list for everybody. created_by null means a starting category. Added categories list after the starting ones and before "Other" (9000).
 CREATE TABLE app.categories (
   category_id uuid CONSTRAINT categories_pkey PRIMARY KEY,
   kind text NOT NULL CHECK (kind IN ('income', 'expense')),
@@ -66,6 +77,7 @@ CREATE TABLE app.categories (
   updated_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid REFERENCES app.users,
   updated_by uuid REFERENCES app.users,
+  CONSTRAINT categories_kind_key UNIQUE (category_id, kind),
   CONSTRAINT categories_name_check CHECK (name_en IS NOT NULL OR name_th IS NOT NULL)
 );
 CREATE UNIQUE INDEX categories_live_name_en_key ON app.categories (kind, lower(name_en)) WHERE archived_at IS NULL;
@@ -74,7 +86,7 @@ CREATE UNIQUE INDEX categories_live_name_th_key ON app.categories (kind, lower(n
 -- One row per accepted change request, so a repeated request returns the first result.
 CREATE TABLE app.commands (
   request_id uuid PRIMARY KEY,
-  user_id uuid NOT NULL REFERENCES app.users,
+  owner_user_id uuid NOT NULL REFERENCES app.users,
   operation text NOT NULL,
   payload_hash text NOT NULL,
   response jsonb,
@@ -133,7 +145,7 @@ SELECT gen_random_uuid(), kind, name_en, name_th, sort_order FROM (VALUES
 ) AS seed (kind, name_en, name_th, sort_order);
 
 -- Every update moves the version up by one. The arguments name the columns that never change. A person's Google identity,
--- once set, is changed by hand by the owner role only; so is their email, which the API role has no right to update.
+-- once set, is changed by hand by the owner role only; so are is_super and the email, which the API role has no right to update.
 CREATE FUNCTION app.guard_update() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   old_row jsonb := to_jsonb(OLD);
@@ -151,6 +163,9 @@ BEGIN
   IF TG_TABLE_NAME = 'users' AND current_user <> '${owner_role}' AND old_row ->> 'firebase_uid' IS NOT NULL
     AND new_row ->> 'firebase_uid' IS DISTINCT FROM old_row ->> 'firebase_uid' THEN
     RAISE EXCEPTION 'users.firebase_uid cannot change once set' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF TG_TABLE_NAME = 'users' AND current_user <> '${owner_role}' AND new_row -> 'is_super' IS DISTINCT FROM old_row -> 'is_super' THEN
+    RAISE EXCEPTION 'users.is_super is changed by the owner role only' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   NEW.updated_at := now();
   RETURN NEW;
@@ -170,8 +185,24 @@ BEGIN
   RAISE EXCEPTION '% is append-only', TG_TABLE_NAME USING ERRCODE = 'integrity_constraint_violation';
 END $$;
 
+-- Whose private rows can be read: the person's own, or while a super user views someone, only that someone's. The API sets both
+-- ids for one transaction at a time; with neither set there is nobody, and nothing is seen.
+CREATE FUNCTION app.person() RETURNS uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN u.is_super AND u.active THEN coalesce(nullif(current_setting('app.view_user_id', true), '')::uuid, u.user_id) ELSE u.user_id END
+  FROM app.users u WHERE u.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+$$;
+-- Whose private rows can be written: the person's own, and nobody's during a view.
+CREATE FUNCTION app.writer() RETURNS uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN nullif(current_setting('app.view_user_id', true), '') IS NULL THEN nullif(current_setting('app.user_id', true), '')::uuid END
+$$;
+-- Whether the details of everybody's accounts can be written: by an active super user, and not during a view. It says
+-- nothing about what happens in an account.
+CREATE FUNCTION app.super_writer() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM app.users u WHERE u.user_id = app.writer() AND u.is_super AND u.active)
+$$;
+
 CREATE TRIGGER guard_update BEFORE UPDATE ON app.users FOR EACH ROW EXECUTE FUNCTION app.guard_update('user_id', 'created_at');
-CREATE TRIGGER guard_update BEFORE UPDATE ON app.accounts FOR EACH ROW EXECUTE FUNCTION app.guard_update('account_id', 'currency', 'created_at', 'created_by');
+CREATE TRIGGER guard_update BEFORE UPDATE ON app.accounts FOR EACH ROW EXECUTE FUNCTION app.guard_update('account_id', 'owner_user_id', 'currency', 'created_at', 'created_by');
 CREATE TRIGGER guard_update BEFORE UPDATE ON app.categories FOR EACH ROW EXECUTE FUNCTION app.guard_update('category_id', 'kind', 'created_at', 'created_by');
 CREATE TRIGGER write_audit AFTER INSERT OR UPDATE ON app.users FOR EACH ROW EXECUTE FUNCTION app.write_audit('user_id');
 CREATE TRIGGER write_audit AFTER INSERT OR UPDATE ON app.accounts FOR EACH ROW EXECUTE FUNCTION app.write_audit('account_id');
@@ -179,8 +210,32 @@ CREATE TRIGGER write_audit AFTER INSERT OR UPDATE ON app.categories FOR EACH ROW
 CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON app.audit_log FOR EACH ROW EXECUTE FUNCTION app.refuse_change();
 CREATE TRIGGER append_only_truncate BEFORE TRUNCATE ON app.audit_log FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change();
 
--- The API never deletes. People and currencies are not its to add.
-GRANT SELECT ON app.currencies, app.users, app.accounts, app.categories, app.commands, app.audit_log TO "${api_role}";
+-- The policies bind the API role. They leave out the tables' owner, so that the owner role, the key checks and the audit
+-- function still work. A table that the API can reach without a policy shows it nothing once row security is on.
+ALTER TABLE app.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.commands ENABLE ROW LEVEL SECURITY;
+-- People are looked up before it is known who is asking; the API passes on names only.
+CREATE POLICY read_all ON app.users FOR SELECT TO "${api_role}" USING (true);
+CREATE POLICY change_own ON app.users FOR UPDATE TO "${api_role}" USING (user_id = (SELECT app.writer()));
+-- Everybody can find the details of an account to send money to it; the API shows them for that only. Its owner keeps them,
+-- and a super user. During a view there are only the accounts of the person who is viewed.
+CREATE POLICY read_own ON app.accounts FOR SELECT TO "${api_role}" USING (owner_user_id = (SELECT app.person()) OR ((SELECT app.person()) IS NOT NULL AND (SELECT app.writer()) IS NOT NULL));
+CREATE POLICY add_own ON app.accounts FOR INSERT TO "${api_role}" WITH CHECK (owner_user_id = (SELECT app.writer()) OR (SELECT app.super_writer()));
+CREATE POLICY change_own ON app.accounts FOR UPDATE TO "${api_role}" USING (owner_user_id = (SELECT app.writer()) OR (SELECT app.super_writer()));
+-- Anybody signed in keeps all categories, but not during a view.
+CREATE POLICY read_all ON app.categories FOR SELECT TO "${api_role}" USING ((SELECT app.person()) IS NOT NULL);
+CREATE POLICY add_all ON app.categories FOR INSERT TO "${api_role}" WITH CHECK ((SELECT app.writer()) IS NOT NULL);
+CREATE POLICY change_all ON app.categories FOR UPDATE TO "${api_role}" USING ((SELECT app.writer()) IS NOT NULL);
+-- Not for a view either: the stored results can hold settings.
+CREATE POLICY read_own ON app.commands FOR SELECT TO "${api_role}" USING (owner_user_id = (SELECT app.writer()));
+CREATE POLICY add_own ON app.commands FOR INSERT TO "${api_role}" WITH CHECK (owner_user_id = (SELECT app.writer()));
+CREATE POLICY change_own ON app.commands FOR UPDATE TO "${api_role}" USING (owner_user_id = (SELECT app.writer()));
+
+-- The API never deletes. People and currencies are not its to add, and the audit log is not its to read.
+GRANT EXECUTE ON FUNCTION app.person(), app.writer(), app.super_writer() TO "${api_role}";
+GRANT SELECT ON app.currencies, app.users, app.accounts, app.categories, app.commands TO "${api_role}";
 GRANT UPDATE (firebase_uid, default_currency, language, version) ON app.users TO "${api_role}";
 GRANT INSERT, UPDATE ON app.accounts, app.categories TO "${api_role}";
 GRANT INSERT, UPDATE (response) ON app.commands TO "${api_role}";

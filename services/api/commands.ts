@@ -1,8 +1,9 @@
 import {createHash} from 'node:crypto';
-import {type Client, failureCode, inTransaction, type Pool} from '../lib/database.ts';
+import {type Client, type Database, failureCode} from '../lib/database.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
+import {isCurrency, isDate, isUuid} from './formats.ts';
 import {USER_COLUMNS, type User} from './people.ts';
-import {ACCOUNT_COLUMNS, CATEGORY_COLUMNS} from './reads.ts';
+import {ACCOUNT_COLUMNS, CATEGORY_COLUMNS, TRANSACTION_COLUMNS} from './reads.ts';
 
 type Values = Record<string, unknown>;
 type Parse = (value: unknown, field: string) => unknown;
@@ -13,10 +14,14 @@ export type CommandResult = {requestId: string; operation: string; record: Value
 
 /* ---------- Checks on the input. An undefined field fails unless its check allows it. ---------- */
 
-const uuid: Parse = (value, field) => {
-  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)) throw invalid(field);
+const must = (test: (value: unknown) => boolean): Parse => (value, field) => {
+  if (!test(value)) throw invalid(field);
   return value;
 };
+const uuid = must(isUuid), currency = must(isCurrency), day = must(isDate), flag = must(value => typeof value === 'boolean');
+// Amounts are in the currency's smallest unit, so a yen amount has no decimals. The limit is the database's own.
+const MAX_AMOUNT = 999_999_999_999;
+const integer = (least: number): Parse => must(value => Number.isSafeInteger(value) && Number(value) >= least && Number(value) <= MAX_AMOUNT);
 // Characters nobody can see would let two names look the same. They are only right inside an emoji, so those are taken out first.
 const EMOJI = /\p{RGI_Emoji}/gv, INVISIBLE = /[\p{Cc}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]/u;
 const text = (max: number): Parse => (value, field) => {
@@ -24,14 +29,7 @@ const text = (max: number): Parse => (value, field) => {
   if (!clean || [...clean].length > max || INVISIBLE.test(clean.replace(EMOJI, ''))) throw invalid(field);
   return clean;
 };
-const oneOf = (...values: string[]): Parse => (value, field) => {
-  if (typeof value !== 'string' || !values.includes(value)) throw invalid(field);
-  return value;
-};
-const currency: Parse = (value, field) => {
-  if (typeof value !== 'string' || !/^[A-Z]{3}$/.test(value)) throw invalid(field);
-  return value;
-};
+const oneOf = (...values: string[]): Parse => must(value => values.includes(value as string));
 const orNull = (parse: Parse): Parse => (value, field) => value === null ? null : parse(value, field);
 const optional = (parse: Parse): Parse => (value, field) => value === undefined ? undefined : parse(value, field);
 
@@ -44,16 +42,20 @@ function onlyFields(value: unknown, allowed: string[], field: string): Values {
 
 /* ---------- The operations ---------- */
 
-type Table = {name: string; id: string; columns: string};
+/** `kept` says which rows a person may be told about when a change fails, where they can read more than that. */
+type Table = {name: string; id: string; columns: string; kept?: string};
 const USERS: Table = {name: 'app.users', id: 'user_id', columns: USER_COLUMNS};
-const ACCOUNTS: Table = {name: 'app.accounts', id: 'account_id', columns: ACCOUNT_COLUMNS};
+const ACCOUNTS: Table = {name: 'app.accounts', id: 'account_id', columns: ACCOUNT_COLUMNS, kept: '(owner_user_id = app.writer() OR app.super_writer())'};
 const CATEGORIES: Table = {name: 'app.categories', id: 'category_id', columns: CATEGORY_COLUMNS};
+const TRANSACTIONS: Table = {name: 'app.transactions', id: 'transaction_id', columns: TRANSACTION_COLUMNS};
 
+const find = async (client: Client, table: Table, id: unknown): Promise<Values | undefined> =>
+  (await client.query(`SELECT ${table.columns} FROM ${table.name} WHERE ${table.id} = $1 AND ${table.kept ?? 'true'}`, [id])).rows[0];
 /** Applies the change only to the version the person was looking at. `set` is fixed SQL; its values start at $3. */
 async function update({client, expectedVersion}: Change, table: Table, id: unknown, set: string, values: unknown[] = []): Promise<Values> {
   const {rows: [changed]} = await client.query(`UPDATE ${table.name} SET version = version + 1, ${set} WHERE ${table.id} = $1 AND version = $2 RETURNING ${table.columns}`, [id, expectedVersion, ...values]);
   if (changed) return changed;
-  const {rows: [current]} = await client.query(`SELECT ${table.columns} FROM ${table.name} WHERE ${table.id} = $1`, [id]);
+  const current = await find(client, table, id);
   throw current ? new Refusal(409, 'version_conflict', {current}) : new Refusal(404, 'not_found');
 }
 const archive = (table: Table, idField: string): Operation => ({
@@ -64,9 +66,111 @@ const restore = (table: Table, idField: string): Operation => ({
   fields: {[idField]: uuid},
   run: change => update(change, table, change.data[idField], 'archived_at = NULL, updated_by = $3', [change.user.userId]),
 });
-const accountDetails = {name: text(60), accountType: oneOf('cash', 'bank', 'card', 'loan', 'other'), ownerUserId: orNull(uuid)};
+const accountDetails = {name: text(60), accountType: oneOf('cash', 'bank', 'card', 'loan', 'other')};
 const categoryName = orNull(text(40));
 const needsName = ({nameEn, nameTh}: Values) => {if ((nameEn ?? null) === null && (nameTh ?? null) === null) throw invalid('nameEn')};
+
+/* ---------- Transactions. The database checks that the amounts, accounts and category agree; see V2. ---------- */
+
+const spendingFields = ['categoryId', 'originalCurrency', 'originalAmount', 'accountAmount', 'bahtAmount', 'isEstimate'];
+const FIELDS_BY_KIND: Record<string, string[]> = {
+  expense: spendingFields, refund: spendingFields, income: spendingFields,
+  transfer: ['toAccountId', 'accountAmount', 'toAmount', 'isEstimate'],
+  opening: ['accountAmount'], adjustment: ['accountAmount'],
+};
+const transactionDetails = {
+  occurredOn: day, accountId: uuid, note: orNull(text(200)),
+  categoryId: optional(uuid), originalCurrency: optional(currency), originalAmount: optional(integer(1)), accountAmount: optional(integer(-MAX_AMOUNT)), bahtAmount: optional(integer(0)),
+  isEstimate: optional(flag), toAccountId: optional(uuid), toAmount: optional(integer(1)),
+};
+type Entry = {accountId: string; amount: number};
+/** An account that a transfer goes to, and whose it is. */
+type Target = {ownerUserId: string; open: boolean};
+
+/** The kind decides which fields must be there; any other field is refused. Only an opening and a correction carry a sign. */
+function checkFields(kind: string, data: Values, wanted = FIELDS_BY_KIND[kind]): void {
+  const wrong = [...spendingFields, 'toAccountId', 'toAmount', 'targetBalance'].find(field => (data[field] !== undefined) !== wanted.includes(field));
+  if (wrong) throw invalid(wrong);
+  if (data.accountAmount === 0 || (Number(data.accountAmount) < 0 && kind !== 'opening' && kind !== 'adjustment')) throw invalid('accountAmount');
+  if (data.toAccountId === data.accountId) throw invalid('toAccountId');
+}
+function linesOf(kind: string, data: Values): Entry[] {
+  const amount = Number(data.accountAmount) * (kind === 'expense' || kind === 'transfer' ? -1 : 1);
+  const first = {accountId: data.accountId as string, amount};
+  return kind === 'transfer' ? [first, {accountId: data.toAccountId as string, amount: Number(data.toAmount)}] : [first];
+}
+/**
+ * Everything that changes a balance holds its accounts until it is saved, so nothing slips in between reading a balance
+ * and correcting it. The order is always the same, first the transaction and then its accounts, so two devices never wait
+ * for each other. The next statement sees what the previous holder saved. The first line must be in one of the person's own
+ * accounts: any other is answered like one that does not exist. Archiving at the same moment does no harm, because an
+ * archived account only disappears from the choices.
+ */
+async function holdAccounts(client: Client, entries: Entry[]): Promise<void> {
+  const {rows: [{held}]} = await client.query('SELECT app.hold_accounts($1::uuid[]) AS held', [entries.map(entry => entry.accountId)]);
+  if (!held) throw new Refusal(404, 'not_found', {field: 'accountId'});
+}
+/** Whose account a transfer goes to, from the account itself. A closed one of another person is not offered, so it is refused like one that does not exist. */
+async function findTarget(client: Client, user: User, toAccountId: unknown): Promise<Target | undefined> {
+  const {rows: [target]} = await client.query('SELECT owner_user_id AS "ownerUserId", archived_at IS NULL AND active AS open FROM app.accounts JOIN app.users ON user_id = owner_user_id WHERE account_id = $1', [toAccountId]);
+  return target && (target.open || target.ownerUserId === user.userId) ? target : undefined;
+}
+/** Only the person who entered a transaction changes it. Whoever received the transfer can see it, and is told no more than that it is not theirs. */
+async function mustBeOwn(client: Client, user: User, transactionId: unknown): Promise<void> {
+  const {rows: [found]} = await client.query('SELECT owner_user_id AS owner FROM app.transactions WHERE transaction_id = $1', [transactionId]);
+  if (!found) throw new Refusal(404, 'not_found');
+  if (found.owner !== user.userId) throw new Refusal(403, 'not_yours');
+}
+const parentValues = ({occurredOn, categoryId, originalCurrency, originalAmount, bahtAmount, isEstimate = false, note}: Values) => [occurredOn, categoryId, originalCurrency, originalAmount, bahtAmount, isEstimate, note];
+
+async function createTransaction({client, user, data}: Change): Promise<Values> {
+  const kind = data.kind as string, correcting = kind === 'adjustment';
+  checkFields(kind, data, correcting ? ['targetBalance'] : undefined);
+  const target = kind === 'transfer' ? await findTarget(client, user, data.toAccountId) : undefined;
+  if (kind === 'transfer' && !target) throw invalid('toAccountId');
+  const receiver = target?.ownerUserId ?? user.userId;
+  await client.query('INSERT INTO app.transactions (transaction_id, kind, owner_user_id, created_by, updated_by, counterparty_user_id, occurred_on, category_id, original_currency, original_amount, baht_amount, is_estimate, note) VALUES ($1, $2, $3, $3, $3, nullif($4::uuid, $3::uuid), $5, $6, $7, $8, $9, $10, $11)',
+    [data.transactionId, kind, user.userId, receiver, ...parentValues(data)]);
+  const lines = linesOf(kind, data);
+  await holdAccounts(client, lines);
+  if (correcting) {
+    const {rows: [{balance}]} = await client.query('SELECT coalesce((SELECT balance FROM app.account_balances WHERE account_id = $1), 0) AS balance', [data.accountId]);
+    const difference = Number(data.targetBalance) - balance;
+    if (difference === 0) throw new Refusal(409, 'no_change');
+    if (Math.abs(difference) > MAX_AMOUNT) throw invalid('targetBalance');
+    lines[0].amount = difference;
+  }
+  for (const [index, line] of lines.entries()) await client.query('INSERT INTO app.entries (transaction_id, line_no, account_id, amount, transaction_owner_user_id, owner_user_id) VALUES ($1, $2, $3, $4, $5, $6)', [data.transactionId, index + 1, line.accountId, line.amount, user.userId, index ? receiver : user.userId]);
+  return await find(client, TRANSACTIONS, data.transactionId) as Values;
+}
+async function updateTransaction(change: Change): Promise<Values> {
+  const {client, user, data} = change;
+  await mustBeOwn(client, user, data.transactionId);
+  // Held first and read second, so the entries belong to the version that is read.
+  await client.query('SELECT 1 FROM app.transactions WHERE transaction_id = $1 FOR NO KEY UPDATE', [data.transactionId]);
+  const current = await find(client, TRANSACTIONS, data.transactionId) as Values;
+  if (current.version !== change.expectedVersion) throw new Refusal(409, 'version_conflict', {current});
+  if (current.voidedAt) throw new Refusal(409, 'voided', {current});
+  const kind = current.kind as string;
+  checkFields(kind, data);
+  const lines = linesOf(kind, data), before = current.entries as Entry[];
+  // Another account to send to has to be the same person's, who has seen the transfer. The one it went to may be closed by now.
+  if (kind === 'transfer' && before[1].accountId !== data.toAccountId
+    && (await findTarget(client, user, data.toAccountId))?.ownerUserId !== (current.counterpartyUserId ?? user.userId)) throw invalid('toAccountId');
+  await holdAccounts(client, [...lines, ...before]);
+  await update(change, TRANSACTIONS, data.transactionId, 'updated_by = $3, occurred_on = $4, category_id = $5, original_currency = $6, original_amount = $7, baht_amount = $8, is_estimate = $9, note = $10', [user.userId, ...parentValues(data)]);
+  for (const [index, line] of lines.entries()) await client.query('UPDATE app.entries SET account_id = $3, amount = $4 WHERE transaction_id = $1 AND line_no = $2 AND (account_id, amount) IS DISTINCT FROM ($3::uuid, $4::bigint)', [data.transactionId, index + 1, line.accountId, line.amount]);
+  return await find(client, TRANSACTIONS, data.transactionId) as Values;
+}
+const setVoided = (set: string): Operation => ({
+  fields: {transactionId: uuid},
+  run: async change => {
+    await mustBeOwn(change.client, change.user, change.data.transactionId);
+    const changed = await update(change, TRANSACTIONS, change.data.transactionId, `${set}, updated_by = $3`, [change.user.userId]);
+    await holdAccounts(change.client, changed.entries as Entry[]);
+    return changed;
+  },
+});
 
 const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
   'settings.update': {
@@ -78,13 +182,19 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
     },
   },
   'account.create': {
-    fields: {accountId: uuid, ...accountDetails, currency}, creates: true,
-    run: async ({client, user, data}) => (await client.query(`INSERT INTO app.accounts (account_id, name, account_type, owner_user_id, currency, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING ${ACCOUNT_COLUMNS}`,
-      [data.accountId, data.name, data.accountType, data.ownerUserId, data.currency, user.userId])).rows[0],
+    fields: {accountId: uuid, ...accountDetails, currency, ownerUserId: optional(uuid)}, creates: true,
+    run: async ({client, user, data}) => {
+      const {rows: [added]} = await client.query(`INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by) SELECT $1, $2, $3, $4, user_id, $5, $5 FROM app.users WHERE user_id = $6 AND active AND (user_id = app.writer() OR app.super_writer()) RETURNING ${ACCOUNT_COLUMNS}`,
+        [data.accountId, data.name, data.accountType, data.currency, user.userId, data.ownerUserId ?? user.userId]);
+      // Only a super user adds one for somebody else.
+      if (!added) throw user.isSuper ? invalid('ownerUserId') : new Refusal(404, 'not_found');
+      return added;
+    },
   },
+  // The person and the currency are not sent: they never change, used or not.
   'account.update': {
     fields: {accountId: uuid, ...accountDetails},
-    run: change => update(change, ACCOUNTS, change.data.accountId, 'name = $3, account_type = $4, owner_user_id = $5, updated_by = $6', [change.data.name, change.data.accountType, change.data.ownerUserId, change.user.userId]),
+    run: change => update(change, ACCOUNTS, change.data.accountId, 'name = $3, account_type = $4, updated_by = $5', [change.data.name, change.data.accountType, change.user.userId]),
   },
   'account.archive': archive(ACCOUNTS, 'accountId'),
   'account.restore': restore(ACCOUNTS, 'accountId'),
@@ -106,6 +216,11 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
   },
   'category.archive': archive(CATEGORIES, 'categoryId'),
   'category.restore': restore(CATEGORIES, 'categoryId'),
+  'transaction.create': {fields: {transactionId: uuid, kind: oneOf(...Object.keys(FIELDS_BY_KIND)), ...transactionDetails, targetBalance: optional(integer(-MAX_AMOUNT))}, creates: true, run: createTransaction},
+  // The kind is not sent: it never changes.
+  'transaction.update': {fields: {transactionId: uuid, ...transactionDetails}, run: updateTransaction},
+  'transaction.void': setVoided('voided_at = coalesce(voided_at, now())'),
+  'transaction.restore': setVoided('voided_at = NULL'),
 }));
 
 /* ---------- Running a command ---------- */
@@ -130,22 +245,35 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   accounts_pkey: () => invalid('accountId'),
   categories_pkey: () => invalid('categoryId'),
   accounts_currency_fkey: () => invalid('currency'),
-  accounts_owner_user_id_fkey: () => invalid('ownerUserId'),
   users_default_currency_fkey: () => invalid('defaultCurrency'),
+  transactions_pkey: () => invalid('transactionId'),
+  // checkFields comes first, so these two are only a safety net.
+  transactions_shape: () => invalid('data'),
+  transactions_estimate_kind: () => invalid('isEstimate'),
+  transactions_category_fkey: () => new Refusal(404, 'not_found', {field: 'categoryId'}),
+  transactions_original_currency_fkey: () => invalid('originalCurrency'),
+  // These are checked when the change is saved, by check_transaction in V2.
+  transactions_one_opening: () => new Refusal(409, 'opening_exists'),
+  transactions_date: () => invalid('occurredOn'),
+  transactions_entries: () => invalid('toAmount'),
+  transactions_amounts: () => invalid('accountAmount'),
+  transactions_baht_amount: () => invalid('bahtAmount'),
+  transactions_estimate: () => invalid('isEstimate'),
 }));
 
 /** Makes the change once. A repeated request id returns the first result; a refused change leaves nothing behind. */
-export async function runCommand(pool: Pool, user: User, command: Command): Promise<CommandResult> {
+export async function runCommand(database: Database, user: User, command: Command): Promise<CommandResult> {
   const {requestId, operation, data, expectedVersion} = command;
   // parseCommand builds data in a fixed field order, so equal requests hash alike.
   const hash = createHash('sha256').update(JSON.stringify([operation, expectedVersion, data])).digest('hex');
   try {
-    return await inTransaction(pool, {userId: user.userId, requestId}, async client => {
+    return await database.write(user.userId, requestId, async client => {
       // A parallel request with the same id waits here until the first one has finished.
-      const {rowCount} = await client.query('INSERT INTO app.commands (request_id, user_id, operation, payload_hash) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [requestId, user.userId, operation, hash]);
+      const {rowCount} = await client.query('INSERT INTO app.commands (request_id, owner_user_id, operation, payload_hash) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [requestId, user.userId, operation, hash]);
       if (!rowCount) {
-        const {rows: [first]} = await client.query('SELECT user_id, payload_hash, response FROM app.commands WHERE request_id = $1', [requestId]);
-        if (first.user_id !== user.userId || first.payload_hash !== hash) throw new Refusal(409, 'request_id_reused');
+        const {rows: [first]} = await client.query('SELECT payload_hash, response FROM app.commands WHERE request_id = $1', [requestId]);
+        // The other person's request is not visible here.
+        if (first?.payload_hash !== hash) throw new Refusal(409, 'request_id_reused');
         return {requestId, operation, record: first.response.record, replayed: true};
       }
       const record = await (OPERATIONS.get(operation) as Operation).run({client, user, data, expectedVersion: expectedVersion ?? 0});

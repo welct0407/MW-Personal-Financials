@@ -1,89 +1,201 @@
-import {type CSSProperties, type ReactNode, useEffect, useRef, useState} from 'react';
-import {Accounts} from './Accounts.tsx';
+import {type CSSProperties, type ReactNode, type RefObject, useEffect, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
+import {AccountDetail, AccountSheet, Accounts, type Opened} from './Accounts.tsx';
+import type {Account, Person, Transaction} from './api.ts';
+import {Notice as Archived} from './archive.tsx';
+import {BalanceSheet} from './BalanceSheet.tsx';
 import {Categories} from './Categories.tsx';
 import {returnFocus} from './dialogs.tsx';
+import {EntrySheet} from './EntrySheet.tsx';
+import {Trouble} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {Settings} from './Settings.tsx';
-import {useSaving} from './session.tsx';
-import {placeFromHash, pushed, tabs} from './screens.ts';
+import {Manage} from './Manage.tsx';
+import {LedgerContext, useLedger} from './money.tsx';
+import {ReceivedSheet, restoring, type Sheets, Transactions} from './Transactions.tsx';
+import {rowOf, Settings} from './Settings.tsx';
+import {type Saving, SessionContext, useSaving, useSession} from './session.tsx';
+import {type Place, placeFromHash, pushed, tabs} from './screens.ts';
+import {useTitleCollapsed} from './title.ts';
+import {View} from './View.tsx';
+import {useSay} from './wording.ts';
 
-/** True once the large title has scrolled under the top bar, so the bar shows the title instead. */
-function useTitleCollapsed() {
-  const bar = useRef<HTMLElement>(null), title = useRef<HTMLParagraphElement>(null);
-  const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => {
-    let observer: IntersectionObserver | undefined;
-    // The bar's height depends on the safe area, so measure again when the device turns.
-    const observe = () => {
-      observer?.disconnect();
-      if (!bar.current || !title.current) return;
-      const covered = Math.round(bar.current.getBoundingClientRect().height) + 4;
-      observer = new IntersectionObserver(([entry]) => setCollapsed(entry.intersectionRatio < .98), {rootMargin: `-${covered}px 0px 0px 0px`, threshold: [0, .98, 1]});
-      observer.observe(title.current);
-    };
-    observe();
-    addEventListener('resize', observe);
-    return () => {observer?.disconnect(); removeEventListener('resize', observe)};
-  }, []);
-  return {bar, title, collapsed};
-}
+/** What was just done. It stays until the person does something else or goes to another screen than the one it is for. */
+type Message = ({text: string} | {deleted: Transaction} | {archived: Account} | {opened: Opened}) & {on: string};
 
-/** The signed-in app: the top bar, the four tabs and the screen that is open. */
+/** The signed-in person's app or, for a super user who opened one, the view of someone else, which takes its place. */
 export function Workspace({update}: {update: ReactNode}) {
-  const {t} = useLanguage();
-  const [place, setPlace] = useState(() => placeFromHash(location.hash)), [adding, setAdding] = useState(false);
-  const {bar, title, collapsed} = useTitleCollapsed();
-  const currency = useSaving(), language = useSaving(), unsaved = [currency, language].find(({problem}) => problem);
-  const heading = useRef<HTMLHeadingElement>(null), main = useRef<HTMLElement>(null);
+  const session = useSession(), {user, people, currencies, accounts, categories, read, watch, refresh} = session, say = useSay();
+  const [place, setPlace] = useState(() => placeFromHash(location.hash)), [message, setMessage] = useState<Message | null>(null);
+  // Whom the view or the management of accounts is about. No address says so: after a reload the person is in Settings.
+  const [viewing, setViewing] = useState<Person | null>(null), [managing, setManaging] = useState<Person | null>(null);
+  /** The row in Settings that opened one of the two, for the way back. */
+  const cameFrom = useRef<string | null>(null);
+  const currency = useSaving(), language = useSaving();
   useEffect(() => {
-    const follow = () => {setAdding(false); setPlace(({tab}) => placeFromHash(location.hash, tab))};
+    const follow = () => {
+      const next = placeFromHash(location.hash);
+      setPlace(({tab}) => placeFromHash(location.hash, tab));
+      setMessage(known => known?.on === location.hash ? known : null);
+      if (!next.view) setViewing(null);
+      if (next.pushed !== 'manage') setManaging(null);
+    };
     addEventListener('hashchange', follow);
     return () => removeEventListener('hashchange', follow);
   }, []);
-  const index = tabs.findIndex(tab => tab.id === place.tab), tab = tabs[index], screen = place.pushed ? pushed[place.pushed] : tab, id = place.pushed ?? tab.id;
-  const label = t(...screen.label);
-  useEffect(() => {document.title = `${label} · ${__APP_NAME__}`}, [label]);
+  const nobody = Boolean(place.view && !viewing) || (place.pushed === 'manage' && !managing);
+  useEffect(() => {if (nobody) location.replace('#settings')}, [nobody]);
+
+  /** Takes everything of the other person away at once, says why, and looks at what is still allowed. */
+  const end = (word: 'viewEnded' | 'manageEnded', person: Person) => {
+    cameFrom.current = null;
+    setViewing(null);
+    setManaging(null);
+    setMessage({text: say(word, {name: person.displayName}), on: '#settings'});
+    location.replace('#settings');
+    refresh();
+  };
+  const allowed = (person: Person | null, check: (person: Person) => boolean) => !person || people.some(item => item.userId === person.userId && check(item));
+  const lost = !allowed(viewing, item => item.canView) ? 'viewEnded' : !allowed(managing, () => user.isSuper) ? 'manageEnded' : null, latestEnd = useRef(end);
+  latestEnd.current = end;
+  const other = viewing ?? managing;
+  useEffect(() => {if (lost && other) latestEnd.current(lost, other)}, [lost, other]);
+
+  const go = (person: Person, to: 'view' | 'manage') => {
+    cameFrom.current = rowOf(to, person);
+    if (to === 'view') setViewing(person); else setManaging(person);
+    location.hash = `#${to}`;
+  };
+  const names = Object.fromEntries([user, ...people].map(person => [person.userId, person.displayName]));
+  if (place.view && viewing && !lost) return <SessionContext value={null}>
+    <View key={viewing.userId} person={viewing} place={place.view} ledger={{userId: viewing.userId, names, currencies, categories}} read={read} watch={again => watch(record => {if (!record) again()})}
+      exit={() => location.replace('#settings')} ended={() => end('viewEnded', viewing)}/>
+  </SessionContext>;
+  return <LedgerContext value={{userId: user.userId, names, currencies, accounts, categories}}>
+    <Own update={update} place={nobody ? {...place, pushed: 'settings', view: undefined} : place} managing={lost ? null : managing} go={go} ended={person => end('manageEnded', person)} cameFrom={cameFrom} message={message} setMessage={setMessage} currency={currency} language={language}/>
+  </LedgerContext>;
+}
+
+type OwnProps = {
+  update: ReactNode; place: Place; managing: Person | null; go: (person: Person, to: 'view' | 'manage') => void; ended: (person: Person) => void; cameFrom: RefObject<string | null>;
+  message: Message | null; setMessage: (message: Message | null) => void; currency: Saving; language: Saving;
+};
+/** The top bar, the four tabs, the screen that is open and what stands over it. */
+function Own({update, place, managing, go, ended, cameFrom, message, setMessage, currency, language}: OwnProps) {
+  const {t} = useLanguage(), say = useSay(), {accounts, outdated, refresh} = useSession(), {money} = useLedger();
+  const [sheet, setSheet] = useState<Sheets | null>(null), [addingCategory, setAddingCategory] = useState(false);
+  const {bar, title, collapsed} = useTitleCollapsed(), unsaved = [currency, language].find(({problem}) => problem);
+  const heading = useRef<HTMLHeadingElement>(null), main = useRef<HTMLElement>(null);
+  const index = tabs.findIndex(tab => tab.id === place.tab), tab = tabs[index];
+  const live = accounts.filter(account => !account.archivedAt), account = place.pushed === 'account' ? live.find(item => item.accountId === place.accountId) : undefined, missing = place.pushed === 'account' && !account;
+  // An account that is archived, or is not one's own, has no screen.
+  useEffect(() => {if (missing) location.replace('#accounts')}, [missing]);
+  const inside = missing ? null : place.pushed, screen = inside ? pushed[inside] : tab, id = inside ?? tab.id, at = account?.accountId ?? id;
+  const shown = account?.name ?? (id === 'manage' && managing ? say('theirAccounts', {name: managing.displayName}) : t(...screen.label)), named = account ? t(...screen.label) : shown;
+  // The browser keeps titles in its history, so they never have the name of an account.
+  useEffect(() => {document.title = `${named} · ${__APP_NAME__}`}, [named]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when another screen opens
   useEffect(() => {
+    setSheet(null);
+    setAddingCategory(false);
     // A refused setting was read here or on the last screen. One without an answer stays until it is settled.
     currency.clear();
     language.clear();
     scrollTo(0, 0);
     main.current?.scrollTo(0, 0);
+    const row = id === 'settings' && cameFrom.current ? document.getElementById(cameFrom.current) : null;
+    if (id === 'settings') cameFrom.current = null;
+    if (row) row.focus();
     // A link that has gone with its screen leaves the focus nowhere.
-    if (document.activeElement === document.body) heading.current?.focus({preventScroll: true});
-  }, [id]);
-  const add = id === 'accounts' ? t('Add Account', 'เพิ่มบัญชี') : id === 'categories' ? t('Add Category', 'เพิ่มหมวดหมู่') : null;
+    else if (document.activeElement === document.body) heading.current?.focus({preventScroll: true});
+  }, [at]);
+
+  const show = (next: Message | null) => setMessage(next), here = location.hash;
+  const open = (next: Sheets) => {
+    show(null);
+    // At once, within the tap: only then does an iPhone bring up its keypad for the first field.
+    flushSync(() => setSheet(next));
+  };
+  const add = () => open(live.length ? {sheet: 'entry', accountId: account?.accountId} : {sheet: 'account', hint: say('noAccounts')});
+  const close = () => setSheet(null);
+  const saved = ({originalAmount, originalCurrency, entries: [line]}: Transaction) => {
+    const code = accounts.find(item => item.accountId === line.accountId)?.currency ?? '';
+    show({text: say('saved', {amount: originalAmount !== null && originalCurrency ? money(originalAmount, originalCurrency) : money(Math.abs(line.amount), code)}), on: here});
+  };
+  const deleted = (record: Transaction) => show({deleted: record, on: here});
+  const opened = (result: Opened) => {
+    if (result.saved) return show({text: say('saved', {amount: money(result.amount, result.currency)}), on: here});
+    show({opened: result, on: `#account/${result.accountId}`});
+    location.hash = `#account/${result.accountId}`;
+  };
+  const adds = tabs.some(item => item.id === id) || id === 'account';
   return <div className="app" data-title-collapsed={collapsed ? '' : undefined}>
     <header className="topbar" ref={bar}>
-      {place.pushed ? <a className="round-button" href={`#${pushed[place.pushed].back ?? tab.id}`} aria-label={t('Back', 'กลับ')}><Icon name="back"/></a>
+      {inside ? <a className="round-button" href={`#${pushed[inside].back ?? tab.id}`} aria-label={t('Back', 'กลับ')}><Icon name="back"/></a>
         : <img className="app-icon" src="/icons/icon-192.png" alt=""/>}
-      <h1 ref={heading} tabIndex={-1}>{label}</h1>
+      <h1 ref={heading} tabIndex={-1}>{shown}</h1>
       <div className="topbar-actions">
-        {!place.pushed && <a className="round-button" href="#settings" aria-label={t('Settings', 'การตั้งค่า')}><Icon name="settings"/></a>}
-        {add && <button className="round-button" type="button" aria-label={add} onClick={() => setAdding(true)}><Icon name="add"/></button>}
+        {!inside && <a className="round-button" href="#settings" aria-label={t('Settings', 'การตั้งค่า')}><Icon name="settings"/></a>}
+        {account && <button className="secondary-button" type="button" onClick={() => open({sheet: 'account', account})}>{say('editAccount')}</button>}
+        {id === 'categories' && <button className="round-button" type="button" aria-label={t('Add Category', 'เพิ่มหมวดหมู่')} onClick={() => setAddingCategory(true)}><Icon name="add"/></button>}
+        {adds && <button className="primary-button add-button" type="button" aria-label={say('addTransaction')} onClick={add}><Icon name="add"/></button>}
       </div>
     </header>
     <nav aria-label={t('Main', 'หลัก')} style={{'--i': index} as CSSProperties}>
-      {tabs.map(item => <a key={item.id} href={`#${item.id}`} aria-current={item.id !== tab.id ? undefined : place.pushed ? 'true' : 'page'}>
+      {tabs.map(item => <a key={item.id} href={`#${item.id}`} aria-current={item.id !== tab.id ? undefined : inside ? 'true' : 'page'}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.icon}/></svg><span>{t(...item.label)}</span>
       </a>)}
     </nav>
     <main ref={main}>
       <div className="content">
-        <p className="large-title" aria-hidden="true" ref={title}>{label}</p>
+        <p className="large-title" aria-hidden="true" ref={title}>{shown}</p>
         {update}
-        {id !== 'settings' && <div role="status">{unsaved && <div className="card notice">
-          <p>{t('Settings not saved.', 'ยังไม่ได้บันทึกการตั้งค่า')}</p>
-          {unsaved.problem?.unknown && <button className="secondary-button" type="button" onClick={() => void unsaved.retry().then(() => returnFocus())}>{t('Try Again', 'ลองอีกครั้ง')}</button>}
-        </div>}</div>}
-        {id === 'accounts' && <Accounts adding={adding} setAdding={setAdding}/>}
-        {id === 'settings' && <Settings currency={currency} chosen={language}/>}
-        {id === 'categories' && <Categories adding={adding} setAdding={setAdding}/>}
-        {!place.pushed && tab.empty && <p className="card empty-state">{t(...tab.empty)}</p>}
-        {!place.pushed && <footer>{__APP_NAME__} · {__APP_VERSION__}</footer>}
+        <div role="status">
+          {id !== 'settings' && unsaved && <div className="card notice">
+            <p>{t('Settings not saved.', 'ยังไม่ได้บันทึกการตั้งค่า')}</p>
+            {unsaved.problem?.unknown && <button className="secondary-button" type="button" onClick={() => void unsaved.retry().then(() => returnFocus())}>{t('Try Again', 'ลองอีกครั้ง')}</button>}
+          </div>}
+          {message && <MessageCard message={message} show={show}/>}
+          {outdated && <div className="card notice"><p>{say('balancesOutdated')}</p><button className="secondary-button" type="button" onClick={refresh}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
+        </div>
+        {id === 'transactions' && <Transactions open={open} add={add}/>}
+        {id === 'accounts' && <Accounts open={open}/>}
+        {account && <AccountDetail account={account} open={open}/>}
+        {id === 'settings' && <Settings currency={currency} chosen={language} go={go}/>}
+        {id === 'categories' && <Categories adding={addingCategory} setAdding={setAddingCategory}/>}
+        {id === 'manage' && managing && <Manage key={managing.userId} person={managing} ended={() => ended(managing)}/>}
+        {!inside && tab.empty && <p className="card empty-state">{t(...tab.empty)}</p>}
+        {!inside && <footer>{__APP_NAME__} · {__APP_VERSION__}</footer>}
       </div>
     </main>
+    {sheet?.sheet === 'entry' && <EntrySheet transaction={sheet.transaction} accountId={sheet.accountId} close={close} saved={saved} deleted={deleted}/>}
+    {sheet?.sheet === 'balance' && <BalanceSheet mode={sheet.mode} account={sheet.account} transaction={sheet.transaction} close={close} saved={saved} deleted={deleted}/>}
+    {sheet?.sheet === 'account' && <AccountSheet account={sheet.account ?? null} hint={sheet.hint} close={close} archived={record => show({archived: record, on: '#accounts'})} opened={opened}/>}
+    {sheet?.sheet === 'received' && <ReceivedSheet transaction={sheet.transaction} close={close}/>}
+  </div>;
+}
+
+function MessageCard({message, show}: {message: Message; show: (message: Message | null) => void}) {
+  const say = useSay();
+  if ('text' in message) return <div className="card notice"><p>{message.text}</p></div>;
+  if ('archived' in message) return <Archived key={message.archived.accountId} item={message.archived} done={() => show(null)}/>;
+  if ('deleted' in message) return <Deleted key={message.deleted.transactionId} transaction={message.deleted} restored={() => show({text: say('restored'), on: message.on})}/>;
+  return <OpeningFailed key={message.opened.accountId} opened={message.opened} saved={text => show({text, on: message.on})}/>;
+}
+function Deleted({transaction, restored}: {transaction: Transaction; restored: () => void}) {
+  const {t} = useLanguage(), say = useSay(), {nameOf} = useLedger(), saving = useSaving();
+  return <div className="card notice">
+    <p>{transaction.counterpartyUserId ? say('deletedBoth', {name: nameOf(transaction.counterpartyUserId)}) : say('deleted')}</p>
+    {!saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save(restoring(transaction), () => {restored(); returnFocus()})}>{t('Undo', 'เลิกทำ')}</button>}
+    <Trouble saving={saving}/>
+  </div>;
+}
+/** The account is there without its opening balance. Whether that was saved is not known when there was no answer. */
+function OpeningFailed({opened, saved}: {opened: Opened; saved: (text: string) => void}) {
+  const {t} = useLanguage(), say = useSay(), {money} = useLedger(), saving = useSaving(), {command, amount, currency} = opened;
+  return <div className="card notice">
+    <p>{say('openingFailed')}</p>
+    {command && !saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save(command, () => {saved(say('saved', {amount: money(amount, currency)})); returnFocus()})}>{t('Try Again', 'ลองอีกครั้ง')}</button>}
+    <Trouble saving={saving}/>
   </div>;
 }

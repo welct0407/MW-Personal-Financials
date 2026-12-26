@@ -1,12 +1,11 @@
 import type {ReactNode} from 'react';
-import type {Account, Category, Change} from './api.ts';
+import type {Category, Change, OtherAccount} from './api.ts';
 import {returnFocus} from './dialogs.tsx';
 import {Group, Trouble} from './fields.tsx';
-import {type Language, useLanguage} from './language.tsx';
+import {useLanguage} from './language.tsx';
 import {useSaving} from './session.tsx';
 
-export const categoryName = ({nameEn, nameTh}: Category, language: Language): string => (language === 'th' ? nameTh ?? nameEn : nameEn ?? nameTh) ?? '';
-type Stored = Account | Category;
+type Stored = OtherAccount | Category;
 const idOf = (item: Stored) => 'accountId' in item ? item.accountId : item.categoryId;
 const change = (item: Stored, action: 'archive' | 'restore'): Change => 'accountId' in item
   ? {operation: `account.${action}`, data: {accountId: item.accountId}, expectedVersion: item.version}
@@ -17,7 +16,7 @@ export const archiving = (item: Stored) => change(item, 'archive');
 export function ArchivedNotice({item, done}: {item: Stored | null; done: () => void}) {
   return <div role="status">{item && <Notice key={idOf(item)} item={item} done={done}/>}</div>;
 }
-function Notice({item, done}: {item: Stored; done: () => void}) {
+export function Notice({item, done}: {item: Stored; done: () => void}) {
   const {t} = useLanguage();
   const saving = useSaving();
   return <div className="card notice">
