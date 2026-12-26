@@ -1,0 +1,44 @@
+/* Phone: tab bar at the bottom. From 768 px (iPad and browser): sidebar on the left. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f2f2f7, #000);
+  --surface: light-dark(#fff, #1c1c1e);
+  --label: light-dark(#1c1c1e, #f2f2f7);
+  --label-secondary: light-dark(#5f5f64, #aeaeb2);
+  --line: light-dark(#d1d1d6, #38383a);
+  --accent: light-dark(#0f766e, #5eead4);
+  font-size: 106.25%; /* 17px at the browser's default size */
+  color: var(--label);
+  background: var(--ground);
+  -webkit-text-size-adjust: 100%;
+}
+/* iPhone and iPad: follow the system Text Size setting. It also sets the family and line height, so those come after it. */
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+  /* biome-ignore lint/a11y/useGenericFontNames: a system text style keyword; the family list is set just below */
+  :root { font: -apple-system-body; }
+}
+:root { font-family: -apple-system, system-ui, "Segoe UI", sans-serif; line-height: 1.5; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.app { min-height: 100dvh; }
+main { padding: calc(24px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); max-width: 60rem; }
+h1 { margin: 0 0 16px; font-size: 2rem; line-height: 1.2; }
+.empty { margin: 0; padding: 32px 16px; border-radius: 12px; background: var(--surface); color: var(--label-secondary); text-align: center; }
+.update { margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: var(--surface); }
+button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--accent); font: inherit; }
+footer { margin-top: 24px; color: var(--label-secondary); font-size: .8rem; text-align: center; }
+nav { position: fixed; inset: auto 0 0; z-index: 1; display: flex; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-top: 1px solid var(--line); background: var(--surface); }
+.brand { display: none; margin: 0; }
+nav a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; padding: 6px 2px; color: var(--label-secondary); font-size: min(.72rem, 13px); text-decoration: none; }
+nav a[aria-current] { color: var(--accent); font-weight: 600; }
+nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+nav a:focus-visible { outline-offset: -3px; }
+@media (min-width: 768px) {
+  .app { display: grid; grid-template-columns: calc(220px + env(safe-area-inset-left)) 1fr; }
+  nav { position: sticky; inset: 0 auto auto; height: 100dvh; flex-direction: column; gap: 4px; padding: calc(24px + env(safe-area-inset-top)) 12px 12px calc(12px + env(safe-area-inset-left)); border: 0; border-right: 1px solid var(--line); }
+  .brand { display: block; padding: 0 12px 16px; font-weight: 700; }
+  nav a { flex: none; flex-direction: row; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: 10px; font-size: min(1rem, 21px); }
+  nav a[aria-current] { background: var(--ground); }
+  main { padding: calc(24px + env(safe-area-inset-top)) max(32px, env(safe-area-inset-right)) 32px 32px; }
+}

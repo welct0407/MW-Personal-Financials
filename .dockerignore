@@ -1,0 +1,5 @@
+# Only what the API image needs reaches the build, so no secret, state file or export can enter it.
+*
+!package.json
+!package-lock.json
+!services

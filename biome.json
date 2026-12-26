@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["apps/pwa/src/**", "apps/pwa/pwa/sw.js", "services/**", "tests/**", "*.ts"] },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": { "preset": "none", "useConst": "error", "useImportType": "error" },
+      "a11y": "warn"
+    }
+  }
+}

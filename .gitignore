@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-prod/
+.env
+.env.*
+!.env.example
+.terraform/
+*.tfstate*
+*.tfplan
+crash.log
+playwright-report/
+test-results/
+*.log
+gha-creds-*.json
