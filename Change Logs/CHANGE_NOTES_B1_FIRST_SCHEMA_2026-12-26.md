@@ -6,6 +6,7 @@ Build batch B1 as approved: the database, the API, the database test script and 
 ## Changes
 - Part 1 (done): `database/migrations/V1__first_schema.sql` with six tables, the API (token check, allowed people, commands, idempotency), `scripts/db-test.sh` and `tests/db/`, and a CI `database` job. Design is in [docs/Solution_Design.md](../docs/Solution_Design.md#b1-build-design).
 - Part 2 (built): accounts, categories, settings and sign-in screens in English and Thai, tabs at the bottom. Differences from the loan app that follow Apple: filled tab icons, tinted sidebar icons, archive without confirmation, solid sheets without a grabber.
+- Name and logo (owner): the app is now "MW Wallet" (DEV: "MW Wallet DEV"), with the owner's glass wallet logo, teal for PROD and violet for DEV, replacing the placeholder icons.
 - UI/UX rule recorded in `AGENTS.md`: the apple-design skill, pinned.
 
 ## Checks
@@ -19,7 +20,8 @@ Build batch B1 as approved: the database, the API, the database test script and 
 | Database and API review (Chase) | No High or Medium defects. 146 token cases identical to the loan app; 300 forced database disconnects without a half-saved change |
 | Screen review (Chase) | No High or Medium defects. Double taps, lost replies, timeouts and two people editing end in one change or a clear message; nothing personal in browser storage except the sign-in |
 | Design review (Echo, apple-design skill) | No Critical. Three High, three Medium and five Low findings, all fixed |
-| GitHub run | Pending at commit; the result follows with the next push |
+| GitHub run 51962358638 on 2ce5ecc | Pass: check, database and browser jobs (Chromium, iPhone and iPad WebKit profiles) |
+| Name and logo change | `npm run check` 24, `npm run build:prod` and `npm run test:e2e` 24 in Chromium, all pass |
 
 ## Not run
 - Real Google sign-in: needs the shared sign-in change in MW-Credit-App.
@@ -35,4 +37,4 @@ Revert the commits of this batch. Nothing is deployed and no live database exist
 - Owner approval for every cloud resource, the DEV and PROD databases, DNS and the shared sign-in change.
 
 ## Remaining work
-The GitHub run of this batch. Then batch B2: opening balances and transactions.
+Batch B2: opening balances and transactions.

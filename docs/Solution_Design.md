@@ -99,6 +99,8 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 
 **Visual style (owner decision, 26 December 2026).** Follow the latest Credit App, iOS style. Sources, as of R247: Credit App `apps/pwa/src/tokens.css`, `apps/pwa/src/glass.css` and `docs/Branding.md`. They are copied, not shared; this app keeps its own tint. Echo's spec and Byte's build follow.
 
+Name and logo (owner, 26 December 2026): the app is "MW Wallet", and "MW Wallet DEV" for DEV ("Wallet DEV" under the Home Screen icon). The logo is the owner's "M&W" glass wallet, teal for PROD and violet for DEV. The six icon files were made from the two 1254 px sources (kept on the owner's Drive, not in Git) with the Credit App's `scripts/generate-app-icons.mjs`, run with `--out` to a temporary folder: 192 and 512 px transparent, and a 180 px opaque touch icon, because iOS fills transparency with black.
+
 The design rule is the apple-design skill pinned in [AGENTS.md](../AGENTS.md) (owner decision, 26 December 2026).
 
 - A "+" button (top bar, right) opens amount first, then category, then Save. Today, the last account and Expense are prefilled.

@@ -14,13 +14,13 @@ const buildOf = (files: Map<string, string>): string => JSON.parse(files.get('bu
 
 test('a prod build carries the prod name only, a dev build the DEV name', async () => {
   const prod = await output('prod'), dev = await output('dev');
-  assert.equal(JSON.parse(prod.get('manifest.webmanifest') ?? '').name, 'MW Financials');
-  for (const [name, text] of prod) assert.doesNotMatch(text, /Financials DEV|Fin DEV|%APP_/, name);
-  assert.equal(JSON.parse(dev.get('manifest.webmanifest') ?? '').name, 'MW Financials DEV');
-  assert.match(dev.get('index.html') ?? '', /<title>MW Financials DEV<\/title>/);
-  assert.match(dev.get('offline.html') ?? '', /<title>MW Financials DEV · Offline<\/title>/);
+  assert.equal(JSON.parse(prod.get('manifest.webmanifest') ?? '').name, 'MW Wallet');
+  for (const [name, text] of prod) assert.doesNotMatch(text, /Wallet DEV|%APP_/, name);
+  assert.equal(JSON.parse(dev.get('manifest.webmanifest') ?? '').name, 'MW Wallet DEV');
+  assert.match(dev.get('index.html') ?? '', /<title>MW Wallet DEV<\/title>/);
+  assert.match(dev.get('offline.html') ?? '', /<title>MW Wallet DEV · Offline<\/title>/);
   assert.notEqual(prod.get('icons/icon-192.png'), dev.get('icons/icon-192.png'));
-  for (const [files, name, env, colour] of [[prod, 'Financials', 'prod', '#0f766e'], [dev, 'Fin DEV', 'dev', '#4f46e5']] as const) {
+  for (const [files, name, env, colour] of [[prod, 'MW Wallet', 'prod', '#0f766e'], [dev, 'Wallet DEV', 'dev', '#4f46e5']] as const) {
     assert.equal(JSON.parse(files.get('manifest.webmanifest') ?? '').theme_color, colour);
     for (const page of ['index.html', 'offline.html']) assert.ok(files.get(page)?.includes(`data-env="${env}"`), page);
     assert.equal(JSON.parse(files.get('manifest.webmanifest') ?? '').short_name, name);

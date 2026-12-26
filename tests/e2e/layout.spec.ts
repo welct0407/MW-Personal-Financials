@@ -8,7 +8,7 @@ test('the four screens open from the main navigation', async ({page, person}) =>
     await page.getByRole('navigation').getByRole('link', {name}).click();
     await expect(page.getByRole('heading', {level: 1})).toHaveText(name);
     await expect(page.getByRole('link', {name})).toHaveAttribute('aria-current', 'page');
-    await expect(page).toHaveTitle(`${name} · MW Financials TEST`);
+    await expect(page).toHaveTitle(`${name} · MW Wallet TEST`);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

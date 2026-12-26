@@ -11,9 +11,9 @@ export default defineConfig(({mode}) => {
   if (mode !== 'dev' && mode !== 'prod' && mode !== 'test') throw new Error('Choose an explicit build mode: dev, prod or test');
   const webConfig = readWebConfig(mode, loadEnv(mode, process.cwd(), 'VITE_'));
   if (!webConfig) console.warn(`No VITE_ settings: this ${mode} build cannot sign anyone in`);
-  const appName = {dev: 'MW Financials DEV', prod: 'MW Financials', test: 'MW Financials TEST'}[mode];
+  const appName = {dev: 'MW Wallet DEV', prod: 'MW Wallet', test: 'MW Wallet TEST'}[mode];
   // The name under the Home Screen icon, short enough not to be cut off.
-  const shortName = mode === 'prod' ? 'Financials' : 'Fin DEV';
+  const shortName = mode === 'prod' ? 'MW Wallet' : 'Wallet DEV';
   const tint = mode === 'prod' ? '#0f766e' : '#4f46e5'; // --tint in tokens.css
   const iconFolder = mode === 'prod' ? 'icons-prod' : 'icons';
   const fillNames = (html: string) => html.replaceAll('%APP_ENV%', mode === 'prod' ? 'prod' : 'dev').replaceAll('%APP_NAME%', appName).replaceAll('%APP_SHORT_NAME%', shortName);

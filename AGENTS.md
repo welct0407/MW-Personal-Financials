@@ -1,6 +1,6 @@
 # AGENTS.md — MW Personal Financials
 
-MW Personal Financials is a small PWA for two people, the owner and a partner. It is a separate app from MW Credit (the loan app) and follows the loan app's development rules.
+MW Personal Financials, shown to its users as **MW Wallet** (owner, 26 December 2026), is a small PWA for two people, the owner and a partner. It is a separate app from MW Credit (the loan app) and follows the loan app's development rules.
 
 ## Rules come from MW Credit
 

@@ -1,5 +1,7 @@
 # MW Personal Financials
 
+The app is shown to its users as **MW Wallet**; the test version as **MW Wallet DEV**. The repository and database names keep "Personal Financials".
+
 A small PWA for two people to track accounts, income, expenses, transfers, budgets and net worth. It runs on iPhone, iPad and browser, and reuses the MW Credit App's cloud ecosystem as a separate app.
 
 **Status:** batch B1 built (sign-in, accounts, categories, settings) and tested on a temporary local database only. Nothing is deployed, no live database exists and there are no transactions yet. See [docs/Solution_Design.md](docs/Solution_Design.md).
