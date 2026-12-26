@@ -37,7 +37,7 @@ BEGIN
       OR (m.roleid = to_regrole(format('pf_%s_owner', env)) AND pg_get_userbyid(m.member) NOT IN (CURRENT_USER, migrator_login))
       OR (m.roleid = to_regrole(format('pf_%s_api', env)) AND pg_get_userbyid(m.member) NOT IN (CURRENT_USER, api_login));
   IF name IS NOT NULL THEN RAISE EXCEPTION 'Unexpected memberships: %', name; END IF;
-  -- Taken back below: the administrator needs the owner's rights to make the database in its name.
+  -- Switched off below: the administrator needs the owner's rights to make the database in its name.
   EXECUTE format('GRANT %I TO CURRENT_USER WITH INHERIT TRUE, SET TRUE', format('pf_%s_owner', env));
 END $$;
 
@@ -61,10 +61,9 @@ SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'database') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I, %I', :'database', 'pf_' || :'env' || '_api', :'migrator_login') \gexec
 SELECT format('GRANT %I TO %I WITH INHERIT TRUE, SET FALSE', 'pf_' || :'env' || '_api', :'api_login') \gexec
 SELECT format('GRANT %I TO %I WITH INHERIT FALSE, SET TRUE', 'pf_' || :'env' || '_owner', :'migrator_login') \gexec
--- The administrator holds the API role too where the server's createrole_self_grant says so; where it does not, there is nothing to take back.
-SET client_min_messages = error;
-SELECT format('REVOKE %I, %I FROM CURRENT_USER GRANTED BY CURRENT_USER', 'pf_' || :'env' || '_owner', 'pf_' || :'env' || '_api') \gexec
-SET client_min_messages = warning;
+-- The administrator's own rights in both roles are switched off, not revoked: Cloud SQL records grants under cloudsqladmin, so
+-- revoking what one granted oneself finds nothing there. This way works on both, as in MW-Credit-App.
+SELECT format('GRANT %I, %I TO CURRENT_USER WITH INHERIT FALSE, SET FALSE', 'pf_' || :'env' || '_owner', 'pf_' || :'env' || '_api') \gexec
 
 -- Check, then open. All or nothing: a failed check leaves a new or empty database shut.
 DO $$
@@ -87,7 +86,7 @@ BEGIN
   IF NOT db.datallowconn THEN
     EXECUTE format('GRANT pf_%s_owner TO CURRENT_USER WITH INHERIT TRUE', env);
     EXECUTE format('ALTER DATABASE %I ALLOW_CONNECTIONS true', db.datname);
-    EXECUTE format('REVOKE pf_%s_owner FROM CURRENT_USER GRANTED BY CURRENT_USER', env);
+    EXECUTE format('GRANT pf_%s_owner TO CURRENT_USER WITH INHERIT FALSE, SET FALSE', env);
   END IF;
 END $$;
 SELECT datname AS database, pg_get_userbyid(datdba) AS owner, datconnlimit AS connection_limit, datacl AS rights FROM pg_database WHERE datname = :'database';

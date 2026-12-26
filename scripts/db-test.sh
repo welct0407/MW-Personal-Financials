@@ -66,6 +66,8 @@ PGPASSWORD=$superuser_password "$pg/psql" -X -q -v ON_ERROR_STOP=1 -h "$DB_HOST"
 CREATE ROLE $DB_USER LOGIN PASSWORD '$DB_PASSWORD';
 CREATE ROLE $DB_MIGRATOR_USER LOGIN PASSWORD '$DB_MIGRATOR_PASSWORD';
 CREATE ROLE $DB_ADMIN_USER LOGIN CREATEROLE CREATEDB PASSWORD '$DB_ADMIN_PASSWORD';
+-- Its grants are recorded under another name, as Cloud SQL does with those of its administrator.
+CREATE ROLE pf_test_cloud_admin LOGIN SUPERUSER PASSWORD '$DB_ADMIN_PASSWORD';
 SQL
 PGPASSWORD=$DB_ADMIN_PASSWORD "$pg/psql" -X -q -h "$DB_HOST" -p "$DB_PORT" -U "$DB_ADMIN_USER" -d postgres \
   -v env=test -v api_login="$DB_USER" -v migrator_login="$DB_MIGRATOR_USER" -f "$root/database/bootstrap.sql"

@@ -1,7 +1,7 @@
-# Change notes — online DEV version prepared, 26 December 2026
+# Change notes — online DEV version, 26 December 2026
 
 ## Purpose
-Prepare the online DEV version of MW Wallet at `dev-wallet.mw-credit.com`. Everything is written and tested locally; nothing is created online and the owner has not yet approved creation.
+Prepare the online DEV version of MW Wallet at `dev-wallet.mw-credit.com`. Prepared and tested locally first, then created with the owner's approval of the listed items the same day.
 
 ## Changes
 - Infrastructure (Forge): `infrastructure/` (shared and app Terraform roots, DEV settings, set-up order and undo in `infrastructure/README.md`), `cloudbuild.yaml`, `.gcloudignore`, `.github/workflows/ci.yml` (live-database script test).
@@ -29,22 +29,37 @@ Prepare the online DEV version of MW Wallet at `dev-wallet.mw-credit.com`. Every
 | Independent review (Chase) | No High defects; 2 Medium (the security policy may be too narrow for Safari sign-in; the undo steps) and Low findings, fixed by Forge except one: the administrator password goes to the loopback tunnel before the server is identified (accepted, local only) |
 | Forge's results after the fixes | Live-database script test: 53 checks pass, including the full undo of the database |
 | Final checks after all fixes | `check` 48, `build:prod`, `test:db` 73, live-database script test, `test:e2e` 47 on Chromium, `npm audit` 0: all pass |
-| GitHub run | Started after this commit; the result is recorded with the next push |
+| GitHub run 51992048845 on `2540350` | Pass: 48 unit, 73 database, live-database script test, 173 browser tests passed and 15 skipped (5 Chromium-only tests in 3 WebKit setups) |
+| Second review of the database script (Chase) | No defects |
 
-## Not run
-- The Docker image build.
-- Real Cloud SQL sign-in.
-- Google sign-in under the security policy.
-- A real iPhone or iPad.
-- The certificate for the address.
-- The DNS token.
-- Any creation or deployment online.
+## Created online (26 December 2026)
+| Step | Result |
+| --- | --- |
+| `infrastructure/shared` | 8 added, 0 changed, 0 destroyed; state moved to its bucket, new plan shows no changes |
+| `infrastructure/app` without the API | 8 added |
+| Image from `2540350` | Build `5b1a63fd-1a3d-4cd3-8042-8efd309001d9`, digest `sha256:9a82e37f…0dbf8` (pinned in `dev.tfvars`) |
+| Database `personal_financials_dev` | Bootstrap, then V1 and V2 applied and validated from `2540350` |
+| API `mw-pf-api-dev` | 1 added. `/health` 200 with the commit; no sign-in 401; another origin 403 |
+| DNS, in MW-Credit-App | 2 added: CNAME and certificate TXT |
+| Shared sign-in list, in MW-Credit-App | Exactly two addresses added, none removed; every other sign-in setting identical before and after |
+| Website | Hosting version `3cf17f2f4367da08`, build `f4c6d6e0c163d5451d0aabbf`; headers as designed; the button opens Google's sign-in window in Chromium |
+
+Loan app: databases, roles, memberships and settings on the shared server were compared before and after the database step and are identical; both its sites answer 200.
+
+**What differed from the plan**
+- The first bootstrap run stopped at its own check, with the new database shut. Cloud SQL records grants under `cloudsqladmin`, so taking back the administrator's own grant matched nothing. `bootstrap.sql` now switches that right off, as MW-Credit-App does; `live-database.test.sh` reproduces the case and fails with the old script.
+- The first image build was refused because `$PROJECT_ID` in `_IMAGE` was not filled in. The name was passed in full; `cloudbuild.yaml` now has it written out.
+
+## Not done yet
+- The two people are not entered: the owner has not given the names to show. Until then nobody can sign in, and the API's own database connection is unproven.
+- The certificate for `dev-wallet.mw-credit.com` was still being checked by Google.
+- A real sign-in, a real iPhone or iPad.
 
 ## Recovery
-Nothing is created online, so revert the commits of this batch. After a later creation, `infrastructure/README.md` holds the undo steps.
+`infrastructure/README.md` holds the way back for a release and the complete undo of DEV.
 
 ## Open questions
-- Owner go-ahead to create the DEV resources, DNS records and database, and the change to the shared sign-in settings in MW-Credit-App (add the DEV address to the authorized domains; see the warning in the design).
+The names to show for the two people.
 
 ## Remaining work
-The GitHub run, then the owner's go-ahead and the first set-up in `infrastructure/README.md`.
+Enter the two people, then sign in on a real iPhone. Merge the two shared changes in MW-Credit-App, or a later apply there would remove them.

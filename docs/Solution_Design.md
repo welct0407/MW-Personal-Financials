@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batch B1 is built and tested on a temporary database only; batch B2 is complete, also on a temporary database only. The online DEV version is written but nothing is created online. Nothing is deployed and no cloud resource, live database, DNS record or Terraform apply exists. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 and B2 are complete. The DEV version is online since 26 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
-Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested only on a temporary database. Still needing separate owner approval: every cloud resource, the DEV and PROD databases, DNS, and the change to the shared sign-in settings in MW-Credit-App.
+Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Still needing separate owner approval: everything for PROD, and each later change online.
 
 ## Decisions by the owner (26 December 2026)
 
@@ -428,7 +428,7 @@ Build order: V2 and its SQL tests; balances in the accounts read; create and lis
 
 ## Infrastructure
 
-**DEV is written, nothing is created.** Files, set-up order, releases and undo: [infrastructure/README.md](../infrastructure/README.md). Creating anything awaits the owner's go-ahead. PROD is not prepared.
+**DEV exists since 26 December 2026** (owner approval that day). Files, set-up order, releases and undo: [infrastructure/README.md](../infrastructure/README.md). PROD is not prepared.
 
 **Addresses (owner decisions, 26 December 2026):** DEV `dev-wallet.mw-credit.com`, PROD `wallet.mw-credit.com`. Both were free in DNS and in this project's Hosting that day.
 
@@ -462,9 +462,9 @@ Build order: V2 and its SQL tests; balances in the accounts read; create and lis
 
 **Checked live on 26 December 2026, read only:** the sign-in list holds five addresses, all of the loan app; connections peaked at no more than 31 of 200 in 14 days; about 1 of 10 GB of disk is used, and the disk grows by itself; the new names are free. Memory reached 87% and processor 95% at peak.
 
-**Still to check, needs a database sign-in:** current role memberships; whether PUBLIC can connect to `loan_manager_dev`, `mw_agent` and `postgres` (then this app's login could connect there; closing it is a loan-side change). DNS token scope shows only when it is used.
+**Checked in the database that day:** PUBLIC cannot connect to `loan_manager_dev`, `loan_manager_prod` or `mw_agent`; it can connect to `postgres`, which holds no app data. Cloud SQL records every grant under `cloudsqladmin`, so rights are switched off with `GRANT ... WITH INHERIT FALSE, SET FALSE`, not revoked "granted by" oneself.
 
 ## Open questions
 
 - Whether the owner accepts hand-typed rates in version one (a recommendation).
-- Owner approval for every cloud resource, the DEV and PROD databases, DNS and the shared sign-in change in MW-Credit-App.
+- Owner approval for everything PROD needs: cloud resources, database, DNS and its sign-in addresses.

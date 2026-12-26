@@ -17,7 +17,8 @@ images: ['$_IMAGE:$_COMMIT', '$_IMAGE:keep-$_COMMIT']
 serviceAccount: projects/$PROJECT_ID/serviceAccounts/mw-pf-build@$PROJECT_ID.iam.gserviceaccount.com
 substitutions:
   _COMMIT: unknown
-  _IMAGE: asia-southeast1-docker.pkg.dev/$PROJECT_ID/mw-personal-financials/api
+  # Written out: Cloud Build does not fill in $PROJECT_ID here when a build is submitted by hand.
+  _IMAGE: asia-southeast1-docker.pkg.dev/clever-oasis-508610-n7/mw-personal-financials/api
 options:
   logging: CLOUD_LOGGING_ONLY
   dynamicSubstitutions: true

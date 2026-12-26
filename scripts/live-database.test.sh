@@ -34,6 +34,12 @@ is_open() { admin "SELECT datallowconn FROM pg_database WHERE datname = 'persona
 powers() { admin "SELECT count(*) FROM pg_auth_members WHERE member = CURRENT_USER::regrole AND roleid::regrole::text LIKE 'pf\_dev\_%' AND (inherit_option OR set_option)"; }
 reader='"codex-cloud-read@clever-oasis-508610-n7.iam"' own='GRANT pf_dev_owner TO CURRENT_USER WITH INHERIT TRUE, SET TRUE' disown='REVOKE pf_dev_owner FROM CURRENT_USER GRANTED BY CURRENT_USER'
 
+# Cloud SQL records every grant under its own cloudsqladmin. Taking back a grant "granted by" oneself then finds nothing.
+DB_ADMIN_USER=pf_test_cloud_admin live personal_financials_dev bootstrap >/dev/null
+is 'bootstrap works where grants are recorded under another name' "$(is_open)$(admin "SELECT count(*) FROM pg_auth_members WHERE member = 'pf_test_cloud_admin'::regrole AND (inherit_option OR set_option)")" t0
+as pf_test_cloud_admin "$DB_ADMIN_PASSWORD" postgres 'DROP DATABASE personal_financials_dev' >/dev/null
+as pf_test_cloud_admin "$DB_ADMIN_PASSWORD" postgres 'DROP ROLE pf_dev_api, pf_dev_owner' >/dev/null
+
 for role in pf_dev_owner pf_dev_api; do
   admin "CREATE ROLE $role; GRANT $role TO pf_extra"
   refuses "$role with a stranger in it" "Unexpected memberships: pf_extra in $role" live personal_financials_dev bootstrap

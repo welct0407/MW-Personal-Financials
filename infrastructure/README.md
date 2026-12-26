@@ -1,6 +1,6 @@
 # Infrastructure and DEV releases
 
-**Nothing here has been applied.** Creating, publishing or changing anything below needs the owner's go-ahead for that step. DEV only; the same files take PROD later, but PROD is not prepared.
+**DEV was created on 26 December 2026** with the owner's go-ahead ([change note](../Change%20Logs/CHANGE_NOTES_DEV_ONLINE_VERSION_2026-12-26.md)). Publishing or changing anything below needs the owner's go-ahead for that step. The same files take PROD later, but PROD is not prepared.
 
 | Root | State prefix | Owns |
 | --- | --- | --- |
@@ -27,8 +27,8 @@ export GOOGLE_OAUTH_ACCESS_TOKEN=$(gcloud auth print-access-token)   # lasts one
 2. **App root without the API.** In `app/`: `terraform init -backend-config=prefix=dev`, then plan with `-var-file=dev.tfvars` (8 to add) and apply.
 3. **Database.** Open the Credit App's tunnel (`scripts/database/cloud-db-tunnel.sh` there). Give the `postgres` password from its Secret Manager entry in `DB_ADMIN_PASSWORD`, and `gcloud sql generate-login-token` in `DB_MIGRATOR_PASSWORD`, without printing them. Then, with `scripts/live-database.sh personal_financials_dev`: `bootstrap`; `migrate <commit> 0 2`; `people <private file>`; `check`.
 4. **API.** Build the image and deploy it as in the next section (1 to add).
-5. **DNS** (MW-Credit-App, `infrastructure/dev-dns/main.tf`): a CNAME `dev-wallet.mw-credit.com` to `mw-personal-financials-dev-737787224638.web.app`, `proxied = false`, plus the TXT record that `terraform output dns_records` names.
-6. **Sign-in** (MW-Credit-App, `infrastructure/dev/auth-read.tf`): add `dev-wallet.mw-credit.com` and `mw-personal-financials-dev-737787224638.web.app` to the fixed list in `authorized_domains`. **The plan must show exactly these two additions.** `additional_authorized_domains` has to be given its present two values, or the loan app's PROD addresses are removed and nobody can sign in there.
+5. **DNS** (MW-Credit-App, `infrastructure/dev-dns/main.tf`): a CNAME `dev-wallet.mw-credit.com` to `mw-personal-financials-dev-737787224638.web.app`, `proxied = false`, plus the certificate's TXT record `_acme-challenge.dev-wallet`. Its value is in `cert[0].verification[0].dns` of `terraform state show google_firebase_hosting_custom_domain.web`, a minute after the domain is made and refreshed; `dns_records` names the CNAME only.
+6. **Sign-in** (MW-Credit-App, `infrastructure/dev/auth-read.tf`): add `dev-wallet.mw-credit.com` and `mw-personal-financials-dev-737787224638.web.app` to the fixed list in `authorized_domains`. Plan with `-target=google_identity_platform_config.dev`. **The plan must show exactly these two additions.** `additional_authorized_domains` has to be given its present two values, or the loan app's PROD addresses are removed and nobody can sign in there.
 7. **Web.** Build and publish as below, then the smoke checks.
 
 ## A DEV release
