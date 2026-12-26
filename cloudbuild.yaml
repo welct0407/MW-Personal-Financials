@@ -1,0 +1,24 @@
+# Builds the API image from the submitted files and proves that it starts and refuses to run without its settings.
+# The keep- tag protects the image from the clean-up in infrastructure/shared from its first moment.
+# Submit with _COMMIT set to the full commit; see infrastructure/README.md.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, --build-arg, 'MW_SOURCE_COMMIT=$_COMMIT', -t, '$_IMAGE:$_COMMIT', -t, '$_IMAGE:keep-$_COMMIT', .]
+  - name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -u
+        if out=$$(docker run --rm '$_IMAGE:$_COMMIT' 2>&1); then echo 'It started without settings'; exit 1; fi
+        echo "$$out"
+        [[ "$$out" == *'Missing or invalid settings'* ]]
+images: ['$_IMAGE:$_COMMIT', '$_IMAGE:keep-$_COMMIT']
+serviceAccount: projects/$PROJECT_ID/serviceAccounts/mw-pf-build@$PROJECT_ID.iam.gserviceaccount.com
+substitutions:
+  _COMMIT: unknown
+  _IMAGE: asia-southeast1-docker.pkg.dev/$PROJECT_ID/mw-personal-financials/api
+options:
+  logging: CLOUD_LOGGING_ONLY
+  dynamicSubstitutions: true
+timeout: 900s

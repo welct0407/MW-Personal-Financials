@@ -4,7 +4,7 @@ import type {AddressInfo} from 'node:net';
 import {after, before, test} from 'node:test';
 import {createHandler} from '../../services/api/handler.ts';
 import {appVersion, buildInfo, parseVersion} from '../../services/lib/build-info.ts';
-import {createDatabase} from '../../services/lib/database.ts';
+import {createDatabase, isOutage} from '../../services/lib/database.ts';
 import {verifyFirebaseClaims} from '../../services/lib/firebase-claims.ts';
 import {syntheticVerifyIdToken} from '../../services/test-support/synthetic-sign-in.ts';
 
@@ -43,6 +43,17 @@ test('a database outage is 503, not a sign-out', async () => {
   const response = await fetch(`${base}/api/session`, {headers: {authorization: 'Bearer synthetic:alex@example.test'}});
   assert.equal(response.status, 503);
   assert.equal((await response.json() as {code: string}).code, 'service_unavailable');
+});
+test('without credentials for the shared server the answer is 503 too, from Google\'s own library', async () => {
+  const before = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  process.env.GOOGLE_APPLICATION_CREDENTIALS = '/nonexistent';
+  const shared = createDatabase({instance: 'a-project:asia-southeast1:shared', database: 'none', user: 'none@a-project.iam'});
+  try {
+    for (let time = 0; time < 2; time++) await assert.rejects(shared.beforeSignIn(async () => {}), error => isOutage(error) && (error as Error).name === 'DatabaseUnreachable' && /credential|nonexistent/i.test(String((error as Error).cause)));
+  } finally {
+    if (before === undefined) delete process.env.GOOGLE_APPLICATION_CREDENTIALS; else process.env.GOOGLE_APPLICATION_CREDENTIALS = before;
+    await shared.end();
+  }
 });
 test('a malformed request path gets 404 and the server keeps running', async () => {
   const status = await new Promise(resolve => get({port: new URL(base).port, host: '127.0.0.1', path: '//'}, response => {response.resume(); resolve(response.statusCode)}));

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batch B1 is built and tested on a temporary database only; batch B2 is in progress. Nothing is deployed and no cloud resource, live database, DNS record or Terraform apply exists. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batch B1 is built and tested on a temporary database only; batch B2 is complete, also on a temporary database only. The online DEV version is written but nothing is created online. Nothing is deployed and no cloud resource, live database, DNS record or Terraform apply exists. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested only on a temporary database. Still needing separate owner approval: every cloud resource, the DEV and PROD databases, DNS, and the change to the shared sign-in settings in MW-Credit-App.
 
@@ -271,7 +271,7 @@ Idempotency, one database transaction per command: insert the `commands` row. If
 
 Configuration: required `APP_ENV` (`test`, `dev` or `prod`), `WEB_ORIGINS`, `FIREBASE_PROJECT_ID` and database settings. If any is missing or invalid the process exits at start and logs names only.
 
-Pool: `pg` with max 2, connect 5 s, idle 30 s, `statement_timeout` 5 s, `query_timeout` 7 s, keepalive; copy the loan app's no-op error listeners on pool and client. B1 connects only to the local test cluster; the Cloud SQL IAM connector arrives with the first environment.
+Pool: `pg` with max 2, connect 5 s, idle 30 s, `statement_timeout` 5 s, `query_timeout` 7 s, keepalive; copy the loan app's no-op error listeners on pool and client. The database is set in one of two ways, never both (`services/lib/config.ts`): `DB_INSTANCE` (the shared Cloud SQL server, signed in with the service's own Google identity through Google's connector, no password, never in the test environment), or `DB_HOST` with `DB_PORT` and `DB_PASSWORD` (a server on this machine, for local and test runs). Any failure to connect, whatever the reason, answers 503 `service_unavailable`. The link is opened by the first request and shared; a failed one is dropped so the next request opens a new one (`cloud-sql.ts`). Only when a link that worked before fails, and nothing was sent yet, the request is tried once more with a new link; never after a timeout (`database.ts`).
 
 ### Screens
 
@@ -428,40 +428,43 @@ Build order: V2 and its SQL tests; balances in the accounts read; create and lis
 
 ## Infrastructure
 
-**Proposal, nothing created.** Forge's plan, awaiting the owner's go-ahead.
+**DEV is written, nothing is created.** Files, set-up order, releases and undo: [infrastructure/README.md](../infrastructure/README.md). Creating anything awaits the owner's go-ahead. PROD is not prepared.
+
+**Addresses (owner decisions, 26 December 2026):** DEV `dev-wallet.mw-credit.com`, PROD `wallet.mw-credit.com`. Both were free in DNS and in this project's Hosting that day.
 
 **Owned by this repository, one set per environment (dev, prod):**
-- Hosting sites `mw-personal-financials-{dev,prod}-737787224638` at `dev-pf.mw-credit.com` and `pf.mw-credit.com`, with their Cloudflare records and a Firebase web app.
+- Hosting sites `mw-personal-financials-{dev,prod}-737787224638` at those addresses, each with a Firebase web app.
 - Cloud Run `mw-pf-api-{dev,prod}`, each with its own service account.
 - Databases `personal_financials_{dev,prod}`, each with a no-login owner role and a separate runtime role.
-- Private bucket `mw-personal-financials-{dev,prod}-737787224638`; Secret Manager entries as needed.
+- No bucket and no secret: version one stores no files, and the API signs in to the database with its Google identity.
 
 **Once for both:** image repository, build identity and source bucket, and the Terraform state bucket `mw-personal-financials-tfstate-737787224638` with separate prefixes per environment.
 
-**Shared, still owned by MW-Credit-App:** project and APIs, Firebase, sign-in configuration, database server, DNS zone and token.
-- Change needed there: add the new hostnames to the fixed `authorized_domains` list in `infrastructure/dev/auth-read.tf`.
+**Shared, still owned by MW-Credit-App:** project and APIs, Firebase, sign-in configuration, database server, DNS zone and token. This app's DNS records are added there too.
+- Change needed there: add the DEV address and its `web.app` address to the fixed `authorized_domains` list in `infrastructure/dev/auth-read.tf`.
 - **WARNING.** The additional-domains variable defaults to empty and the committed tfvars do not set it. Applying without its private value would remove the loan app's PROD sign-in domains.
 - Record the new consumer in the Credit App's `Environment_Inventory.md` and `infrastructure/ecosystem-shared/README.md`.
 - Deploy federation accepts only the loan repository; automatic delivery from this repository would need its own.
 
-**Allowed list.** The `users` table is the allowed list (Archie's design; Forge had suggested a secret). The two rows are entered by an owner-authorized step (see Login across the two apps).
+**Allowed list.** The `users` table is the allowed list (Archie's design; Forge had suggested a secret). The two rows are entered by an owner-authorized step (see Login across the two apps). The two real email addresses may be in the DEV database, because sign-in needs them; all other DEV data is synthetic (owner decision, 26 December 2026).
 
 **Isolation.**
 - Revoke PUBLIC CONNECT on both databases at creation, before any data, and grant CONNECT only to that environment's roles. Otherwise every login could connect, and `codex-cloud-read` could read every table through `pg_read_all_data`.
-- Suggested default, an owner decision: `codex-cloud-read` gets no access.
+- `codex-cloud-read` gets no access (owner decision, 26 December 2026).
 - Unavoidable access: `postgres`, the `codex-cloud` administrator and project Owners.
 - Sign-in tokens of both apps carry the same project audience, so the API checks its own allowed list on every request and excludes the loan app's test account.
 
-**Recovery.** Backups and 7-day point-in-time recovery cover the whole server. An in-place restore would rewind both apps and the agent database. To recover one app: clone or restore to a temporary instance, export that database, load it under a new name, verify, switch, then delete the temporary instance.
+**Recovery.** For DEV the shared server's daily backups (7 kept) are enough (owner decision, 26 December 2026); decide again for PROD. Backups and 7-day point-in-time recovery cover the whole server. An in-place restore would rewind both apps and the agent database. To recover one app: clone or restore to a temporary instance, export that database, load it under a new name, verify, switch, then delete the temporary instance.
 
-**Connections.** The server limit is 200, alert at 160. The loan app's configuration allows about 60 (Forge's calculation), plus agent, Metabase and tools. This app adds at most 16 (two instances with a pool of 4 per environment), briefly double during a deployment.
+**Connections.** The server limit is 200, alert at 160. The loan app's configuration allows about 60 (Forge's calculation), plus agent, Metabase and tools. This app adds at most 4 per environment (two instances with the present pool of 2), briefly double during a deployment, and each of its databases refuses more than 20.
 
 **Cost.** No new database server; Cloud Run scales to zero; small usage charges. The shared small database tier is the main capacity risk.
 
-**To check live before B1:** current role memberships; whether PUBLIC can connect to `loan_manager_dev`, `mw_agent` and `postgres` (then this app's login could connect there; closing it is a loan-side change); the live authorized-domains list; connection peak and server headroom; name availability; DNS token scope.
+**Checked live on 26 December 2026, read only:** the sign-in list holds five addresses, all of the loan app; connections peaked at no more than 31 of 200 in 14 days; about 1 of 10 GB of disk is used, and the disk grows by itself; the new names are free. Memory reached 87% and processor 95% at peak.
+
+**Still to check, needs a database sign-in:** current role memberships; whether PUBLIC can connect to `loan_manager_dev`, `mw_agent` and `postgres` (then this app's login could connect there; closing it is a loan-side change). DNS token scope shows only when it is used.
 
 ## Open questions
 
-- Owner decision: whether `codex-cloud-read` gets any access.
 - Whether the owner accepts hand-typed rates in version one (a recommendation).
 - Owner approval for every cloud resource, the DEV and PROD databases, DNS and the shared sign-in change in MW-Credit-App.

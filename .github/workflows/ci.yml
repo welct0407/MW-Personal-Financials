@@ -34,6 +34,8 @@ jobs:
       - run: npm ci
       - uses: ./.github/actions/database-tools
       - run: scripts/db-test.sh
+      # The script that prepares the live DEV database, on the throwaway server.
+      - run: scripts/db-test.sh scripts/live-database.test.sh
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30

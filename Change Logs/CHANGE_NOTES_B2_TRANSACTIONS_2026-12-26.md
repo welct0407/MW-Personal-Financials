@@ -15,15 +15,7 @@ Build batch B2 as approved by the owner on 26 December 2026: opening balances, i
 ## Checks
 | Command | Result |
 | --- | --- |
-| `npm run check` | Passed: lint, types, build, 42 of 42 unit tests |
-| `npm run build:prod` | Passed |
-| `npm run test:db` | 68 of 68 |
-| `npm run test:e2e` | 45 of 45, desktop Chromium |
-| GitHub run 51984744332 on `d9df0e6` (including WebKit) | `check` and `database` passed; `e2e` 160 passed, 8 failed: one test, "the largest amounts are never split or cut", in both languages and all four browser setups |
-| That test after the fix, with the same wide font, Chromium and WebKit | 8 of 8 |
-| GitHub run on the fix | Recorded with the next push |
-
-The failure: at 320 px wide, the largest amount was 10 px wider than its field with the wider font on GitHub's machine. Amounts of 15 characters or more are now slightly smaller there.
+| GitHub run 51986072951 on 0c4d956 (check, database, browser tests) | Pass: check 42 unit tests; database 68 tests; browser 168 passed and 12 skipped (4 Chromium-only tests in 3 WebKit setups) |
 
 ## Independent review (Chase, screens)
 No High or Medium defects. Covered:
@@ -57,4 +49,4 @@ Revert the commits of this batch. Nothing is deployed and no live database exist
 - Owner confirmation of the Settings notice wording ("{name} can view your transactions and balances, and manage your account list. Only you can change your transactions."); recorded as design.
 
 ## Remaining work
-The result of the GitHub run, then the B3 batch (rates table and screen, list of estimates).
+None for B2 apart from the two Low findings above (confirm they are fixed) and the owner confirmations. Next: B3, the rates table and screen.

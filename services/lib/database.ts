@@ -1,4 +1,5 @@
 import pg from 'pg';
+import {createDialer, openCloudSql} from './cloud-sql.ts';
 import type {Config} from './config.ts';
 
 export type Client = Pick<pg.PoolClient, 'query'>;
@@ -14,19 +15,46 @@ function exactInteger(value: string): number {
 }
 const types = {getTypeParser: ((oid: number, format?: 'text') => oid === pg.types.builtins.INT8 ? exactInteger : pg.types.getTypeParser(oid, format)) as typeof pg.types.getTypeParser};
 
+const CONNECT_MS = 5000;
+/** No connection could be made, whatever the reason (network, certificate, access token, login): an outage to the caller. */
+class Unreachable extends Error {
+  override name = 'DatabaseUnreachable';
+  readonly code: string | undefined;
+  constructor(cause: unknown) {
+    super('The database cannot be reached', {cause});
+    const {status} = (cause ?? {}) as {status?: unknown};
+    this.code = failureCode(cause) ?? (typeof status === 'number' ? `HTTP ${status}` : undefined);
+  }
+}
+
 /**
  * The pool stays in here: every query runs in a transaction that says who is asking, or that nobody is known yet and so
  * shows no one's data. The ids last only for that transaction, so a connection never carries one person to the next.
  */
-export function createDatabase(settings: Config['database']) {
-  const pool = new pg.Pool({...settings, types, max: 2, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30_000, keepAlive: true, statement_timeout: 5000, query_timeout: 7000});
+export function createDatabase(settings: Config['database'], openLink = openCloudSql) {
+  const {instance, ...login} = settings, dialer = instance === undefined ? null : createDialer(() => openLink(instance), CONNECT_MS);
+  const pool = new pg.Pool({...login, ...(dialer && {stream: dialer.stream}), types, max: 2, connectionTimeoutMillis: CONNECT_MS, idleTimeoutMillis: 30_000, keepAlive: true, statement_timeout: 5000, query_timeout: 7000});
   // Without a listener a dropped connection would stop the process. The query in flight still fails to its caller, and
   // the pool discards the client.
   pool.on('error', () => {});
   pool.on('connect', client => {client.on('error', () => {})});
 
+  async function connect(): Promise<pg.PoolClient> {
+    for (let again = false; ; again = true) {
+      const attempt = dialer?.use(), reused = Boolean(attempt?.link);
+      try {
+        await attempt?.ready;
+        return await pool.connect();
+      } catch (error) {
+        if (attempt) dialer?.drop(attempt);
+        // Cloud Run gives an idle copy hardly any processor time, so the certificate of a known link may have expired
+        // unnoticed. Nothing was sent yet, so trying once more with a new link is safe. After a timeout it takes too long.
+        if (again || !reused || (error instanceof Error && /timeout/i.test(error.message))) throw new Unreachable(error);
+      }
+    }
+  }
   async function inTransaction<T>(mode: 'READ ONLY' | 'READ WRITE', ids: {userId?: string; viewUserId?: string; requestId?: string}, work: (client: Client) => Promise<T>): Promise<T> {
-    const client = await pool.connect();
+    const client = await connect();
     let broken = false;
     try {
       await client.query(`BEGIN ISOLATION LEVEL READ COMMITTED ${mode}`);
@@ -48,7 +76,9 @@ export function createDatabase(settings: Config['database']) {
     read: <T>({userId, viewUserId}: Who, work: (client: Client) => Promise<T>) => inTransaction('READ ONLY', {userId, viewUserId}, work),
     /** Always as the person themselves; the ids also go to the audit log. */
     write: <T>(userId: string, requestId: string | undefined, work: (client: Client) => Promise<T>) => inTransaction('READ WRITE', {userId, requestId}, work),
-    end: () => pool.end(),
+    end: async (): Promise<void> => {
+      try { await pool.end(); } finally { dialer?.close(); }
+    },
   };
 }
 
@@ -59,6 +89,7 @@ export const failureCode = (error: unknown): string | undefined => {
 };
 /** True when the database could not be reached or was too busy, so trying again later may work. */
 export function isOutage(error: unknown): boolean {
+  if (error instanceof Unreachable) return true;
   const code = failureCode(error);
   if (code !== undefined) return /^(?:08|40|53|57)...$|^E[A-Z]{3,}$/.test(code);
   return error instanceof Error && /timeout|Connection terminated|not queryable|connection error/i.test(error.message);

@@ -28,6 +28,16 @@ test('a prod build carries the prod name only, a dev build the DEV name', async 
     assert.ok(files.get('index.html')?.includes(`<meta name="apple-mobile-web-app-title" content="${name}">`));
   }
 });
+test('no page has code of its own, which the published policy would block', async () => {
+  for (const mode of ['dev', 'prod']) {
+    const pages = [...await output(mode)].filter(([name]) => name.endsWith('.html'));
+    assert.equal(pages.length, 2);
+    for (const [name, text] of pages) {
+      assert.doesNotMatch(text, /\son[a-z]+\s*=|javascript:/i, name);
+      for (const [tag] of text.matchAll(/<script\b[^>]*>/gi)) assert.match(tag, /\ssrc="\/assets\//, name);
+    }
+  }
+});
 test('the worker keeps every app file for offline use', async () => {
   const files = await output('dev');
   const worker = files.get('sw.js') ?? '';

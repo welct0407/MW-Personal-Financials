@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
+import {once} from 'node:events';
+import {readFileSync} from 'node:fs';
+import {createServer} from 'node:net';
 import {test} from 'node:test';
 import {loadConfig, parseOrigins} from '../../services/lib/config.ts';
 
@@ -19,7 +22,45 @@ test('every required setting must be there', () => {
 });
 test('each environment opens only its own database, on this machine', () => {
   for (const wrong of [{DB_NAME: 'personal_financials_prod'}, {APP_ENV: 'dev'}, {DB_HOST: '10.0.0.5'}, {DB_HOST: 'db.example.test'}, {DB_PORT: '0'}, {PORT: 'x'}]) assert.throws(() => loadConfig({...good, ...wrong}));
-  assert.equal(loadConfig({...good, APP_ENV: 'prod', DB_NAME: 'personal_financials_prod', DB_HOST: '/cloudsql/x'}).database.host, '/cloudsql/x');
+  assert.deepEqual(loadConfig({...good, APP_ENV: 'prod', DB_NAME: 'personal_financials_prod', DB_HOST: '/run/postgresql'}).database, {database: 'personal_financials_prod', user: 'pf_test_api', host: '/run/postgresql', port: 5432, password: 'secret-value'});
+});
+
+/** What infrastructure/app/main.tf gives the DEV service. */
+const deployed = {APP_ENV: 'dev', WEB_ORIGINS: 'https://dev-wallet.mw-credit.com,https://mw-personal-financials-dev-737787224638.web.app', FIREBASE_PROJECT_ID: 'clever-oasis-508610-n7',
+  DB_INSTANCE: 'clever-oasis-508610-n7:asia-southeast1:mw-credit-pg-20261017', DB_NAME: 'personal_financials_dev', DB_USER: 'mw-pf-api-dev@clever-oasis-508610-n7.iam'};
+test('the settings of the deployed service are complete, and lead to the shared server without a password', () => {
+  const service = readFileSync('infrastructure/app/main.tf', 'utf8').match(/dynamic "env"[\s\S]*?for_each = \{([\s\S]*?)\n {8}\}/)?.[1] ?? '';
+  assert.deepEqual([...service.matchAll(/^ +([A-Z_]+) +=/gm)].map(([, name]) => name).sort(), Object.keys(deployed).sort());
+  const {appEnv, authMode, origins, database} = loadConfig(deployed);
+  assert.deepEqual([appEnv, authMode, origins.length], ['dev', 'firebase', 2]);
+  assert.deepEqual(database, {database: deployed.DB_NAME, user: deployed.DB_USER, instance: deployed.DB_INSTANCE});
+});
+test('there is exactly one way to the database, and never the shared server for tests', () => {
+  for (const [wrong, names] of [
+    [{DB_HOST: '127.0.0.1'}, 'DB_INSTANCE, DB_HOST'], [{DB_HOST: ''}, 'DB_INSTANCE, DB_HOST'], [{DB_INSTANCE: undefined}, 'DB_INSTANCE, DB_HOST'],
+    [{DB_PORT: '5432', DB_PASSWORD: 'secret-value'}, 'DB_PORT, DB_PASSWORD'], [{DB_INSTANCE: ''}, 'DB_INSTANCE'], [{DB_INSTANCE: 'mw-credit-pg'}, 'DB_INSTANCE'],
+    [{DB_USER: 'mw-pf-api-dev@clever-oasis-508610-n7.iam.gserviceaccount.com'}, 'DB_USER'], [{APP_ENV: 'test', DB_NAME: 'personal_financials_test'}, 'DB_INSTANCE'],
+  ] as const) assert.throws(() => loadConfig({...deployed, ...wrong}), {message: `Missing or invalid settings: ${names}`});
+});
+test('the API starts with those settings, answers without the database, and stops when asked', {timeout: 30_000}, async () => {
+  const probe = createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const {port} = probe.address() as {port: number};
+  probe.close();
+  // There are no credentials here, so nothing leaves this machine.
+  const api = spawn(process.execPath, ['services/api/server.ts'], {env: {...deployed, PORT: String(port), K_SERVICE: 'mw-pf-api-dev', GOOGLE_APPLICATION_CREDENTIALS: '/nonexistent'}});
+  let output = '';
+  const started = new Promise<void>((resolve, reject) => {
+    for (const stream of [api.stdout, api.stderr]) stream.setEncoding('utf8').on('data', (text: string) => {output += text; if (output.includes('api_started')) resolve()});
+    api.on('exit', () => reject(new Error(output)));
+  });
+  try {
+    await started;
+    assert.equal((await fetch(`http://127.0.0.1:${port}/health`)).status, 200);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/session`)).status, 401);
+    api.kill('SIGTERM');
+    assert.deepEqual(await once(api, 'exit'), [0, null]);
+  } finally { api.kill('SIGKILL'); }
 });
 test('synthetic sign-in starts in the test environment only', () => {
   assert.equal(loadConfig({...good, AUTH_MODE: 'synthetic'}).authMode, 'synthetic');

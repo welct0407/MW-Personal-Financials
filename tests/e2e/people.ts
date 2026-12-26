@@ -24,7 +24,14 @@ export async function signIn(page: Page, email: string) {
   page.once('dialog', dialog => dialog.accept(email));
   await page.getByRole('button', {name: 'Sign in with Google'}).click();
 }
-export const test = base.extend<{person: Person}>({
+export const test = base.extend<{person: Person; blocked: string[]}>({
+  /** What the browser blocked because of the published security policy (serve.ts). Anything left here fails the test. */
+  blocked: [async ({context}, use) => {
+    const blocked: string[] = [];
+    context.on('console', message => {if (/Content[- ]Security[- ]Policy/i.test(message.text())) blocked.push(message.text())});
+    await use(blocked);
+    expect(blocked).toEqual([]);
+  }, {auto: true}],
   // biome-ignore lint/correctness/noEmptyPattern: Playwright needs the braces
   person: async ({}, use) => use(await addPerson()),
 });

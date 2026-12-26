@@ -1,7 +1,7 @@
 import type {AddressInfo} from 'node:net';
-import {expect, test} from '@playwright/test';
 import {preview} from 'vite';
 import {DEV_APP} from './addresses.ts';
+import {expect, test} from './people.ts';
 
 // The DEV build as CI makes it: without web settings, so it opens on a message and nobody can sign in.
 test.use({baseURL: DEV_APP});

@@ -8,7 +8,7 @@ const ipadSafari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
 const ipad = (width: number, height: number) => ({browserName: 'webkit' as const, userAgent: ipadSafari, viewport: {width, height: height - 74}, screen: {width, height}, deviceScaleFactor: 2, isMobile: true, hasTouch: true});
 /** Tests run on the built app, so the service worker is covered too. Never reuse a running server: it could serve an older build. */
 const app = (mode: string, address: string, env: Record<string, string> = {}) =>
-  ({command: `npx vite build --mode ${mode} && npx vite preview --mode ${mode} --host 127.0.0.1 --port ${new URL(address).port} --strictPort`, url: address, env, reuseExistingServer: false});
+  ({command: `npx vite build --mode ${mode} && node tests/e2e/serve.ts ${mode} ${address}`, url: address, env, reuseExistingServer: false});
 
 /** Run through scripts/db-test.sh (npm run test:e2e), which provides the throwaway database. */
 export default defineConfig({

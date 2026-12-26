@@ -20,6 +20,8 @@ A small PWA for two people to track accounts, income, expenses, transfers, budge
 | `npm test` | Unit tests (Node test runner) |
 | `npm run test:db` | SQL and API tests on a throwaway PostgreSQL 18 database; needs PostgreSQL 18 and Flyway; runs `scripts/db-test.sh` |
 | `npm run test:e2e` | Playwright browser tests; same needs, runs through `scripts/db-test.sh` |
+| `scripts/db-test.sh scripts/live-database.test.sh` | Tests the live-database script on a throwaway server |
+| `node scripts/publish-hosting.mjs check` | Inspects a DEV web build; no network |
 | `npm run lint` | Biome lint |
 | `npm run check` | Lint, build and unit tests |
 
@@ -33,6 +35,9 @@ A small PWA for two people to track accounts, income, expenses, transfers, budge
 | `tests/` | Unit and Playwright tests |
 | `docs/` | Design and records |
 | `Change Logs/` | Change notes |
+| `infrastructure/` | Terraform for DEV and the set-up and release steps: [infrastructure/README.md](infrastructure/README.md) |
+| `scripts/` | `db-test.sh` (throwaway database), [`live-database.sh`](scripts/live-database.sh) (the only way to change the DEV database), `publish-hosting.mjs` (publish or roll back the web app) |
+| `cloudbuild.yaml`, `Dockerfile` | Builds the API image |
 | `.github/` | CI workflows |
 
 ## Build settings
