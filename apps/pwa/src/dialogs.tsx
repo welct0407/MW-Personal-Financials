@@ -1,0 +1,126 @@
+import {type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState} from 'react';
+import {useLanguage} from './language.tsx';
+
+// Safari does not focus a tapped button, so the control that opened a dialog is remembered here.
+let tapped: HTMLElement | null = null;
+addEventListener('click', event => {tapped = event.target instanceof Element ? event.target.closest<HTMLElement>('button, a') : null}, true);
+
+/** Focus goes back to the control that opened a dialog or, when that has gone, to the title of what is now in front. */
+export function returnFocus(opener: HTMLElement | null = null) {
+  requestAnimationFrame(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const target = opener?.isConnected && opener.getClientRects().length ? opener : document.querySelector<HTMLElement>('dialog:modal h2') ?? document.querySelector('h1');
+    target?.focus({preventScroll: true});
+  });
+}
+
+/** A native modal dialog: the page behind is inert, and Escape asks to close through `dismiss`, never by itself. */
+function useModal(dismiss: () => void, first: string): RefObject<HTMLDialogElement | null> {
+  const dialog = useRef<HTMLDialogElement>(null), latest = useRef(dismiss);
+  latest.current = dismiss;
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    const active = document.activeElement, opener = active instanceof HTMLElement && active !== document.body ? active : tapped;
+    const show = () => {
+      node.showModal();
+      (node.querySelector<HTMLElement>(first) ?? node.querySelector('h2'))?.focus({preventScroll: true});
+    };
+    const cancel = (event: Event) => {event.preventDefault(); latest.current()};
+    // Browsers let a second Escape close a dialog whatever the page says. Then it opens again, and the choice is asked for.
+    const closed = () => {show(); latest.current()};
+    show();
+    node.addEventListener('cancel', cancel);
+    node.addEventListener('close', closed);
+    return () => {
+      node.removeEventListener('cancel', cancel);
+      node.removeEventListener('close', closed);
+      node.close();
+      returnFocus(opener);
+    };
+  }, [first]);
+  return dialog;
+}
+
+const DRAG_START = 10;
+/** Swiping down asks to close, as Cancel does. If the sheet stays open, it goes back to its place. */
+function useSwipeDown(dialog: RefObject<HTMLDialogElement | null>, dismiss: () => void) {
+  const latest = useRef(dismiss);
+  latest.current = dismiss;
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    let start: {x: number; y: number; at: number} | null = null, moved = 0;
+    const begin = ({target, touches: [touch, second], timeStamp}: TouchEvent) => {
+      moved = 0;
+      start = second || !(target instanceof Element) || target.closest('input, select') || node.scrollTop > 0 ? null : {x: touch.clientX, y: touch.clientY, at: timeStamp};
+    };
+    const move = (event: TouchEvent) => {
+      if (!start) return;
+      const [touch, second] = event.touches, down = touch.clientY - start.y;
+      if (!moved && (second || Math.abs(touch.clientX - start.x) > Math.abs(down) || down < -DRAG_START)) {start = null; return;}
+      if (!moved && down < DRAG_START) return;
+      event.preventDefault();
+      moved = Math.max(1, down);
+      node.style.translate = `0 ${moved}px`;
+    };
+    const end = (event: TouchEvent) => {
+      const far = moved > node.offsetHeight / 3, fast = start !== null && moved > 60 && moved / (event.timeStamp - start.at) > .5;
+      if (start && event.type === 'touchend' && (far || fast)) latest.current();
+      start = null;
+      node.style.translate = '';
+    };
+    node.addEventListener('touchstart', begin, {passive: true});
+    node.addEventListener('touchmove', move, {passive: false});
+    node.addEventListener('touchend', end);
+    node.addEventListener('touchcancel', end);
+    return () => {
+      node.removeEventListener('touchstart', begin);
+      node.removeEventListener('touchmove', move);
+      node.removeEventListener('touchend', end);
+      node.removeEventListener('touchcancel', end);
+    };
+  }, [dialog]);
+}
+
+type SheetProps = {title: string; action: string; ready: boolean; busy: boolean; changed: boolean; close: () => void; submit: () => void; children: ReactNode};
+/**
+ * A form over the screen: Cancel on the left, the saving button on the right. `[data-first]` inside gets the focus, or
+ * else the title. Leaving with changes asks first. While a change is being sent the sheet stays.
+ */
+export function Sheet({title, action, ready, busy, changed, close, submit, children}: SheetProps) {
+  const {t} = useLanguage();
+  const [asking, setAsking] = useState(false);
+  const titleId = useId();
+  const leave = () => {if (!busy) {if (changed) setAsking(true); else close()}};
+  const dialog = useModal(leave, '[data-first]');
+  useSwipeDown(dialog, leave);
+  const send = (event: FormEvent) => {event.preventDefault(); if (ready && !busy) submit()};
+  return <>
+    <dialog className="sheet" ref={dialog} aria-labelledby={titleId}>
+      <form noValidate onSubmit={send}>
+        <div className="sheet-bar">
+          <button className="sheet-cancel" type="button" disabled={busy} onClick={leave}>{t('Cancel', 'ยกเลิก')}</button>
+          <h2 id={titleId} tabIndex={-1}>{title}</h2>
+          <button className="primary-button" type="submit" disabled={!ready} aria-busy={busy}>{busy && <span className="spinner" aria-hidden="true"/>}{action}</button>
+        </div>
+        <div className="sheet-body">{children}</div>
+      </form>
+    </dialog>
+    {asking && <ActionSheet title={t('Your changes are not saved.', 'การแก้ไขยังไม่ได้บันทึก')} action={t('Discard Changes', 'ละทิ้งการแก้ไข')} cancel={t('Keep Editing', 'แก้ไขต่อ')} close={() => setAsking(false)} choose={close}/>}
+  </>;
+}
+
+type ActionSheetProps = {title: string; action: string; cancel: string; close: () => void; choose: () => void};
+/** Confirms one choice that loses something. Cancel has the focus, so Return never does harm by accident. */
+export function ActionSheet({title, action, cancel, close, choose}: ActionSheetProps) {
+  const dialog = useModal(close, '.action-sheet-cancel'), titleId = useId();
+  // biome-ignore lint/a11y/useKeyWithClickEvents: a tap outside the buttons cancels; with the keyboard, Escape and Cancel do
+  return <dialog className="action-sheet" ref={dialog} aria-labelledby={titleId} onClick={event => {if (event.target === event.currentTarget) close()}}>
+    <div className="action-sheet-group">
+      <p id={titleId}>{title}</p>
+      <button className="action-sheet-destructive" type="button" onClick={() => {close(); choose()}}>{action}</button>
+    </div>
+    <div className="action-sheet-group"><button className="action-sheet-cancel" type="button" onClick={close}>{cancel}</button></div>
+  </dialog>;
+}

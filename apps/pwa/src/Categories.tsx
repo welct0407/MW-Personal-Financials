@@ -1,0 +1,66 @@
+import {useState} from 'react';
+import type {Category, Kind} from './api.ts';
+import {ArchivedGroup, ArchivedNotice, archiving, categoryName} from './archive.tsx';
+import {Sheet} from './dialogs.tsx';
+import {cleanName, Group, Segments, SwitchRow, TextField, Trouble} from './fields.tsx';
+import {Icon} from './Icon.tsx';
+import {useLanguage} from './language.tsx';
+import {problemText, useSaving, useSession} from './session.tsx';
+
+export function Categories({adding, setAdding}: {adding: boolean; setAdding: (adding: boolean) => void}) {
+  const {language, t} = useLanguage();
+  const {categories} = useSession();
+  const [kind, setKind] = useState<Kind>('expense');
+  const [editing, setEditing] = useState<Category | null>(null), [archived, setArchived] = useState<Category | null>(null), [showArchived, setShowArchived] = useState(false);
+  const name = (category: Category) => categoryName(category, language);
+  /** The name in the other language, when the first one is not already it. */
+  const other = ({nameEn, nameTh}: Category) => nameEn && nameTh ? <span lang={language === 'th' ? 'en' : 'th'}>{language === 'th' ? nameEn : nameTh}</span> : null;
+  const sorted = categories.filter(category => category.kind === kind).sort((a, b) => a.sortOrder - b.sortOrder || name(a).localeCompare(name(b), language));
+  const live = sorted.filter(category => !category.archivedAt), old = sorted.filter(category => category.archivedAt);
+  return <>
+    <ArchivedNotice item={archived} done={() => setArchived(null)}/>
+    <Segments label={t('Kind', 'ชนิด')} value={kind} options={[['expense', t('Expense', 'รายจ่าย')], ['income', t('Income', 'รายรับ')]]} change={value => {setArchived(null); setKind(value)}}/>
+    {live.length > 0 && <Group list>{live.map(category => <li key={category.categoryId}><button className="row" type="button" onClick={() => {setArchived(null); setEditing(category)}}>
+      <span className="row-text"><span>{name(category)}</span><small>{other(category)}</small></span><Icon name="next"/>
+    </button></li>)}</Group>}
+    {!live.length && <div className="card empty-state"><h2>{t('No Categories', 'ยังไม่มีหมวดหมู่')}</h2><button className="primary-button" type="button" onClick={() => setAdding(true)}>{t('Add Category', 'เพิ่มหมวดหมู่')}</button></div>}
+    {old.length > 0 && <Group><SwitchRow label={t('Show Archived', 'แสดงหมวดหมู่ที่เก็บถาวร')} on={showArchived} change={setShowArchived}/></Group>}
+    {showArchived && old.length > 0 && <ArchivedGroup items={old} text={category => ({name: name(category), detail: other(category)})}/>}
+    {(adding || editing) && <CategorySheet category={editing} kind={kind} close={() => {setAdding(false); setEditing(null)}} archived={setArchived}/>}
+  </>;
+}
+
+function CategorySheet({category, kind, close, archived}: {category: Category | null; kind: Kind; close: () => void; archived: (category: Category) => void}) {
+  const {t} = useLanguage();
+  const {categories} = useSession();
+  const [base, setBase] = useState(category), [newId] = useState(() => crypto.randomUUID());
+  const [english, setEnglish] = useState(base?.nameEn ?? ''), [thai, setThai] = useState(base?.nameTh ?? '');
+  const saving = useSaving(), {problem} = saving;
+  const settled = !saving.pending && problem?.code !== 'version_conflict';
+  const change = (set: (value: string) => void) => (value: string) => {if (!saving.pending) {set(value); if (settled) saving.clear()}};
+  const nameEn = cleanName(english) || null, nameTh = cleanName(thai) || null, changed = nameEn !== (base?.nameEn ?? null) || nameTh !== (base?.nameTh ?? null);
+  const inField = problem?.field === 'nameEn' || problem?.field === 'nameTh';
+  const error = (field: string) => problem && problem.field === field ? problemText(problem, t) : null;
+  const submit = () => {
+    if (base && !changed) return close();
+    void saving.save(base ? {operation: 'category.update', data: {categoryId: base.categoryId, nameEn, nameTh}, expectedVersion: base.version}
+      : {operation: 'category.create', data: {categoryId: newId, kind, nameEn, nameTh}}, close);
+  };
+  const latest = () => {
+    const now = categories.find(item => item.categoryId === base?.categoryId);
+    if (!now) return;
+    if (now.archivedAt) {archived(now); close(); return;}
+    setBase(now);
+    setEnglish(now.nameEn ?? '');
+    setThai(now.nameTh ?? '');
+  };
+  const title = base ? t('Edit Category', 'แก้ไขหมวดหมู่') : kind === 'expense' ? t('Add Expense Category', 'เพิ่มหมวดหมู่รายจ่าย') : t('Add Income Category', 'เพิ่มหมวดหมู่รายรับ');
+  return <Sheet title={title} action={t('Save', 'บันทึก')} ready={(nameEn ?? nameTh) !== null && settled || saving.busy} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
+    {!inField && <Trouble saving={saving} loadLatest={latest}/>}
+    <Group note={t('Enter at least one.', 'กรอกอย่างน้อยหนึ่งช่อง')}>
+      <TextField label={t('English Name', 'ชื่อภาษาอังกฤษ')} value={english} maxLength={40} lang="en" first={!base} error={error('nameEn')} change={change(setEnglish)}/>
+      <TextField label={t('Thai Name', 'ชื่อภาษาไทย')} value={thai} maxLength={40} lang="th" error={error('nameTh')} change={change(setThai)}/>
+    </Group>
+    {base && <Group><button className="row row-action" type="button" disabled={!settled || saving.busy} onClick={() => void saving.save(archiving(base), record => {archived(record as Category); close()})}>{t('Archive Category', 'เก็บหมวดหมู่ถาวร')}</button></Group>}
+  </Sheet>;
+}

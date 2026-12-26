@@ -1,0 +1,12 @@
+const paths = {
+  add: 'M12 5v14M5 12h14',
+  back: 'M15 5l-7 7 7 7',
+  next: 'M9 6l6 6-6 6',
+  choose: 'M8 10l4-4 4 4M8 14l4 4 4-4',
+  clear: 'M7 7l10 10M17 7L7 17',
+  settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+} as const;
+/** Decoration only: the control around it carries the name. */
+export function Icon({name}: {name: keyof typeof paths}) {
+  return <svg className={`icon icon-${name}`} viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]}/></svg>;
+}

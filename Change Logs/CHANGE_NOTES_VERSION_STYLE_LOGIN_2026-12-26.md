@@ -18,6 +18,7 @@ Record three owner instructions: versions in 1.0.0 format, iOS-style UI followin
 | Design review (Echo) | Accepted at five sizes in light and dark, with Increase Contrast, Reduce Transparency, Reduce Motion and forced colours; two small fixes added |
 | `GET /health` | 200, `version` 1.0.0 |
 | GitHub run 51957533663 on `main` at 2994869 | Pass: check job and browser tests (10 passed, 6 skipped) on Chromium plus iPhone and iPad WebKit profiles |
+| GitHub run 51958142325 on 1c42eb8 | Pass: 14 browser tests passed, 6 skipped, including the iPhone and iPad WebKit profiles |
 
 ## Not run
 - WebKit on these files: left to the GitHub run on this branch.

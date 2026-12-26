@@ -99,7 +99,9 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 
 **Visual style (owner decision, 26 December 2026).** Follow the latest Credit App, iOS style. Sources, as of R247: Credit App `apps/pwa/src/tokens.css`, `apps/pwa/src/glass.css` and `docs/Branding.md`. They are copied, not shared; this app keeps its own tint. Echo's spec and Byte's build follow.
 
-- A "+" button above the tab bar opens amount first, then category, then Save. Today, the last account and Expense are prefilled.
+The design rule is the apple-design skill pinned in [AGENTS.md](../AGENTS.md) (owner decision, 26 December 2026).
+
+- A "+" button (top bar, right) opens amount first, then category, then Save. Today, the last account and Expense are prefilled.
 - The currency code is always beside the amount and on the Save button, for example "Save JPY 1,200". Tapping it changes that entry only. While the default is not THB, show "New entries: JPY · Change".
 - English and Thai from the first real screen, with a per-user switch, as in the loan app.
 - Accounts show whose they are in text, never by colour alone.
@@ -141,9 +143,15 @@ Triggers:
 - After insert or update on the same three: write `audit_log` through a `SECURITY DEFINER` function with a pinned `search_path`, reading `app.user_id` and `app.request_id` that the API sets with `set_config(..., true)`.
 - On `audit_log`: refuse update, delete and truncate.
 
+Additional B1 rules:
+- The owner role may correct a person's email or Google identity by hand (the version step and audit row still apply); the API role cannot.
+- New categories get sort order 1000 and "Other" 9000; lists sort by order, then name.
+- Names refuse invisible and text-direction characters, except inside a valid emoji.
+- The user id in the audit log is supplied by the API, so it records what the API reports and is not proof against a stolen API credential.
+
 Seeds **[R]**:
 - Currencies: THB, USD, EUR, GBP, SGD, HKD, CNY, AUD, MYR, TWD (exponent 2); JPY, KRW, VND (exponent 0).
-- Expense categories (English / Thai): Food & dining / อาหารและเครื่องดื่ม; Groceries / ของใช้ในบ้าน; Transport / การเดินทาง; Housing / ที่อยู่อาศัย; Utilities / ค่าน้ำค่าไฟ; Phone & internet / โทรศัพท์และอินเทอร์เน็ต; Health / สุขภาพ; Shopping / ช้อปปิ้ง; Entertainment / บันเทิง; Travel / ท่องเที่ยว; Insurance / ประกัน; Family / ครอบครัว; Fees & taxes / ค่าธรรมเนียมและภาษี; Other / อื่น ๆ.
+- Expense categories (English / Thai): Food & dining / อาหารและเครื่องดื่ม; Groceries / ของสดและของใช้ในบ้าน; Transport / การเดินทาง; Housing / ที่อยู่อาศัย; Utilities / ค่าน้ำค่าไฟ; Phone & internet / โทรศัพท์และอินเทอร์เน็ต; Health / สุขภาพ; Shopping / ช้อปปิ้ง; Entertainment / บันเทิง; Travel / ท่องเที่ยว; Insurance / ประกัน; Family / ครอบครัว; Fees & taxes / ค่าธรรมเนียมและภาษี; Other / อื่น ๆ.
 - Income categories: Salary / เงินเดือน; Business / ธุรกิจ; Interest & dividends / ดอกเบี้ยและเงินปันผล; Gifts / ของขวัญ; Other income / รายได้อื่น.
 
 ### People
@@ -183,11 +191,13 @@ Pool: `pg` with max 2, connect 5 s, idle 30 s, `statement_timeout` 5 s, `query_t
 
 ### Screens
 
-English and Thai, iOS style.
-- Sign-in: Google button, in the device language. A "not allowed" state shows the signed-in email with Sign out. An outage state has Retry.
-- Accounts: grouped by type, showing owner or Joint and the currency; no balance until B2. The add and edit sheet has name, type, owner (me, partner, joint) and currency, which defaults to the user's default and is locked on edit. Archive uses an action sheet; a Show archived toggle offers Restore.
-- Categories: an Expense or Income switch, with add, rename (both language fields, one required), archive and restore.
-- Settings: default currency, language (applies at once, saved per user), version, sign out.
+English and Thai, iOS style, as built from Echo's spec.
+- Navigation: tabs stay at the bottom, including on an upright iPad (owner decision, 26 December 2026). Settings and "+" sit at the right of the top bar at every width.
+- Sign-in: the standard Google button in the device language. "This Account Has No Access" shows the email and Sign Out. "Unable to Check Sign-In" has Try Again and never signs the person out. A build without web settings opens on "Sign-In Is Not Set Up"; partial or wrong settings fail the build.
+- Accounts: grouped by type, owner or Joint and currency shown; no balance until B2. The add and edit sheet has name, type, owner (me, partner, joint) and currency, which defaults to the user's default and is plain text on edit ("Currency can't be changed."). Archive has no confirmation but shows "Account archived" with Undo. Show Archived is a switch, shown only when archived accounts exist; archived rows have Restore.
+- Settings: a pushed screen with Back, not a sheet. Default currency, language (applies at once, saved per user), Categories inside it, version, and Sign Out, which asks first.
+- Categories: an Expense or Income switch, with add, rename (both language fields, one required), archive with Undo, and restore.
+- Differences from the loan app that follow Apple: filled tab icons, tinted sidebar icons, archive without confirmation, solid sheets without a grabber.
 
 ### Synthetic sign-in (tests only)
 

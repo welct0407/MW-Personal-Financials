@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {build, type PluginOption} from 'vite';
+import {readWebConfig} from '../../apps/pwa/web-config.ts';
 import {appVersion} from '../../services/lib/build-info.ts';
 
 /** Builds the app in memory and returns each output file as text. */
@@ -36,4 +37,34 @@ test('the worker keeps every app file for offline use', async () => {
 test('a change in index.html alone is a new build', async () => {
   const changed = await output('dev', [{name: 'change-page', transformIndexHtml: html => html.replace('<body>', '<body class="new">')}]);
   assert.notEqual(buildOf(changed), buildOf(await output('dev')));
+});
+
+const API = 'http://127.0.0.1:4176';
+const google = {VITE_FIREBASE_API_KEY: 'key', VITE_FIREBASE_APP_ID: 'app', VITE_FIREBASE_PROJECT_ID: 'a-project', VITE_FIREBASE_AUTH_DOMAIN: 'a-project.firebaseapp.com'};
+const apiOf = (mode: string) => `https://mw-pf-api-${mode}-123456.asia-southeast1.run.app`;
+test('the test sign-in is in the test build only', async () => {
+  const has = async (mode: string) => [...await output(mode)].filter(([, text]) => /synthetic:|test-sign-in/.test(text)).length > 0;
+  process.env.VITE_API_ORIGIN = API;
+  try { assert.equal(await has('test'), true); } finally { delete process.env.VITE_API_ORIGIN; }
+  for (const mode of ['dev', 'prod']) assert.equal(await has(mode), false, mode);
+  // The same with real settings, when Google sign-in is reachable code.
+  for (const mode of ['dev', 'prod']) {
+    Object.assign(process.env, google, {VITE_API_ORIGIN: apiOf(mode)});
+    try { assert.equal(await has(mode), false, mode); } finally { for (const name of ['VITE_API_ORIGIN', ...Object.keys(google)]) delete process.env[name]; }
+  }
+});
+test('a build takes all web settings or none, and only its own API', () => {
+  assert.equal(readWebConfig('dev', {}), null);
+  assert.equal(readWebConfig('prod', {...google, VITE_API_ORIGIN: apiOf('prod')})?.apiOrigin, apiOf('prod'));
+  assert.deepEqual(readWebConfig('test', {VITE_API_ORIGIN: API}), {apiOrigin: API, firebase: null});
+  for (const [mode, env, message] of [
+    ['dev', {VITE_API_ORIGIN: apiOf('dev')}, /Missing build settings: VITE_FIREBASE_API_KEY/],
+    ['prod', google, /Missing build settings: VITE_API_ORIGIN/],
+    ['prod', {...google, VITE_API_ORIGIN: apiOf('dev')}, /prod environment/],
+    ['dev', {...google, VITE_API_ORIGIN: apiOf('prod')}, /dev environment/],
+    ['dev', {...google, VITE_API_ORIGIN: API}, /dev environment/],
+    ['dev', {...google, VITE_API_ORIGIN: apiOf('dev'), VITE_FIREBASE_AUTH_DOMAIN: 'elsewhere.example'}, /AUTH_DOMAIN/],
+    ['test', {VITE_API_ORIGIN: apiOf('dev')}, /test environment/],
+    ['test', {}, /Missing build settings/],
+  ] as const) assert.throws(() => readWebConfig(mode, env), message, mode);
 });

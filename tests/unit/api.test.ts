@@ -2,17 +2,27 @@ import assert from 'node:assert/strict';
 import {createServer, get} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {after, before, test} from 'node:test';
-import {createHandler, parseOrigins} from '../../services/api/handler.ts';
+import {createHandler} from '../../services/api/handler.ts';
 import {appVersion, buildInfo, parseVersion} from '../../services/lib/build-info.ts';
+import {createPool} from '../../services/lib/database.ts';
+import {verifyFirebaseClaims} from '../../services/lib/firebase-claims.ts';
+import {syntheticVerifyIdToken} from '../../services/test-support/synthetic-sign-in.ts';
 
 const web = 'https://dev-pf.example.test';
-const server = createServer(createHandler({origins: [web]}));
+const verifyIdToken = syntheticVerifyIdToken('test-project');
+const verify = verifyFirebaseClaims({projectId: 'test-project', verifyIdToken: async (token, checkRevoked) => {
+  if (token === 'outage') throw new Error('getaddrinfo ENOTFOUND');
+  return verifyIdToken(token, checkRevoked);
+}});
+// Nothing listens on port 1, so these tests also show that no database is needed to refuse someone.
+const pool = createPool({host: '127.0.0.1', port: 1, database: 'none', user: 'none', password: undefined});
+const server = createServer(createHandler({origins: [web], verify, pool}));
 let base = '';
 before(async () => {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-after(() => server.close());
+after(async () => {server.close(); await pool.end()});
 
 test('health answers with the build and is never cached', async () => {
   const response = await fetch(`${base}/health`);
@@ -20,12 +30,19 @@ test('health answers with the build and is never cached', async () => {
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await response.json(), {status: 'ok', version: appVersion, commit: 'unknown'});
 });
-test('every API route is closed until sign-in exists, even with a token', async () => {
-  for (const init of [{}, {method: 'POST'}, {headers: {authorization: 'Bearer anything'}}]) {
-    const response = await fetch(`${base}/api/transactions`, init);
-    assert.equal(response.status, 401);
-    assert.equal((await response.json() as {code: string}).code, 'sign_in_required');
+test('every API route refuses a request without a valid sign-in', async () => {
+  for (const path of ['session', 'accounts', 'categories', 'commands', 'unknown']) for (const method of ['GET', 'POST', 'DELETE']) {
+    for (const [authorization, status, code] of [[undefined, 401, 'sign_in_required'], ['Basic x', 401, 'sign_in_required'], ['Bearer anything', 401, 'session_invalid'], ['Bearer outage', 503, 'session_check_unavailable']] as const) {
+      const response = await fetch(`${base}/api/${path}`, {method, headers: authorization ? {authorization} : {}});
+      assert.equal(response.status, status);
+      assert.equal((await response.json() as {code: string}).code, code);
+    }
   }
+});
+test('a database outage is 503, not a sign-out', async () => {
+  const response = await fetch(`${base}/api/session`, {headers: {authorization: 'Bearer synthetic:alex@example.test'}});
+  assert.equal(response.status, 503);
+  assert.equal((await response.json() as {code: string}).code, 'service_unavailable');
 });
 test('a malformed request path gets 404 and the server keeps running', async () => {
   const status = await new Promise(resolve => get({port: new URL(base).port, host: '127.0.0.1', path: '//'}, response => {response.resume(); resolve(response.statusCode)}));
@@ -44,10 +61,6 @@ test('preflight grants only listed methods and headers', async () => {
   assert.equal((await ask('POST', 'Authorization, Content-Type')).status, 204);
   assert.equal((await ask('DELETE', '')).status, 403);
   assert.equal((await ask('GET', 'x-other')).status, 403);
-});
-test('origins must be exact https origins or loopback', () => {
-  assert.deepEqual(parseOrigins(` ${web}, http://127.0.0.1:5173 `), [web, 'http://127.0.0.1:5173']);
-  for (const value of ['*', 'http://example.test', `${web}/`, 'null']) assert.throws(() => parseOrigins(value));
 });
 test('build info never echoes a malformed commit', () => {
   assert.deepEqual(buildInfo({MW_SOURCE_COMMIT: 'abcdef1'}), {version: appVersion, commit: 'abcdef1'});

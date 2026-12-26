@@ -1,23 +1,26 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
+import {readWebConfig} from './apps/pwa/web-config.ts';
 import {appVersion} from './services/lib/build-info.ts';
 
 const ICONS = ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
-/** Builds are always for a named environment, so a DEV build can never pass for PROD. */
+/** Builds are always for a named environment, so a DEV build can never pass for PROD. `test` is the DEV look with test sign-in, for the browser tests. */
 export default defineConfig(({mode}) => {
-  if (mode !== 'dev' && mode !== 'prod') throw new Error('Choose an explicit build mode: dev or prod');
-  const appName = mode === 'prod' ? 'MW Financials' : 'MW Financials DEV';
+  if (mode !== 'dev' && mode !== 'prod' && mode !== 'test') throw new Error('Choose an explicit build mode: dev, prod or test');
+  const webConfig = readWebConfig(mode, loadEnv(mode, process.cwd(), 'VITE_'));
+  if (!webConfig) console.warn(`No VITE_ settings: this ${mode} build cannot sign anyone in`);
+  const appName = {dev: 'MW Financials DEV', prod: 'MW Financials', test: 'MW Financials TEST'}[mode];
   // The name under the Home Screen icon, short enough not to be cut off.
   const shortName = mode === 'prod' ? 'Financials' : 'Fin DEV';
   const tint = mode === 'prod' ? '#0f766e' : '#4f46e5'; // --tint in tokens.css
   const iconFolder = mode === 'prod' ? 'icons-prod' : 'icons';
-  const fillNames = (html: string) => html.replaceAll('%APP_ENV%', mode).replaceAll('%APP_NAME%', appName).replaceAll('%APP_SHORT_NAME%', shortName);
+  const fillNames = (html: string) => html.replaceAll('%APP_ENV%', mode === 'prod' ? 'prod' : 'dev').replaceAll('%APP_NAME%', appName).replaceAll('%APP_SHORT_NAME%', shortName);
   return {
-    define: {__APP_NAME__: JSON.stringify(appName), __APP_VERSION__: JSON.stringify(appVersion)},
+    define: {__APP_NAME__: JSON.stringify(appName), __APP_VERSION__: JSON.stringify(appVersion), __WEB_CONFIG__: JSON.stringify(webConfig)},
     publicDir: 'apps/pwa/pwa',
-    build: {outDir: mode === 'prod' ? 'dist-prod' : 'dist', copyPublicDir: false},
+    build: {outDir: {dev: 'dist', prod: 'dist-prod', test: 'dist-test'}[mode], copyPublicDir: false},
     plugins: [{
       name: 'pwa-files',
       transformIndexHtml: {order: 'pre', handler: fillNames},
