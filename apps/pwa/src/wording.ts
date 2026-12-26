@@ -1,7 +1,8 @@
+import {createElement, Fragment, type ReactNode} from 'react';
 import {type Label, useLanguage} from './language.tsx';
 
-/* What the screens for accounts and transactions say, English then Thai. {x} is filled in. Amounts read "250.00 THB";
-   screen readers hear the name of the currency. */
+/* What the screens for accounts and transactions say, English then Thai. {x} is filled in. Amounts read "250 THB" or
+   "12.50 USD"; screen readers hear the name of the currency. {rate} is always two amounts, "1,000 JPY = 235 THB". */
 export const words = {
   // Add and edit sheet
   addTransaction: ['Add Transaction', 'เพิ่มรายการ'], // name of the "+" button
@@ -81,6 +82,60 @@ export const words = {
   // Added while building
   choose: ['Choose', 'เลือก'], unclear: ['This amount is unclear. Type it again.', 'จำนวนเงินไม่ชัดเจน พิมพ์ใหม่อีกครั้ง'],
   balancesOutdated: ['Balances could not be updated.', 'อัปเดตยอดคงเหลือไม่ได้'], cancel: ['Cancel', 'ยกเลิก'], archive: ['Archive', 'เก็บถาวร'],
+
+  // ---------- Exchange rates and estimates ----------
+  // A rate, seen and spoken
+  rateText: ['{foreign} = {baht}', '{foreign} = {baht}'], rateSpoken: ['{foreign} equals {baht}', '{foreign} เท่ากับ {baht}'],
+
+  // Exchange Rates (from Settings)
+  rates: ['Exchange Rates', 'อัตราแลกเปลี่ยน'],
+  ratesShared: ['Shared list. Changes apply to everyone. Saved transactions stay as they are.', 'รายการนี้ใช้ร่วมกัน การแก้ไขมีผลกับทุกคน รายการที่บันทึกแล้วไม่เปลี่ยน'],
+  noRates: ['No Rates', 'ยังไม่มีอัตรา'], noRatesNote: ['Add a rate to estimate amounts and see balances in baht.', 'เพิ่มอัตราเพื่อประมาณจำนวนเงินและดูยอดเป็นบาท'],
+  ratesFailed: ['Unable to load rates.', 'โหลดอัตราไม่ได้'],
+  showAllRates: ['Show All {count}', 'แสดงทั้งหมด {count}'], showAllSpoken: ['Show all {count} rates for {currency}', 'แสดงอัตราของ {currency} ทั้งหมด {count} รายการ'],
+  dateOld: ['{date} · {days} days old', '{date} · {days} วันก่อน'], // only on the newest rate of a currency, and only when it is old
+
+  // Add and edit a rate. {code} is the currency code.
+  addRate: ['Add Rate', 'เพิ่มอัตรา'], editRate: ['Edit Rate', 'แก้ไขอัตรา'],
+  rateCurrency: ['Currency', 'สกุลเงิน'], rateForeign: ['Amount in {code}', 'จำนวน {code}'], rateBaht: ['Equals in Baht', 'เท่ากับเงินบาท'], // date: the existing `date`
+  rateWhole: ['Whole baht only. For an exact rate, use a larger amount in {code}.', 'ใส่เป็นบาทเต็มเท่านั้น หากต้องการอัตราที่ละเอียดขึ้น ให้เพิ่มจำนวน {code}'], // only after a decimal was typed or pasted
+  rateFixed: ['To change the currency or date, delete this rate and add another.', 'หากต้องการเปลี่ยนสกุลเงินหรือวันที่ ให้ลบอัตรานี้แล้วเพิ่มใหม่'],
+  rateReplaces: ['Saving replaces {rate}, already saved for {date}.', 'เมื่อบันทึกจะแทนที่ {rate} ที่มีอยู่แล้วของวันที่ {date}'],
+  rateOdd: ['Very different from {rate} on {date}. Check both amounts.', 'ต่างจาก {rate} วันที่ {date} มาก โปรดตรวจสอบทั้งสองจำนวน'],
+  rateTaken: ['Someone just saved a rate for this day.', 'มีคนเพิ่งบันทึกอัตราของวันนี้'], // then rateReplaces
+  deleteRate: ['Delete Rate', 'ลบอัตรา'], rateDeleted: ['Rate deleted', 'ลบอัตราแล้ว'], rateRestored: ['Rate restored', 'กู้คืนอัตราแล้ว'],
+  rateSaved: ['Saved {rate}', 'บันทึก {rate} แล้ว'],
+
+  // After any change whose amount has satang, or rounds to 0 THB: no amount is named
+  savedPlain: ['Saved', 'บันทึกแล้ว'],
+
+  // Inside the add and edit sheet, and on a foreign account
+  addRateToday: ['Add Today’s Rate', 'เพิ่มอัตราวันนี้'], addRateFor: ['Add Rate for {date}', 'เพิ่มอัตราวันที่ {date}'],
+  rateEquals: ['{foreign} Equals', '{foreign} เท่ากับ'], // label of the one field, "1,000 JPY Equals"
+  saveRate: ['Save Rate', 'บันทึกอัตรา'], rateForAll: ['Saved to the shared list at once.', 'บันทึกในรายการที่ใช้ร่วมกันทันที'],
+  estimateRate: ['Estimated with {rate} from {date}. Correct it when the bank shows the real amount.', 'ประมาณจาก {rate} วันที่ {date} แก้ไขได้เมื่อธนาคารแสดงยอดจริง'],
+  estimateSaved: ['This amount is an estimate. Correct it when the bank shows the real amount.', 'จำนวนนี้เป็นยอดประมาณ แก้ไขได้เมื่อธนาคารแสดงยอดจริง'], // a saved estimate that is opened again
+  estimateOld: ['Old rate: {rate} from {date}, {days} days earlier.', 'อัตราเก่า: {rate} วันที่ {date} ก่อนหน้า {days} วัน'],
+  estimateOldOwn: ['Old amount: from your {currency} entry on {date}, {days} days earlier.', 'ยอดเก่า: จากรายการ {currency} วันที่ {date} ก่อนหน้า {days} วัน'], // the prefill came from the person’s own last exchange
+  estimateTwo: ['Estimated with {rate} from {date} and {rate2} from {date2}.', 'ประมาณจาก {rate} วันที่ {date} และ {rate2} วันที่ {date2}'], // neither currency is baht
+  noRate: ['No rate for {currency} yet. Enter the amount your bank shows, or add a rate.', 'ยังไม่มีอัตราของ {currency} กรอกยอดที่ธนาคารแสดง หรือเพิ่มอัตรา'], // replaces firstTime
+  bahtRate: ['In baht with {rate} from {date}. Used only for totals in baht.', 'คิดเป็นบาทจาก {rate} วันที่ {date} ใช้สำหรับยอดรวมเป็นบาทเท่านั้น'], // replaces bahtNote when a rate filled it
+
+  // A foreign account's value in baht
+  aboutBaht: ['About {amount}', 'ประมาณ {amount}'], valueRate: ['With {rate} from {date}', 'จาก {rate} วันที่ {date}'],
+  valueRateOld: ['With an old rate: {rate} from {date}, {days} days ago', 'จากอัตราเก่า: {rate} วันที่ {date} เมื่อ {days} วันก่อน'],
+  valueDate: ['With the rate from {date}', 'จากอัตราวันที่ {date}'], // while the list of rates is not loaded
+  valueNone: ['No rate for {currency}, so no value in baht.', 'ไม่มีอัตราของ {currency} จึงไม่มีมูลค่าเป็นบาท'],
+
+  // Estimates to confirm. `estimates` exists: it is the title too.
+  toConfirm: ['Estimates to Confirm', 'ยอดประมาณที่รอยืนยัน'], toConfirmSpoken: ['Estimates to confirm, {count}', 'ยอดประมาณที่รอยืนยัน {count} รายการ'],
+  estimatesNote: ['Compare with your statement. Tap a row to enter the real amount.', 'เทียบกับใบแจ้งยอด แตะรายการเพื่อกรอกยอดจริง'],
+  confirm: ['Confirm', 'ยืนยัน'], confirmSpoken: ['Confirm {title}, {amount}', 'ยืนยัน {title} {amount}'],
+  confirmed: ['Confirmed', 'ยืนยันแล้ว'], undoSpoken: ['Undo confirming {title}', 'เลิกทำการยืนยัน {title}'], // the button shows the existing Undo
+  confirmedLeft: ['Confirmed. {count} left.', 'ยืนยันแล้ว เหลือ {count} รายการ'], allConfirmed: ['All amounts are confirmed.', 'ยืนยันครบทุกรายการแล้ว'],
+  noEstimates: ['No Estimates', 'ไม่มียอดประมาณ'], noEstimatesNote: ['Amounts worked out with a rate appear here until you confirm them.', 'จำนวนเงินที่คิดจากอัตราจะอยู่ที่นี่จนกว่าคุณจะยืนยัน'],
+  // In the read-only sheet of a received transfer, after receivedReason, while it is an estimate
+  receivedEstimate: ['The amount is an estimate until {name} confirms it.', 'จำนวนเงินเป็นยอดประมาณจนกว่า {name} จะยืนยัน'],
 } satisfies Record<string, Label>;
 
 export type Word = keyof typeof words;
@@ -89,4 +144,9 @@ export type Say = (word: Word, values?: Record<string, string>) => string;
 export function useSay(): Say {
   const {t} = useLanguage();
   return (word, values = {}) => t(...words[word] as Label).replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
+}
+/** The same where a part is more than plain text, such as a rate that is spoken in other words than it is written. */
+export function useSayParts(): (word: Word, values: Record<string, ReactNode>) => ReactNode {
+  const {t} = useLanguage();
+  return (word, values) => t(...words[word] as Label).split(/\{(\w+)\}/g).map((part, index) => createElement(Fragment, {key: String(index)}, index % 2 ? values[part] : part));
 }

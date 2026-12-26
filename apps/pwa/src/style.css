@@ -287,6 +287,27 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .trouble { scroll-margin-top: 72px }
 @media (min-width:1051px) { .add-button { display: inline-grid; place-items: center; width: 44px; padding: 0; border-radius: 50% } }
 
+/* ---------- Exchange rates and estimates ---------- */
+/* A rate breaks between its two amounts, or before a code when one amount alone is too long. Never inside a number. */
+.rate { font-size: min(1em,7vw); font-variant-numeric: tabular-nums }
+.rate>span { display: inline-block; max-width: 100% }
+/* The value in baht can be longer than any amount a field accepts. */
+.balance .about { font-size: min(var(--type-body),5.6vw); font-weight: 400; line-height: 1.4 }
+.old { color: var(--label) }
+/* The rate field inside the entry sheet, with its button below. */
+.rate-inline { display: grid; gap: 8px; padding-bottom: 12px }
+.rate-inline .secondary-button { justify-self: end; margin-right: var(--card-inset) }
+/* An estimate: the row opens it, the button under it (beside it from 768 px) confirms it. */
+.estimate { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding-bottom: 8px }
+.estimate>.row { flex: 1 1 100%; border: 0 }
+.estimate>p { flex: 1; margin-left: var(--card-inset); color: var(--label-secondary) }
+.estimate>.secondary-button { margin: 0 var(--card-inset) 0 auto }
+.estimate>.trouble { padding: 0 var(--card-inset) }
+@media (min-width:768px) { .estimate { padding-bottom: 0 }
+.estimate>.row { flex: 1 1 60% }
+.estimate>p { flex: 0 1 auto }
+.estimate>.trouble { padding-bottom: 8px } }
+
 /* ---------- Viewing another person (class "app viewing"; no nav, no "+") ---------- */
 /* DOM order: header, .viewer, main. The bar is dark on a light screen and light on a dark one, at every width. */
 .viewing { display: flex; flex-direction: column; min-height: 100dvh }

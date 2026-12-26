@@ -1,0 +1,150 @@
+import {type ReactNode, useEffect, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
+import type {Change, Rate} from './api.ts';
+import {type Amount, BAHT, NO_AMOUNT, SATANG} from './amount.ts';
+import {returnFocus, Sheet} from './dialogs.tsx';
+import {AmountField, DayField, dayFits, Group, SelectField, Trouble} from './fields.tsx';
+import {Icon} from './Icon.tsx';
+import {useLanguage} from './language.tsx';
+import {dayText, localDay, Spoken, useLedger} from './money.tsx';
+import {byCurrency, daysBetween, farFrom, isOld, rateOfDay, usualAmount} from './rates.ts';
+import {isDeleted, type Saving, useSaving, useSession} from './session.tsx';
+import {useSay, useSayParts} from './wording.ts';
+
+type Amounts = Pick<Rate, 'currency' | 'currencyAmount' | 'bahtAmount'>;
+/** "1,000 JPY = 235 THB". It breaks between the two amounts, never inside one. */
+export function RateText({rate: {currency, currencyAmount, bahtAmount}}: {rate: Amounts}) {
+  const {rateSide} = useLedger(), say = useSay(), foreign = rateSide(currencyAmount, currency), baht = rateSide(bahtAmount, BAHT);
+  const [front, back] = say('rateText', {foreign: foreign.text, baht: '\n'}).split('\n');
+  return <><span className="rate" aria-hidden="true"><span>{front.trim()}</span> <span>{baht.text}{back}</span></span><span className="visually-hidden">{say('rateSpoken', {foreign: foreign.spoken, baht: baht.spoken})}</span></>;
+}
+
+const SHOWN = 3;
+/** Everybody's rates by currency. The trip's currency is on top, because it has the newest rate. */
+export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding: boolean) => void}) {
+  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), {rates: {list, failed, load}} = useSession(), {currencyName} = useLedger();
+  const [editing, setEditing] = useState<Rate | null>(null), [all, setAll] = useState<string[]>([]), [removed, setRemoved] = useState<Rate | null>(null), [text, setText] = useState<ReactNode>(null);
+  const groups = byCurrency(list ?? []), today = localDay();
+  const open = (rate: Rate) => flushSync(() => {setRemoved(null); setText(null); setEditing(rate)});
+  // The "+" is in the top bar, outside this screen. What was just done is over then, too.
+  useEffect(() => {if (adding) {setRemoved(null); setText(null)}}, [adding]);
+  return <>
+    <div role="status">
+      {removed && <Removed key={removed.rateId} rate={removed} restored={() => {setRemoved(null); setText(say('rateRestored'))}}/>}
+      {text && <div className="card notice"><p>{text}</p></div>}
+    </div>
+    <p className="note note-above">{say('ratesShared')}</p>
+    {failed && <div className="card notice" role="alert"><p>{say('ratesFailed')}</p><button className="secondary-button" type="button" onClick={() => void load()}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
+    {!list && !failed && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
+    {list && !groups.length && <div className="card empty-state"><h2>{say('noRates')}</h2><p>{say('noRatesNote')}</p><button className="primary-button" type="button" onClick={() => flushSync(() => setAdding(true))}>{say('addRate')}</button></div>}
+    {groups.map(rates => {
+      const [{currency}] = rates, shown = all.includes(currency) ? rates : rates.slice(0, SHOWN), count = String(rates.length);
+      return <Group key={currency} title={`${currency} · ${currencyName(currency)}`} list>
+        {shown.map((rate, index) => <li key={rate.rateId}><button className="row" type="button" onClick={() => open(rate)}>
+          <span className="row-text"><span><RateText rate={rate}/></span><small>{!index && isOld(rate.rateOn, today) ? say('dateOld', {date: dayText(rate.rateOn, language), days: String(daysBetween(rate.rateOn, today))}) : dayText(rate.rateOn, language)}</small></span><Icon name="next"/>
+        </button></li>)}
+        {shown.length < rates.length && <li><button className="row row-action" type="button" onClick={() => setAll([...all, currency])}><Spoken text={say('showAllRates', {count})} spoken={say('showAllSpoken', {count, currency: currencyName(currency)})}/></button></li>}
+      </Group>;
+    })}
+    {(adding || editing) && <RateSheet rate={editing} close={() => {setAdding(false); setEditing(null)}} saved={rate => setText(sayParts('rateSaved', {rate: <RateText rate={rate}/>}))} deleted={setRemoved}/>}
+  </>;
+}
+/** Says that a rate was deleted and offers to undo it. Meanwhile someone may have saved another for that day; then that one stays. */
+function Removed({rate, restored}: {rate: Rate; restored: () => void}) {
+  const {t} = useLanguage(), say = useSay(), saving = useSaving();
+  return <div className="card notice">
+    <p>{say('rateDeleted')}</p>
+    {!saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save({operation: 'rate.restore', data: {rateId: rate.rateId}, expectedVersion: rate.version}, () => {restored(); returnFocus()})}>{t('Undo', 'เลิกทำ')}</button>}
+    <Trouble saving={saving}/>
+  </div>;
+}
+
+/** The baht side as typed: usable when it is whole baht and more than none. */
+const wholeBaht = ({units}: Amount): number | null => units && units % SATANG === 0 ? units : null;
+type Draft = {currency: string; rateOn: string; foreign: number | null; baht: Amount};
+/** The one thing to say about a rate that is being typed: what is wrong with it, what it replaces, or that it looks odd. */
+function useDraftNote(rates: readonly Rate[]): (draft: Draft, editing?: Rate) => ReactNode {
+  const {language} = useLanguage(), say = useSay(), sayParts = useSayParts();
+  return ({currency, rateOn, foreign, baht}, editing) => {
+    if (baht.units !== null && baht.units % SATANG) return say('rateWhole', {code: currency});
+    const about = (word: 'rateReplaces' | 'rateOdd', rate: Rate) => sayParts(word, {rate: <RateText rate={rate}/>, date: dayText(rate.rateOn, language)});
+    const existing = editing ? undefined : rateOfDay(rates, currency, rateOn);
+    if (existing) return about('rateReplaces', existing);
+    const bahtAmount = wholeBaht(baht), far = foreign && bahtAmount && dayFits(rateOn) ? farFrom(rates, {currency, rateOn, currencyAmount: foreign, bahtAmount}, editing?.rateId) : null;
+    return far && about('rateOdd', far);
+  };
+}
+/** Saves a rate for a day. A day has one, so a rate that is there already is changed instead. */
+function savingRate(rates: readonly Rate[], {currency, rateOn, foreign, baht}: Draft, newId: string): Change | null {
+  const bahtAmount = wholeBaht(baht), existing = rateOfDay(rates, currency, rateOn);
+  if (!foreign || !bahtAmount) return null;
+  return existing ? {operation: 'rate.update', data: {rateId: existing.rateId, currencyAmount: foreign, bahtAmount}, expectedVersion: existing.version}
+    : {operation: 'rate.create', data: {rateId: newId, currency, rateOn, currencyAmount: foreign, bahtAmount}};
+}
+/** Someone else saved one for the same day: it is loaded, so that it can be seen and used. */
+function useTaken(saving: Saving) {
+  const {rates: {load}} = useSession(), taken = saving.problem?.code === 'rate_exists', latest = useRef(load);
+  latest.current = load;
+  useEffect(() => {if (taken) void latest.current()}, [taken]);
+}
+
+type RateSheetProps = {rate: Rate | null; currency?: string; close: () => void; saved: (rate: Rate) => void; deleted?: (rate: Rate) => void};
+export function RateSheet({rate, currency: asked, close, saved, deleted}: RateSheetProps) {
+  const {language, t} = useLanguage(), say = useSay(), {currencies, user, rates: {list}} = useSession(), rates = list ?? [], {exponent, toField, rateSide} = useLedger();
+  const [base, setBase] = useState(rate), [newId] = useState(() => crypto.randomUUID());
+  const foreignField = (units: number, code: string): Amount => ({...toField(units, code), text: rateSide(units, code).text.replace(` ${code}`, '')});
+  const start = (from: Rate | null) => {
+    const currency = from?.currency ?? asked ?? (user.defaultCurrency !== BAHT ? user.defaultCurrency : byCurrency(rates)[0]?.[0].currency ?? 'USD');
+    return {currency, foreign: foreignField(from?.currencyAmount ?? usualAmount(rates, currency, exponent(currency)), currency), baht: from ? toField(from.bahtAmount, BAHT) : NO_AMOUNT, date: from?.rateOn ?? localDay()};
+  };
+  const [first, setFirst] = useState(() => start(base)), [values, setValues] = useState(first), [typedForeign, setTypedForeign] = useState(false);
+  const saving = useSaving(), {problem} = saving, note = useDraftNote(rates);
+  useTaken(saving);
+  // A new rate is never in the way of a change made elsewhere: what it would replace is shown, and Save goes by that.
+  const settled = !saving.pending && !(base && problem?.code === 'version_conflict'), changed = JSON.stringify(values) !== JSON.stringify(first);
+  const change = (part: Partial<typeof values>) => {if (!saving.pending) {setValues(known => ({...known, ...part})); if (settled) saving.clear()}};
+  const {currency, foreign, baht, date} = values, bahtAmount = wholeBaht(baht), draft: Draft = {currency, rateOn: date, foreign: foreign.units, baht};
+  const chooseCurrency = (code: string) => change({currency: code, ...(!typedForeign && {foreign: foreignField(usualAmount(rates, code, exponent(code)), code)})});
+  const submit = () => {
+    if (base && !changed) return close();
+    const save = base ? foreign.units && bahtAmount ? {operation: 'rate.update', data: {rateId: base.rateId, currencyAmount: foreign.units, bahtAmount}, expectedVersion: base.version} : null : savingRate(rates, draft, newId);
+    if (save) void saving.save(save, record => {close(); saved(record as Rate)});
+  };
+  const latest = () => {const now = problem?.current as Rate | undefined; if (now) {const next = start(now); setBase(now); setFirst(next); setValues(next)}};
+  const gone = base !== null && problem !== null && isDeleted(problem), ready = Boolean(foreign.units && bahtAmount && dayFits(date)), open = ready && settled || saving.busy, explained = note(draft, base ?? undefined);
+  return <Sheet title={say(base ? 'editRate' : 'addRate')} action={gone ? null : t('Save', 'บันทึก')} ready={open} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
+    <Trouble saving={saving} loadLatest={base ? latest : undefined}/>
+    <Group note={<>{base && <span>{say('rateFixed')}</span>}<span role="status">{explained}</span></>}>
+      {base ? <div className="row"><span className="row-text">{say('rateCurrency')}</span><span className="row-value">{currency}</span></div>
+        : <SelectField label={say('rateCurrency')} value={currency} options={currencies.filter(item => item.code !== BAHT).map(item => [item.code, `${item.code} · ${language === 'th' ? item.nameTh : item.nameEn}`])} change={chooseCurrency}/>}
+      <AmountField label={say('rateForeign', {code: currency})} value={foreign} currency={currency} exponent={exponent(currency)} change={value => {setTypedForeign(true); change({foreign: value})}}/>
+      <AmountField label={say('rateBaht')} value={baht} currency={BAHT} exponent={exponent(BAHT)} whole first={!base} change={value => change({baht: value})}/>
+      {base ? <div className="row"><span className="row-text">{say('date')}</span><span className="row-value">{dayText(date, language)}</span></div> : <DayField label={say('date')} value={date} change={value => change({date: value})}/>}
+    </Group>
+    {!gone && <button className="primary-button save-wide" type="submit" disabled={!open} aria-busy={saving.busy}>{t('Save', 'บันทึก')}</button>}
+    {base && !gone && deleted && <Group><button className="row row-action row-destructive" type="button" disabled={!settled || saving.busy} onClick={() => void saving.save({operation: 'rate.remove', data: {rateId: base.rateId}, expectedVersion: base.version}, record => {close(); deleted(record as Rate)})}>{say('deleteRate')}</button></Group>}
+  </Sheet>;
+}
+
+/** `rateId` is the one this rate will have, by which it is known again whatever became of the answer. */
+type InlineRateProps = {currency: string; day: string; rateId: string; value: Amount; change: (value: Amount) => void};
+/**
+ * One field to add a rate from within another sheet. It saves by itself; that sheet's Save has nothing to do with it. The
+ * sheet takes it away once there is a rate for the day, saved here or by someone else, and says which.
+ */
+export function InlineRate({currency, day, rateId, value, change}: InlineRateProps) {
+  const say = useSay(), {rates: {list}} = useSession(), rates = list ?? [], {exponent, rateSide} = useLedger(), saving = useSaving(), note = useDraftNote(rates), input = useRef<HTMLDivElement>(null);
+  const foreign = usualAmount(rates, currency, exponent(currency)), draft: Draft = {currency, rateOn: day, foreign, baht: value};
+  useTaken(saving);
+  useEffect(() => {input.current?.querySelector('input')?.focus()}, []);
+  const save = () => {
+    const change = savingRate(rates, draft, rateId);
+    if (change && !saving.pending) void saving.save(change);
+  };
+  return <div className="rate-inline" ref={input}>
+    <AmountField label={say('rateEquals', {foreign: rateSide(foreign, currency).text})} value={value} currency={BAHT} exponent={exponent(BAHT)} whole enter={save} change={next => {if (!saving.pending) {change(next); saving.clear()}}}/>
+    <p className="note"><span>{say('rateForAll')}</span><span role="status">{note(draft)}</span></p>
+    <Trouble saving={saving}/>
+    <button className="secondary-button" type="button" disabled={!wholeBaht(value) || Boolean(saving.pending && !saving.busy)} aria-busy={saving.busy} onClick={save}>{say('saveRate')}</button>
+  </div>;
+}

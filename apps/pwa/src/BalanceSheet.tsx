@@ -1,10 +1,10 @@
 import {useState} from 'react';
 import type {Account, Change, Transaction} from './api.ts';
-import {type Amount, NO_AMOUNT, toAmount} from './amount.ts';
+import {type Amount, NO_AMOUNT} from './amount.ts';
 import {Sheet} from './dialogs.tsx';
 import {AmountField, cleanName, DayField, dayFits, Group, Segments, TextField, Trouble} from './fields.tsx';
 import {useLanguage} from './language.tsx';
-import {isDebt, localDay, marks, useLedger} from './money.tsx';
+import {isDebt, localDay, useLedger} from './money.tsx';
 import {isDeleted, problemText, useSaving} from './session.tsx';
 import {useSay} from './wording.ts';
 
@@ -24,10 +24,10 @@ type BalanceSheetProps = {mode: 'opening' | 'correction'; account: Account; tran
 type Values = {amount: Amount; sign: Sign | null; date: string; note: string};
 /** The opening balance of an account, or a correction to its real balance. Later only the difference can be changed. */
 export function BalanceSheet({mode, account, transaction, close, saved, deleted}: BalanceSheetProps) {
-  const {t} = useLanguage(), say = useSay(), {money, signed, balance, exponent} = useLedger(), {currency} = account, digits = exponent(currency), now = account.balance ?? 0;
+  const {t} = useLanguage(), say = useSay(), {exact, signed, balance, exponent, toField} = useLedger(), {currency} = account, now = account.balance ?? 0, {text: held, word} = balance(account, exact);
   const [base, setBase] = useState(transaction ?? null), [newId] = useState(() => crypto.randomUUID());
   const correcting = mode === 'correction' && !base;
-  const start = (from: Transaction | null): Values => from ? {amount: toAmount(Math.abs(from.entries[0].amount), digits, marks), sign: from.entries[0].amount < 0 ? '-' : '+', date: from.occurredOn, note: from.note ?? ''}
+  const start = (from: Transaction | null): Values => from ? {amount: toField(Math.abs(from.entries[0].amount), currency), sign: from.entries[0].amount < 0 ? '-' : '+', date: from.occurredOn, note: from.note ?? ''}
     : {amount: NO_AMOUNT, sign: correcting && now !== 0 ? now < 0 ? '-' : '+' : null, date: localDay(), note: ''};
   const [first, setFirst] = useState(() => start(base)), [values, setValues] = useState(first);
   const saving = useSaving(), {problem} = saving, conflict = problem?.current as Transaction | undefined;
@@ -50,14 +50,14 @@ export function BalanceSheet({mode, account, transaction, close, saved, deleted}
   const deletedElsewhere = problem !== null && isDeleted(problem);
   return <Sheet title={title} action={deletedElsewhere ? null : t('Save', 'บันทึก')} ready={ready && settled || saving.busy} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
     {!noteProblem && <Trouble saving={saving} loadLatest={latest}/>}
-    {correcting && <p className="note note-above">{say('appShows', {amount: [balance(account).text, balance(account).word].filter(Boolean).join(' · ')})}</p>}
+    {correcting && <p className="note note-above">{say('appShows', {amount: [held, word].filter(Boolean).join(' · ')})}</p>}
     {mode === 'correction' && base ? <Segments<Sign> className="segments-kind" label={say('correction')} value={sign} options={[['+', say('spokenIn')], ['-', say('spokenOut')]]} change={value => change({sign: value})}/>
       : <SignChoice accountType={account.accountType} sign={values.sign} change={value => change({sign: value})}/>}
     <Group note={mode === 'opening' ? say('openingNote') : correcting && difference !== 0 ? <span role="status">{say('willRecord', {amount: signed(difference, currency)})}</span> : undefined}>
-      <AmountField label={mode === 'correction' ? base ? say('amount') : say('realBalance') : isDebt(account) && sign === '-' ? say('amountOwed') : say('opening')} value={amount} currency={currency} exponent={digits} first={!base} change={value => change({amount: value})}/>
+      <AmountField label={mode === 'correction' ? base ? say('amount') : say('realBalance') : isDebt(account) && sign === '-' ? say('amountOwed') : say('opening')} value={amount} currency={currency} exponent={exponent(currency)} first={!base} change={value => change({amount: value})}/>
       {!correcting && <DayField label={mode === 'opening' ? say('asOf') : say('date')} value={date} change={value => change({date: value})}/>}
     </Group>
-    {!deletedElsewhere && <button className="primary-button save-wide" type="submit" disabled={!(ready && settled || saving.busy)} aria-busy={saving.busy}>{amount.units === null ? t('Save', 'บันทึก') : say('saveAmount', {amount: money(amount.units, currency)})}</button>}
+    {!deletedElsewhere && <button className="primary-button save-wide" type="submit" disabled={!(ready && settled || saving.busy)} aria-busy={saving.busy}>{amount.units === null ? t('Save', 'บันทึก') : say('saveAmount', {amount: exact(amount.units, currency)})}</button>}
     <Group><TextField wide label={say('note')} value={values.note} maxLength={200} error={noteProblem} change={value => change({note: value})}/></Group>
     {base && !deletedElsewhere && <DeleteRow disabled={!settled || saving.busy} choose={() => void saving.save(deleting(base), record => {close(); deleted(record as Transaction)})}/>}
   </Sheet>;

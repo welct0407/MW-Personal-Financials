@@ -1,7 +1,7 @@
 import {type ReactNode, useState} from 'react';
 import {ACCOUNT_TYPES, type Account, type Command, type OtherAccount, type Person, Problem} from './api.ts';
 import {AccountLinks, BalanceCard, TYPES} from './AccountList.tsx';
-import {type Amount, NO_AMOUNT, settleAmount} from './amount.ts';
+import {type Amount, BAHT, NO_AMOUNT, settleAmount, shownUnits} from './amount.ts';
 import {ArchivedGroup, archiving} from './archive.tsx';
 import {type Sign, SignChoice, signOf, withSign} from './BalanceSheet.tsx';
 import {ActionSheet, Sheet} from './dialogs.tsx';
@@ -9,6 +9,7 @@ import {AmountField, cleanName, DayField, dayFits, Group, SelectField, SwitchRow
 import {type Open, OwnTransactions} from './Transactions.tsx';
 import {useLanguage} from './language.tsx';
 import {isDebt, localDay, marks, useLedger} from './money.tsx';
+import {isOld} from './rates.ts';
 import {problemText, useSaving, useSession} from './session.tsx';
 import {useSay} from './wording.ts';
 
@@ -33,12 +34,13 @@ export function Accounts({open}: {open: Open}) {
 
 /** One account: its balance, what can be done about that, and what went in and out. */
 export function AccountDetail({account, open}: {account: Account; open: Open}) {
-  const say = useSay();
+  const say = useSay(), {currency, rateOn} = account, needsRate = rateOn === null ? currency !== BAHT : rateOn !== undefined && isOld(rateOn, localDay());
   return <>
     <BalanceCard account={account}/>
     <Group>
       {!account.hasOpening && <button className="row row-action" type="button" onClick={() => open({sheet: 'balance', mode: 'opening', account})}>{say('setOpening')}</button>}
       <button className="row row-action" type="button" onClick={() => open({sheet: 'balance', mode: 'correction', account})}>{say('correctBalance')}</button>
+      {needsRate && <button className="row row-action" type="button" onClick={() => open({sheet: 'rate', currency})}>{say('addRateToday')}</button>}
     </Group>
     <OwnTransactions key={account.accountId} filter={{accountId: account.accountId}} inAccount={account.accountId} open={open} empty={<div className="card empty-state"><h2>{say('none')}</h2></div>}/>
   </>;
@@ -89,9 +91,9 @@ export function AccountSheet({account, owner, hint, close, archived, opened}: Ac
     setValues(start(now));
   };
   const archive = () => {if (base) void saving.save(archiving(base), record => {close(); archived(record as Account)})};
-  // Someone else's is asked about whatever its balance is, because the balance is not for a super user to know here.
-  const own = base && !owner ? accountOf(base.accountId) : undefined;
-  const question = base && (owner ? say('archiveTheirs', {name: owner.displayName, account: base.name}) : own?.balance ? say(isDebt(own) && own.balance < 0 ? 'archiveWithDebt' : 'archiveWithBalance', {account: own.name, amount: balance(own).text}) : null);
+  // An account that shows 0 is not asked about. Someone else's is asked about whatever its balance is, because the balance is not for a super user to know here.
+  const own = base && !owner ? accountOf(base.accountId) : undefined, held = own ? shownUnits(own.balance ?? 0, own.currency) : 0;
+  const question = base && (owner ? say('archiveTheirs', {name: owner.displayName, account: base.name}) : own && held ? say(isDebt(own) && held < 0 ? 'archiveWithDebt' : 'archiveWithBalance', {account: own.name, amount: balance(own).text}) : null);
   return <><Sheet title={base ? t('Edit Account', 'แก้ไขบัญชี') : owner ? say('addAccountFor', {name: owner.displayName}) : t('Add Account', 'เพิ่มบัญชี')} action={t('Save', 'บันทึก')} ready={name !== '' && openingFits && settled || busy} busy={busy} changed={changed && !saving.pending} close={close} submit={submit}>
     {!nameProblem && <Trouble saving={saving} loadLatest={latest}/>}
     {hint && <p className="note note-above">{hint}</p>}

@@ -37,7 +37,7 @@ export function Settings({currency, chosen, go}: {currency: Saving; chosen: Savi
         <Trouble saving={chosen}/>
       </div>
     </Group>
-    <Group><a className="row" href="#categories"><span className="row-text">{t('Categories', 'หมวดหมู่')}</span><Icon name="next"/></a></Group>
+    <Group><a className="row" href="#categories"><span className="row-text">{t('Categories', 'หมวดหมู่')}</span><Icon name="next"/></a><a className="row" href="#rates"><span className="row-text">{say('rates')}</span><Icon name="next"/></a></Group>
     {others.length > 0 && <Group title={say('viewGroup')} list>{others.flatMap(person => [person.canView && 'view' as const, user.isSuper && 'manage' as const].filter(to => to !== false).map(to =>
       <li key={rowOf(to, person)}><button className="row" type="button" id={rowOf(to, person)} onClick={() => go(person, to)}><span className="row-text"><span>{say(to === 'view' ? 'viewPerson' : 'managePerson', {name: person.displayName})}</span>{to === 'view' && <small>{say('viewNote')}</small>}</span><Icon name="next"/></button></li>))}</Group>}
     <Group><div className="row"><span className="row-text">{t('Version', 'เวอร์ชัน')}</span><span className="row-value">{__APP_VERSION__}</span></div></Group>

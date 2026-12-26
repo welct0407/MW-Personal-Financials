@@ -13,7 +13,7 @@ type Watch = (listener: (record: Changed | null) => void) => () => void;
 type Asked = {ask: (query: string) => Promise<TransactionPage>; filter: Filter; watch: Watch};
 
 /** Transactions a page at a time. Use it in a component with a key that names the filter: another filter is another list. */
-function useTransactions({ask, filter, watch}: Asked) {
+export function useTransactions({ask, filter, watch}: Asked) {
   const [loaded, setLoaded] = useState<Loaded | null>(null), [failed, setFailed] = useState<'first' | 'more' | null>(null), [busy, setBusy] = useState(false);
   // Only the answer to the latest question counts.
   const turn = useRef(0), changes = useRef(0);
@@ -55,14 +55,18 @@ type ListProps = Asked & {
 };
 /** Transactions by day, the newest first. */
 export function TransactionList({inAccount, open, control, empty, ...asked}: ListProps) {
-  const {language} = useLanguage(), say = useSay(), {items, more, failed, busy, retry} = useTransactions(asked);
-  const days = new Map<string, Transaction[]>();
+  const list = useTransactions(asked);
+  return <Days {...list} empty={empty} row={item => <Item key={item.transactionId} transaction={item} inAccount={inAccount} tap={open?.(item) ?? null} control={control?.(item)}/>}/>;
+}
+/** The transactions under their days, and below them what is still to come. */
+export function Days({items, more, failed, busy, retry, empty, row}: ReturnType<typeof useTransactions> & {empty: ReactNode; row: (transaction: Transaction) => ReactNode}) {
+  const {language} = useLanguage(), say = useSay(), days = new Map<string, Transaction[]>();
   for (const item of items ?? []) days.set(item.occurredOn, [...days.get(item.occurredOn) ?? [], item]);
   const heading = (day: string) => day === localDay() ? say('today') : day === localDay(new Date(), -1) ? say('yesterday') : dayText(day, language);
   return <>
     {items && !items.length && !more && !failed && empty}
     {[...days].map(([day, inDay]) => <Group key={day} title={heading(day)} list>
-      {inDay.map(item => <Item key={item.transactionId} transaction={item} inAccount={inAccount} tap={open?.(item) ?? null} control={control?.(item)}/>)}
+      {inDay.map(row)}
     </Group>)}
     {failed && <div className="card notice" role="alert"><p>{say('loadFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={() => {if (!busy) retry()}}>{language === 'th' ? 'ลองอีกครั้ง' : 'Try Again'}</button></div>}
     {!items && !failed && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
@@ -73,7 +77,7 @@ function Item({transaction, inAccount, tap, control}: {transaction: Transaction;
   const row = <Row transaction={transaction} inAccount={inAccount}/>;
   return tap ? <li><button className="row money" type="button" onClick={tap}>{row}<Icon name="next"/></button></li> : <li className="row money money-plain">{row}{control}</li>;
 }
-function Row({transaction, inAccount}: {transaction: Transaction; inAccount?: string}) {
+export function Row({transaction, inAccount}: {transaction: Transaction; inAccount?: string}) {
   const ledger = useLedger(), say = useSay(), {title, spokenTitle, details, lines: [first, second]} = ledger.describe(transaction, inAccount);
   const estimate = transaction.isEstimate ? say('estimate') : null;
   return <>

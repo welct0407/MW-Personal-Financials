@@ -1,63 +1,21 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {addPerson, expect, type Person, setSuper, signIn, test, unique} from './people.ts';
+import {add, addAccount, balance, brokenAmounts, done, onlyCancel, open, other, press, row, sheet, status, title} from './ledger.ts';
+import {addPerson, expect, setSuper, test, unique} from './people.ts';
 
 // The service worker would hide the requests from page.route.
 test.use({serviceWorkers: 'block'});
 // The app may still be loading when a test is over.
 test.afterEach(({page}) => page.unrouteAll({behavior: 'ignoreErrors'}));
 
-const title = (page: Page) => page.getByRole('heading', {level: 1});
-const sheet = (page: Page) => page.getByRole('dialog');
-const row = (page: Page, name: string | RegExp) => page.getByRole('main').getByRole('listitem').filter({hasText: name});
-const done = (page: Page) => expect(page.locator('dialog')).toHaveCount(0);
-const status = (page: Page, text: string) => page.getByRole('status').filter({hasText: text});
-const balance = (page: Page, account: string) => expect(row(page, account).getByRole('link'));
-const add = (page: Page) => page.getByRole('button', {name: 'Add Transaction'}).first();
-
-/** Opens the app. The database is shared by all tests, so everyone else on the list is left out, except these. */
-async function open(page: Page, person: Person, screen = 'accounts', others: Person[] = []) {
-  await page.route('**/api/session', async route => {
-    const response = await route.fetch(), body = await response.json();
-    if (body.people) body.people = body.people.filter((item: {userId: string}) => others.some(other => other.userId === item.userId));
-    if (body.viewers) body.viewers = body.viewers.filter((item: {displayName: string}) => others.some(other => other.name === item.displayName));
-    await route.fulfill({response, json: body});
-  });
-  await page.goto(`/#${screen}`);
-  await signIn(page, person.email);
-  await expect(page.getByRole('navigation')).toBeVisible();
-}
-async function addAccount(page: Page, name: string, {type = 'Bank', currency = 'THB', opening = ''} = {}) {
-  await page.getByRole('main').getByRole('button', {name: 'Add Account'}).click();
-  await sheet(page).getByLabel('Name', {exact: true}).fill(name);
-  await sheet(page).getByLabel('Type').selectOption(type);
-  await sheet(page).getByRole('combobox', {name: 'Currency'}).selectOption(currency);
-  if (opening) await sheet(page).getByLabel('Opening Balance').pressSequentially(opening);
-  await sheet(page).getByRole('button', {name: 'Save', exact: true}).click();
-  await done(page);
-}
-const press = (page: Page, name: string) => sheet(page).getByRole('button', {name, exact: true}).click();
-/** Nothing can be saved or deleted any more, and the keyboard is still in the sheet. */
-async function onlyCancel(page: Page) {
-  await expect(sheet(page).getByRole('button', {name: /^Save|^Delete/})).toHaveCount(0);
-  await expect(sheet(page).getByRole('button', {name: 'Cancel', exact: true})).toBeEnabled();
-  await expect(sheet(page).locator(':focus')).toHaveCount(1);
-}
-async function other<T>(page: Page, use: (page: Page) => Promise<T>): Promise<T> {
-  const context = await page.context().browser()?.newContext({baseURL: test.info().project.use.baseURL, serviceWorkers: 'block'});
-  if (!context) throw new Error('No browser');
-  const opened = await context.newPage();
-  try { return await use(opened); } finally { await opened.unrouteAll({behavior: 'ignoreErrors'}); await context.close(); }
-}
-
 test('opening balance, expense, foreign expense, transfer and delete with Undo, with the balance after each', async ({page, person}) => {
   const everyday = unique('Everyday'), cash = unique('Pocket');
   await open(page, person);
   await addAccount(page, everyday, {opening: '10000'});
-  await expect(status(page, 'Saved 10,000.00 THB')).toBeVisible();
-  await balance(page, everyday).toContainText('10,000.00 THB');
+  await expect(status(page, 'Saved 10,000 THB')).toBeVisible();
+  await balance(page, everyday).toContainText('10,000 THB');
   await addAccount(page, cash, {type: 'Cash'});
-  await balance(page, cash).toContainText('0.00 THB');
+  await balance(page, cash).toContainText('0 THB');
 
   // An expense: three taps and the digits. The amount has the focus.
   await page.getByRole('link', {name: 'Overview'}).click();
@@ -68,45 +26,52 @@ test('opening balance, expense, foreign expense, transfer and delete with Undo, 
   await sheet(page).getByRole('radio', {name: 'Groceries'}).click();
   await sheet(page).getByRole('combobox', {name: 'Account'}).selectOption({label: `${everyday} · THB`});
   await press(page, 'Save 1,250.50 THB');
-  await expect(status(page, 'Saved 1,250.50 THB')).toBeVisible();
+  // The list and the message show whole baht, and "Saved 1,251 THB" would not be what the button said.
+  await expect(page.getByRole('status').getByText('Saved', {exact: true})).toBeVisible();
   await page.getByRole('link', {name: 'Transactions'}).click();
-  await expect(row(page, 'Groceries')).toContainText('−1,250.50 THB');
+  await expect(row(page, 'Groceries')).toContainText('−1,251 THB');
   await page.getByRole('link', {name: 'Accounts'}).click();
-  await balance(page, everyday).toContainText('8,749.50 THB');
+  await balance(page, everyday).toContainText('8,750 THB');
 
   // A foreign expense, the first in yen: the amount in baht has to be typed.
   await add(page).click();
   await page.keyboard.type('1,000');
   await sheet(page).getByLabel('Currency of This Amount').selectOption('JPY');
-  await expect(sheet(page)).toContainText('First time with JPY.');
+  await expect(sheet(page)).toContainText('No rate for JPY yet.');
   await sheet(page).getByRole('radio', {name: 'Transport'}).click();
   await expect(sheet(page).getByRole('button', {name: 'Save 1,000 JPY'})).toBeDisabled();
   await sheet(page).getByLabel(`Charged to ${everyday}`).pressSequentially('235.5');
   await press(page, 'Save 1,000 JPY');
-  await balance(page, everyday).toContainText('8,514.00 THB');
+  await balance(page, everyday).toContainText('8,514 THB');
 
   // A transfer between the person's own accounts, and deleting it.
   await add(page).click();
   await sheet(page).getByRole('radio', {name: 'Transfer', exact: true}).click();
   await expect(sheet(page).getByLabel('Transfer To')).toHaveCount(0);
   await sheet(page).getByLabel('Amount Sent').pressSequentially('500');
-  await press(page, 'Save 500.00 THB');
-  await balance(page, everyday).toContainText('8,014.00 THB');
-  await balance(page, cash).toContainText('500.00 THB');
+  await press(page, 'Save 500 THB');
+  await balance(page, everyday).toContainText('8,014 THB');
+  await balance(page, cash).toContainText('500 THB');
   await row(page, cash).getByRole('link').click();
   await expect(title(page)).toHaveText(cash);
   // Neither the address nor the title, which the browser keeps, has a name.
   await expect(page).toHaveTitle('Account · MW Wallet TEST');
-  await expect(row(page, `Transfer from ${everyday}`)).toContainText('+500.00 THB');
+  await expect(row(page, `Transfer from ${everyday}`)).toContainText('+500 THB');
   await row(page, `Transfer from ${everyday}`).getByRole('button').click();
   await press(page, 'Delete Transaction');
   await expect(status(page, 'Transaction deleted')).toBeVisible();
   await expect(row(page, `Transfer from ${everyday}`)).toHaveCount(0);
-  await expect(page.locator('.balance')).toContainText('0.00 Thai baht');
+  await expect(page.locator('.balance')).toContainText(/\D0 Thai baht/);
   await page.getByRole('button', {name: 'Undo'}).click();
   await expect(status(page, 'Transaction restored')).toBeVisible();
   await expect(row(page, `Transfer from ${everyday}`)).toBeVisible();
-  await expect(page.locator('.balance')).toContainText('500.00 Thai baht');
+  await expect(page.locator('.balance')).toContainText('500 Thai baht');
+  // Whole baht is only how it is shown: every satang is there.
+  const owner = await connectOwner();
+  try {
+    const {rows} = await owner.query('SELECT a.name, sum(e.amount)::int AS balance FROM app.entries e JOIN app.accounts a USING (account_id) JOIN app.transactions t USING (transaction_id) WHERE t.voided_at IS NULL AND a.owner_user_id = $1 GROUP BY a.name', [person.userId]);
+    expect(Object.fromEntries(rows.map(item => [item.name, item.balance]))).toEqual({[everyday]: 801_400, [cash]: 50_000});
+  } finally { await owner.end(); }
 });
 
 test('a foreign expense is estimated from the last one, listed, and corrected later', async ({page, person}) => {
@@ -125,35 +90,40 @@ test('a foreign expense is estimated from the last one, listed, and corrected la
   await expect(estimate).not.toBeChecked();
   await press(page, 'Save 1,000 JPY');
   await spend('2000');
-  await expect(charged).toHaveValue('471.00');
+  await expect(charged).toHaveValue('471');
   await expect(estimate).toBeChecked();
   await expect(sheet(page)).toContainText('Based on your last JPY entry.');
   // It follows the amount until the person types it.
   await sheet(page).getByLabel('Amount', {exact: true}).press('End');
   await page.keyboard.type('0');
-  await expect(charged).toHaveValue('4,710.00');
+  await expect(charged).toHaveValue('4,710');
   await press(page, 'Save 20,000 JPY');
-  await balance(page, card).toContainText('4,945.50 THB');
+  await balance(page, card).toContainText('4,946 THB');
   await balance(page, card).toContainText('Owed');
   // Found under Estimates, and right once the bank's amount is typed.
   await page.getByRole('link', {name: 'Transactions'}).click();
-  await page.getByLabel('Show').selectOption('Estimates');
+  await page.getByRole('link', {name: 'Estimates to confirm, 1'}).click();
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
-  await expect(row(page, '−20,000 JPY')).toContainText(/−4,710\.00 THB.* · Estimate/);
-  await row(page, '−20,000 JPY').getByRole('button').click();
-  await charged.fill('4700');
+  await expect(row(page, '−20,000 JPY')).toContainText(/−4,710 THB.* · Estimate/);
+  await row(page, '−20,000 JPY').getByRole('button').first().click();
+  // The amount is ready to be typed over.
+  await expect(charged).toBeFocused();
+  await page.keyboard.type('4700');
   await expect(estimate).not.toBeChecked();
   await press(page, 'Save 20,000 JPY');
-  await expect(page.getByRole('heading', {name: 'Nothing to Show'})).toBeVisible();
+  await expect(status(page, 'All amounts are confirmed.')).toBeVisible();
   await page.getByRole('link', {name: 'Accounts'}).click();
-  await balance(page, card).toContainText('4,935.50 THB');
+  await balance(page, card).toContainText('4,936 THB');
 });
 
 test('without an answer about earlier exchanges nobody is held up', async ({page, person}) => {
   const card = unique('Dollar');
   await open(page, person);
   await addAccount(page, card, {type: 'Card', currency: 'USD'});
+  await page.route('**/api/rates', route => route.abort('connectionreset'));
   await page.route('**/api/rate-hint*', route => route.abort('connectionreset'));
+  await page.reload();
+  await expect(page.getByRole('navigation')).toBeVisible();
   await add(page).click();
   await sheet(page).getByLabel('Currency of This Amount').selectOption('JPY');
   await sheet(page).getByLabel('Amount', {exact: true}).pressSequentially('1500');
@@ -191,11 +161,11 @@ test('each kind can be entered with the keyboard alone', async ({page, person, b
       await tabTo(kind === 'Expense' ? 'Food' : 'Salary');
       await page.keyboard.press('Space');
     }
-    await tabTo('Save 12.00 THB');
+    await tabTo('Save 12 THB');
     await page.keyboard.press('Enter');
     await done(page);
     await expect(add(page)).toBeFocused();
-    await expect(status(page, 'Saved 12.00 THB')).toBeVisible();
+    await expect(status(page, 'Saved 12 THB')).toBeVisible();
   }
   // Refund is the same expense with money coming back.
   await page.keyboard.press('Enter');
@@ -204,10 +174,10 @@ test('each kind can be entered with the keyboard alone', async ({page, person, b
   await page.keyboard.press('Space');
   await tabTo('Refund');
   await page.keyboard.press('Space');
-  await press(page, 'Save Refund 5.00 THB');
+  await press(page, 'Save Refund 5 THB');
   await done(page);
   await page.getByRole('link', {name: 'Transactions'}).click();
-  await expect(row(page, 'Refund')).toContainText('+5.00 THB');
+  await expect(row(page, 'Refund')).toContainText('+5 THB');
 });
 
 test('amounts are read as they are typed, pasted and corrected in the middle', async ({page, person}) => {
@@ -217,11 +187,11 @@ test('amounts are read as they are typed, pasted and corrected in the middle', a
   const amount = sheet(page).getByLabel('Amount', {exact: true}), says = (text: string) => expect(sheet(page).locator('.save-wide')).toHaveText(text);
   await amount.pressSequentially('1,200');
   await expect(amount).toHaveValue('1,200');
-  await says('Save 1,200.00 THB');
+  await says('Save 1,200 THB');
   // In the middle: the caret stays where the digit went in, and the digits are grouped on leaving.
   await amount.press('Home');
   await page.keyboard.type('93');
-  await says('Save 931,200.00 THB');
+  await says('Save 931,200 THB');
   expect(await amount.evaluate((node: HTMLInputElement) => node.selectionStart)).toBe(2);
   await amount.blur();
   await expect(amount).toHaveValue('931,200');
@@ -276,7 +246,7 @@ test('digits typed after the decimal mark never make an amount in yen larger', a
   await expect(amount).toHaveValue('12');
   await says('Save 12 JPY');
   await currency.selectOption('THB');
-  await says('Save 12.00 THB');
+  await says('Save 12 THB');
   await currency.selectOption('JPY');
   // What the button says is what is stored.
   await amount.fill('');
@@ -302,28 +272,28 @@ test('a balance is corrected to the real one, and its opening can be changed', a
   await page.getByRole('button', {name: 'Set Opening Balance'}).click();
   await sheet(page).getByLabel('Opening Balance').pressSequentially('100');
   await sheet(page).getByRole('radio', {name: 'Overdrawn'}).click();
-  await press(page, 'Save 100.00 THB');
-  await expect(page.locator('.balance')).toContainText('−100.00 THB');
+  await press(page, 'Save 100 THB');
+  await expect(page.locator('.balance')).toContainText('−100 THB');
   await expect(page.getByRole('button', {name: 'Set Opening Balance'})).toHaveCount(0);
   await page.getByRole('button', {name: 'Correct Balance'}).click();
-  await expect(sheet(page)).toContainText('The app shows −100.00 THB.');
+  await expect(sheet(page)).toContainText('The app shows −100 THB.');
   await sheet(page).getByRole('radio', {name: 'Available'}).click();
   await sheet(page).getByLabel('Real Balance').pressSequentially('50');
-  await expect(sheet(page)).toContainText('A correction of +150.00 THB will be saved.');
-  await press(page, 'Save 50.00 THB');
-  await expect(page.locator('.balance')).toContainText('50.00 Thai baht');
+  await expect(sheet(page)).toContainText('A correction of +150 THB will be saved.');
+  await press(page, 'Save 50 THB');
+  await expect(page.locator('.balance')).toContainText('50 Thai baht');
   await row(page, 'Opening Balance').getByRole('button').click();
   await sheet(page).getByRole('radio', {name: 'Available'}).click();
-  await press(page, 'Save 100.00 THB');
-  await expect(page.locator('.balance')).toContainText('250.00 Thai baht');
+  await press(page, 'Save 100 THB');
+  await expect(page.locator('.balance')).toContainText('250 Thai baht');
   // An account with money in it is archived only after a question.
   await page.getByRole('button', {name: 'Edit', exact: true}).click();
   await press(page, 'Archive Account');
-  await expect(page.getByRole('dialog').last()).toContainText(`${bank} still has 250.00 THB.`);
+  await expect(page.getByRole('dialog').last()).toContainText(`${bank} still has 250 THB.`);
   await page.getByRole('button', {name: 'Archive', exact: true}).click();
   await expect(title(page)).toHaveText('Accounts');
   await page.getByRole('button', {name: 'Undo'}).click();
-  await balance(page, bank).toContainText('250.00 THB');
+  await balance(page, bank).toContainText('250 THB');
 });
 
 test('what is not certain is said: a lost answer, balances that did not load, and a delete elsewhere', async ({page, person}) => {
@@ -340,17 +310,17 @@ test('what is not certain is said: a lost answer, balances that did not load, an
   await add(page).click();
   await page.keyboard.type('30');
   await sheet(page).getByRole('radio', {name: 'Food'}).click();
-  await press(page, 'Save 30.00 THB');
+  await press(page, 'Save 30 THB');
   await expect(sheet(page).getByRole('alert')).toContainText('No reply');
   balancesFail = true;
   await press(page, 'Try Again');
   await done(page);
-  await expect(status(page, 'Saved 30.00 THB')).toBeVisible();
+  await expect(status(page, 'Saved 30 THB')).toBeVisible();
   await expect(status(page, 'Balances could not be updated.')).toBeVisible();
   balancesFail = false;
   await page.getByRole('button', {name: 'Try Again'}).click();
   await expect(status(page, 'Balances could not be updated.')).toHaveCount(0);
-  await balance(page, bank).toContainText('70.00 THB');
+  await balance(page, bank).toContainText('70 THB');
   // Deleted on the person's other device while it is open here.
   await page.getByRole('link', {name: 'Transactions'}).click();
   await row(page, 'Food').getByRole('button').click();
@@ -361,7 +331,7 @@ test('what is not certain is said: a lost answer, balances that did not load, an
     await done(elsewhere);
   });
   await sheet(page).getByLabel('Note').fill('Lunch');
-  await press(page, 'Save 30.00 THB');
+  await press(page, 'Save 30 THB');
   await expect(sheet(page).getByRole('alert')).toHaveText('Deleted on another device.');
   await onlyCancel(page);
   await press(page, 'Cancel');
@@ -399,8 +369,8 @@ test('a new account whose opening balance got no answer says so, and the same re
   await expect(title(page)).toHaveText(bank);
   const notice = status(page, 'Account added. Its opening balance was not saved.');
   await notice.getByRole('button', {name: 'Try Again'}).click();
-  await expect(status(page, 'Saved 100.00 THB')).toBeVisible();
-  await expect(page.locator('.balance')).toContainText('100.00 Thai baht');
+  await expect(status(page, 'Saved 100 THB')).toBeVisible();
+  await expect(page.locator('.balance')).toContainText('100 Thai baht');
   await expect(row(page, 'Opening Balance')).toHaveCount(1);
   expect(sent).toHaveLength(2);
   expect(sent[1]).toBe(sent[0]);
@@ -424,18 +394,18 @@ test('a transfer to the other person is recorded for both, and only its sender c
     await expect(sheet(page).getByLabel('To Account')).toContainText(`${savings} · THB · Bank`);
     await sheet(page).getByLabel('Amount Sent').pressSequentially('400');
     await sheet(page).getByLabel('Note').fill('Rent');
-    const save = sheet(page).getByRole('button', {name: 'Save 400.00 THB'});
+    const save = sheet(page).getByRole('button', {name: 'Save 400 THB'});
     await expect(save).toHaveAccessibleDescription(new RegExp(`^${sam.name} will see this transfer`));
     await save.click();
-    await balance(page, wallet).toContainText('600.00 THB');
+    await balance(page, wallet).toContainText('600 THB');
     await page.getByRole('link', {name: 'Transactions'}).click();
-    await expect(row(page, `To ${sam.name} · ${savings}`)).toContainText('−400.00 THB');
+    await expect(row(page, `To ${sam.name} · ${savings}`)).toContainText('−400 THB');
 
     // Sam sees what arrived, not where it came from, and can only read it.
     await samsPage.reload();
-    await balance(samsPage, savings).toContainText('400.00 THB');
+    await balance(samsPage, savings).toContainText('400 THB');
     await samsPage.getByRole('link', {name: 'Transactions'}).click();
-    await expect(row(samsPage, `From ${alex.name}`)).toContainText('+400.00 THB');
+    await expect(row(samsPage, `From ${alex.name}`)).toContainText('+400 THB');
     const read = async () => {
       await row(samsPage, `From ${alex.name}`).getByRole('button').click();
       await expect(sheet(samsPage)).toContainText(`Only ${alex.name} can change or delete it.`);
@@ -449,7 +419,7 @@ test('a transfer to the other person is recorded for both, and only its sender c
     await row(page, `To ${sam.name}`).getByRole('button').click();
     await expect(sheet(page)).toContainText(`Changes apply to ${sam.name} too.`);
     await sheet(page).getByLabel('Amount Sent').fill('300');
-    await press(page, 'Save 300.00 THB');
+    await press(page, 'Save 300 THB');
     await done(page);
     await row(page, `To ${sam.name}`).getByRole('button').click();
     await press(page, 'Delete Transaction');
@@ -463,7 +433,7 @@ test('a transfer to the other person is recorded for both, and only its sender c
     await page.getByRole('button', {name: 'Undo'}).click();
     await samsPage.getByRole('link', {name: 'Accounts'}).click();
     await samsPage.reload();
-    await balance(samsPage, savings).toContainText('300.00 THB');
+    await balance(samsPage, savings).toContainText('300 THB');
   });
 });
 
@@ -484,7 +454,7 @@ test('the account that a transfer to someone last went to is chosen again, while
     await expect(to.locator('option:checked')).toHaveText('Choose');
     await to.selectOption({label: `${second} · THB · Bank`});
     await sheet(page).getByLabel('Note').fill(note);
-    await press(page, 'Save 9.00 THB');
+    await press(page, 'Save 9 THB');
     await done(page);
     await start();
     await expect(to.locator('option:checked')).toHaveText(`${second} · THB · Bank`);
@@ -495,12 +465,12 @@ test('the account that a transfer to someone last went to is chosen again, while
     await press(samsPage, 'Archive Account');
     await samsPage.getByRole('button', {name: 'Archive', exact: true}).click();
     await expect(title(samsPage)).toHaveText('Accounts');
-    await press(page, 'Save 9.00 THB');
+    await press(page, 'Save 9 THB');
     await expect(sheet(page).getByRole('alert')).toHaveText('This account is no longer available. Choose another.');
     await expect(to.locator('option:checked')).toHaveText('Choose');
-    await expect(sheet(page).getByRole('button', {name: 'Save 9.00 THB'})).toBeDisabled();
+    await expect(sheet(page).getByRole('button', {name: 'Save 9 THB'})).toBeDisabled();
     await to.selectOption({label: `${third} · THB · Bank`});
-    await press(page, 'Save 9.00 THB');
+    await press(page, 'Save 9 THB');
     await done(page);
     // A long note is whole for the receiver.
     await samsPage.setViewportSize({width: 375, height: 750});
@@ -521,7 +491,7 @@ test.describe('for a super user', () => {
       await add(samsPage).click();
       await samsPage.keyboard.type('50');
       await sheet(samsPage).getByRole('radio', {name: 'Food'}).click();
-      await press(samsPage, 'Save 50.00 THB');
+      await press(samsPage, 'Save 50 THB');
       await done(samsPage);
       // Sam is told who can look, and has no way to look back.
       await samsPage.getByRole('link', {name: 'Settings'}).click();
@@ -543,11 +513,11 @@ test.describe('for a super user', () => {
     await expect(page).toHaveTitle(`Viewing ${sam.name} · MW Wallet TEST`);
     await expect(page).toHaveURL(/#view$/);
     await expect(page.getByRole('navigation')).toHaveCount(0);
-    await balance(page, purse).toContainText('700.00 THB');
+    await balance(page, purse).toContainText('700 THB');
     await expect(page.locator('body')).not.toContainText(own);
     await expect(page.getByRole('button')).toHaveText(['Exit']);
     await row(page, purse).getByRole('link').click();
-    await expect(row(page, 'Food')).toContainText('−50.00 THB');
+    await expect(row(page, 'Food')).toContainText('−50 THB');
     await expect(page.getByRole('button')).toHaveText(['Exit']);
     await page.goBack();
     await page.getByRole('radio', {name: 'Transactions'}).click();
@@ -581,14 +551,14 @@ test.describe('for a super user', () => {
     // The role goes while the view is open.
     await page.route('**/api/transactions?*', route => route.fulfill({status: 404, json: {code: 'not_found', requestId: 'x'}, headers: {'access-control-allow-origin': '*'}}));
     await wayIn.click();
-    await balance(page, purse).toContainText('700.00 THB');
+    await balance(page, purse).toContainText('700 THB');
     await page.getByRole('radio', {name: 'Transactions'}).click();
     await expect(status(page, `You can no longer view ${sam.name}’s accounts.`)).toBeVisible();
     await expect(title(page)).toHaveText('Settings');
     await expect(page.locator('body')).not.toContainText(purse);
     // An ended sign-in takes the view with it.
     await wayIn.click();
-    await balance(page, purse).toContainText('700.00 THB');
+    await balance(page, purse).toContainText('700 THB');
     await page.unroute('**/api/transactions?*');
     await page.route('**/api/transactions?*', route => route.fulfill({status: 401, json: {code: 'session_invalid', requestId: 'x'}, headers: {'access-control-allow-origin': '*'}}));
     await page.getByRole('radio', {name: 'Transactions'}).click();
@@ -743,35 +713,13 @@ for (const language of ['en', 'th'] as const) {
   });
 }
 
-/** Amounts on the screen that are split over two lines, or do not fit what they stand in. */
-const brokenAmounts = (page: Page) => page.evaluate(() => {
-  const front = document.querySelector('dialog.action-sheet:modal') ?? document.querySelector('dialog:modal') ?? document.body, broken: string[] = [];
-  let found = 0;
-  const texts = document.createTreeWalker(front, NodeFilter.SHOW_TEXT);
-  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-    const text = node.nodeValue ?? '', parent = node.parentElement;
-    if (!parent?.checkVisibility() || parent.closest('.visually-hidden, option')) continue;
-    for (const {0: amount, index} of text.matchAll(/[+\u2212]?\d{1,3}(?:,\d{3})+(?:\.\d+)?/g)) {
-      const range = document.createRange();
-      range.setStart(node, index);
-      range.setEnd(node, index + amount.length);
-      const boxes = [...range.getClientRects()], card = (parent.closest('.card, .rows, .save-wide, .action-sheet-group, .sheet-body') ?? document.documentElement).getBoundingClientRect();
-      found++;
-      if (new Set(boxes.map(box => Math.round(box.top))).size > 1 || boxes.some(box => box.left < card.left - .5 || box.right > card.right + .5)) broken.push(`${amount} in ${parent.className || parent.tagName}`);
-    }
-  }
-  for (const input of front.querySelectorAll('input')) {
-    if (!/\d,\d/.test(input.value) || !input.checkVisibility()) continue;
-    found++;
-    if (input.scrollWidth > input.clientWidth) broken.push(`${input.value} in a field, ${input.scrollWidth} in ${input.clientWidth} px`);
-  }
-  return {found: found > 0, broken};
-});
 for (const language of ['en', 'th'] as const) {
   test(`the largest amounts are never split or cut, at any text size (${language})`, async ({page}) => {
     test.setTimeout(90_000);
     const alex = await addPerson(language, {called: 'Alex', isSuper: true}), sam = await addPerson(language, {called: 'Sam'}), main = page.getByRole('main'), large = '999999999999';
     const whole = async (where: string) => {
+      // Wider than the fonts of Apple's devices.
+      await page.evaluate(() => {document.documentElement.style.fontFamily = '"DejaVu Sans"'});
       for (const [width, size] of [[320, ''], [320, '212.5%'], [375, ''], [375, '212.5%'], [440, '150%'], [440, '212.5%'], [820, '212.5%'], [1180, '212.5%']] as const) {
         await page.setViewportSize({width, height: 750});
         await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);

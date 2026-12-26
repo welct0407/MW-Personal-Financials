@@ -54,7 +54,9 @@ Loan app: databases, roles, memberships and settings on the shared server were c
 - The first image build was refused because `$PROJECT_ID` in `_IMAGE` was not filled in. The name was passed in full; `cloudbuild.yaml` now has it written out.
 
 ## Not done yet
-- A real sign-in, which also proves the API's own database connection, on a real iPhone or iPad.
+- The Home Screen icon and the look on a real iPhone or iPad, as far as is known.
+
+Done since: a real sign-in, which also proves the API's own database connection. The service's records of 26 December show a sign-in, reads and three saved commands without errors from 20:24 UTC; they do not say on which device.
 
 ## Recovery
 `infrastructure/README.md` holds the way back for a release and the complete undo of DEV.

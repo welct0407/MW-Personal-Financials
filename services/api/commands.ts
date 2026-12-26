@@ -3,7 +3,7 @@ import {type Client, type Database, failureCode} from '../lib/database.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
 import {isCurrency, isDate, isUuid} from './formats.ts';
 import {USER_COLUMNS, type User} from './people.ts';
-import {ACCOUNT_COLUMNS, CATEGORY_COLUMNS, TRANSACTION_COLUMNS} from './reads.ts';
+import {ACCOUNT_COLUMNS, CATEGORY_COLUMNS, RATE_COLUMNS, TRANSACTION_COLUMNS} from './reads.ts';
 
 type Values = Record<string, unknown>;
 type Parse = (value: unknown, field: string) => unknown;
@@ -47,6 +47,7 @@ type Table = {name: string; id: string; columns: string; kept?: string};
 const USERS: Table = {name: 'app.users', id: 'user_id', columns: USER_COLUMNS};
 const ACCOUNTS: Table = {name: 'app.accounts', id: 'account_id', columns: ACCOUNT_COLUMNS, kept: '(owner_user_id = app.writer() OR app.super_writer())'};
 const CATEGORIES: Table = {name: 'app.categories', id: 'category_id', columns: CATEGORY_COLUMNS};
+const RATES: Table = {name: 'app.fx_rates', id: 'rate_id', columns: RATE_COLUMNS};
 const TRANSACTIONS: Table = {name: 'app.transactions', id: 'transaction_id', columns: TRANSACTION_COLUMNS};
 
 const find = async (client: Client, table: Table, id: unknown): Promise<Values | undefined> =>
@@ -58,16 +59,21 @@ async function update({client, expectedVersion}: Change, table: Table, id: unkno
   const current = await find(client, table, id);
   throw current ? new Refusal(409, 'version_conflict', {current}) : new Refusal(404, 'not_found');
 }
-const archive = (table: Table, idField: string): Operation => ({
+/** Archives a row, or brings one back: only the time in `column` changes. */
+const putAway = (table: Table, idField: string): Operation => ({
   fields: {[idField]: uuid},
   run: change => update(change, table, change.data[idField], 'archived_at = coalesce(archived_at, now()), updated_by = $3', [change.user.userId]),
 });
-const restore = (table: Table, idField: string): Operation => ({
+const bringBack = (table: Table, idField: string, column = 'archived_at'): Operation => ({
   fields: {[idField]: uuid},
-  run: change => update(change, table, change.data[idField], 'archived_at = NULL, updated_by = $3', [change.user.userId]),
+  run: change => update(change, table, change.data[idField], `${column} = NULL, updated_by = $3`, [change.user.userId]),
 });
 const accountDetails = {name: text(60), accountType: oneOf('cash', 'bank', 'card', 'loan', 'other')};
 const categoryName = orNull(text(40));
+// The baht side of a rate is whole baht, but still counted in satang like every amount.
+const rateAmounts = {currencyAmount: integer(1), bahtAmount: must(value => Number.isSafeInteger(value) && Number(value) >= 100 && Number(value) <= MAX_AMOUNT && Number(value) % 100 === 0)};
+/** One day ahead of UTC covers every place where that day has already begun, as for a transaction. */
+const rateDay = must(value => isDate(value) && value <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
 const needsName = ({nameEn, nameTh}: Values) => {if ((nameEn ?? null) === null && (nameTh ?? null) === null) throw invalid('nameEn')};
 
 /* ---------- Transactions. The database checks that the amounts, accounts and category agree; see V2. ---------- */
@@ -143,14 +149,18 @@ async function createTransaction({client, user, data}: Change): Promise<Values> 
   for (const [index, line] of lines.entries()) await client.query('INSERT INTO app.entries (transaction_id, line_no, account_id, amount, transaction_owner_user_id, owner_user_id) VALUES ($1, $2, $3, $4, $5, $6)', [data.transactionId, index + 1, line.accountId, line.amount, user.userId, index ? receiver : user.userId]);
   return await find(client, TRANSACTIONS, data.transactionId) as Values;
 }
-async function updateTransaction(change: Change): Promise<Values> {
-  const {client, user, data} = change;
+/** The person's own transaction at the version they were looking at, held until the change is saved. A deleted one is not changed. */
+async function openForChange({client, user, data, expectedVersion}: Change): Promise<Values> {
   await mustBeOwn(client, user, data.transactionId);
   // Held first and read second, so the entries belong to the version that is read.
   await client.query('SELECT 1 FROM app.transactions WHERE transaction_id = $1 FOR NO KEY UPDATE', [data.transactionId]);
   const current = await find(client, TRANSACTIONS, data.transactionId) as Values;
-  if (current.version !== change.expectedVersion) throw new Refusal(409, 'version_conflict', {current});
+  if (current.version !== expectedVersion) throw new Refusal(409, 'version_conflict', {current});
   if (current.voidedAt) throw new Refusal(409, 'voided', {current});
+  return current;
+}
+async function updateTransaction(change: Change): Promise<Values> {
+  const {client, user, data} = change, current = await openForChange(change);
   const kind = current.kind as string;
   checkFields(kind, data);
   const lines = linesOf(kind, data), before = current.entries as Entry[];
@@ -161,6 +171,21 @@ async function updateTransaction(change: Change): Promise<Values> {
   await update(change, TRANSACTIONS, data.transactionId, 'updated_by = $3, occurred_on = $4, category_id = $5, original_currency = $6, original_amount = $7, baht_amount = $8, is_estimate = $9, note = $10', [user.userId, ...parentValues(data)]);
   for (const [index, line] of lines.entries()) await client.query('UPDATE app.entries SET account_id = $3, amount = $4 WHERE transaction_id = $1 AND line_no = $2 AND (account_id, amount) IS DISTINCT FROM ($3::uuid, $4::bigint)', [data.transactionId, index + 1, line.accountId, line.amount]);
   return await find(client, TRANSACTIONS, data.transactionId) as Values;
+}
+/**
+ * Says that an estimated amount is right, or takes that back. No amount is sent, so an old screen cannot put one back, and
+ * no account is held, because no balance changes. Which transactions can be an estimate is for the database to say.
+ */
+async function confirmTransaction(change: Change): Promise<Values> {
+  await openForChange(change);
+  return update(change, TRANSACTIONS, change.data.transactionId, 'is_estimate = $3, updated_by = $4', [!change.data.confirmed, change.user.userId]);
+}
+/** A rate, held until the change is saved, so that nobody else removes it in between. */
+async function holdRate({client, data}: Change): Promise<Values> {
+  await client.query('SELECT 1 FROM app.fx_rates WHERE rate_id = $1 FOR NO KEY UPDATE', [data.rateId]);
+  const current = await find(client, RATES, data.rateId);
+  if (!current) throw new Refusal(404, 'not_found');
+  return current;
 }
 const setVoided = (set: string): Operation => ({
   fields: {transactionId: uuid},
@@ -196,8 +221,8 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
     fields: {accountId: uuid, ...accountDetails},
     run: change => update(change, ACCOUNTS, change.data.accountId, 'name = $3, account_type = $4, updated_by = $5', [change.data.name, change.data.accountType, change.user.userId]),
   },
-  'account.archive': archive(ACCOUNTS, 'accountId'),
-  'account.restore': restore(ACCOUNTS, 'accountId'),
+  'account.archive': putAway(ACCOUNTS, 'accountId'),
+  'account.restore': bringBack(ACCOUNTS, 'accountId'),
   'category.create': {
     fields: {categoryId: uuid, kind: oneOf('income', 'expense'), nameEn: optional(categoryName), nameTh: optional(categoryName)}, creates: true,
     run: async ({client, user, data}) => {
@@ -214,11 +239,35 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
       return update(change, CATEGORIES, change.data.categoryId, 'name_en = $3, name_th = $4, updated_by = $5', [change.data.nameEn, change.data.nameTh, change.user.userId]);
     },
   },
-  'category.archive': archive(CATEGORIES, 'categoryId'),
-  'category.restore': restore(CATEGORIES, 'categoryId'),
+  'category.archive': putAway(CATEGORIES, 'categoryId'),
+  'category.restore': bringBack(CATEGORIES, 'categoryId'),
+  // Rates belong to everybody. The currency and the day are not sent with a correction: they never change.
+  'rate.create': {
+    fields: {rateId: uuid, currency, rateOn: rateDay, ...rateAmounts}, creates: true,
+    run: async ({client, user, data}) => (await client.query(`INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING ${RATE_COLUMNS}`,
+      [data.rateId, data.currency, data.rateOn, data.currencyAmount, data.bahtAmount, user.userId])).rows[0],
+  },
+  'rate.update': {
+    fields: {rateId: uuid, ...rateAmounts},
+    run: async change => {
+      // Nobody sees a removed rate, so its correction must not look saved.
+      const current = await holdRate(change);
+      if (current.removedAt) throw new Refusal(409, 'rate_removed', {current});
+      return update(change, RATES, change.data.rateId, 'currency_amount = $3, baht_amount = $4, updated_by = $5', [change.data.currencyAmount, change.data.bahtAmount, change.user.userId]);
+    },
+  },
+  'rate.remove': {
+    fields: {rateId: uuid},
+    run: async change => {
+      const current = await holdRate(change);
+      return current.removedAt ? current : update(change, RATES, change.data.rateId, 'removed_at = now(), updated_by = $3', [change.user.userId]);
+    },
+  },
+  'rate.restore': bringBack(RATES, 'rateId', 'removed_at'),
   'transaction.create': {fields: {transactionId: uuid, kind: oneOf(...Object.keys(FIELDS_BY_KIND)), ...transactionDetails, targetBalance: optional(integer(-MAX_AMOUNT))}, creates: true, run: createTransaction},
   // The kind is not sent: it never changes.
   'transaction.update': {fields: {transactionId: uuid, ...transactionDetails}, run: updateTransaction},
+  'transaction.confirm': {fields: {transactionId: uuid, confirmed: flag}, run: confirmTransaction},
   'transaction.void': setVoided('voided_at = coalesce(voided_at, now())'),
   'transaction.restore': setVoided('voided_at = NULL'),
 }));
@@ -245,6 +294,10 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   accounts_pkey: () => invalid('accountId'),
   categories_pkey: () => invalid('categoryId'),
   accounts_currency_fkey: () => invalid('currency'),
+  fx_rates_live_key: () => new Refusal(409, 'rate_exists', {field: 'rateOn'}),
+  fx_rates_pkey: () => invalid('rateId'),
+  fx_rates_currency_check: () => invalid('currency'),
+  fx_rates_currency_fkey: () => invalid('currency'),
   users_default_currency_fkey: () => invalid('defaultCurrency'),
   transactions_pkey: () => invalid('transactionId'),
   // checkFields comes first, so these two are only a safety net.

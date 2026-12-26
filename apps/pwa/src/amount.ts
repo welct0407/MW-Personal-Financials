@@ -5,6 +5,7 @@
 
 /** The largest amount the database accepts. */
 export const MAX_UNITS = 999_999_999_999;
+export const BAHT = 'THB', SATANG = 100;
 export type Marks = {decimal: '.' | ','; group: string};
 /** A comma is a decimal point only where the device's own number format has one. Anywhere else it only groups digits. */
 export function marksOf(parts: readonly {type: string; value: string}[]): Marks {
@@ -56,14 +57,19 @@ export function writeAmount(units: number, exponent: number, {decimal, group}: M
   const digits = String(Math.abs(units)).padStart(exponent + 1, '0'), end = digits.length - exponent;
   return grouped(digits.slice(0, end), group) + (exponent ? decimal + digits.slice(end) : '');
 }
-export const toAmount = (units: number, exponent: number, marks: Marks): Amount => ({text: writeAmount(units, exponent, marks), units, problem: null});
+/** The same without decimals when they are all zero. */
+export const writeShort = (units: number, exponent: number, marks: Marks): string => units % 10 ** exponent ? writeAmount(units, exponent, marks) : writeAmount(units / 10 ** exponent, 0, marks);
+/** What a screen shows of an amount: baht is whole there, half a baht going away from zero. What is saved stays exact. */
+export const shownUnits = (units: number, currency: string): number => currency === BAHT ? Math.sign(units) * Math.floor((Math.abs(units) + SATANG / 2) / SATANG) * SATANG || 0 : units;
+/** What a field starts with. */
+export const toAmount = (units: number, exponent: number, marks: Marks, short = false): Amount => ({text: (short ? writeShort : writeAmount)(units, exponent, marks), units, problem: null});
 
 /**
- * The amount in another currency, in the proportion of an exchange really made: `from` was worth `to`. Rounded half up
- * to the smallest unit. Null when that is not an amount that can be saved.
+ * The amount in another currency, in the proportion of an exchange really made or of a rate: `from` was worth `to`. Rounded
+ * once, half up, to a multiple of `step` smallest units. Null when that is less than `least` or more than can be saved.
  */
-export function convert(units: number, from: number, to: number): number | null {
+export function convert(units: number, from: number | bigint, to: number | bigint, step = 1, least = 1): number | null {
   if (from <= 0) return null;
-  const result = (2n * BigInt(units) * BigInt(to) + BigInt(from)) / (2n * BigInt(from));
-  return result >= 1n && result <= MAX_UNITS ? Number(result) : null;
+  const part = BigInt(from) * BigInt(step), result = (2n * BigInt(units) * BigInt(to) + part) / (2n * part) * BigInt(step);
+  return result >= least && result <= MAX_UNITS ? Number(result) : null;
 }

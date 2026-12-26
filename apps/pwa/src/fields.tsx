@@ -55,12 +55,12 @@ export function SwitchRow({label, detail, on, change}: {label: string; detail?: 
   return <label className="row"><span className="row-text"><span>{label}</span>{detail && <small>{detail}</small>}</span><input className="switch" type="checkbox" role="switch" checked={on} aria-checked={on} onChange={event => change(event.target.checked)}/></label>;
 }
 
-type AmountInputProps = {id: string; value: Amount; exponent: number; first?: boolean; placeholder?: string; describedBy?: string; change: (value: Amount) => void};
+type AmountInputProps = {id: string; value: Amount; exponent: number; /** Gets the focus when the sheet opens; `all` selects the text too, so the first digit replaces it. */ first?: boolean | 'all'; /** Asks for whole numbers only. Decimals are still read, so that they can be explained. */ whole?: boolean; /** What Return does here, instead of saving the sheet. */ enter?: () => void; placeholder?: string; describedBy?: string; change: (value: Amount) => void};
 /**
  * A field for an amount. While the person types at its end, the digits are grouped at once; within it they wait until the
  * field is left, so the cursor keeps its place.
  */
-export function AmountInput({id, value, exponent, first, placeholder, describedBy, change}: AmountInputProps) {
+export function AmountInput({id, value, exponent, first, whole: wholeOnly, enter, placeholder, describedBy, change}: AmountInputProps) {
   const input = useRef<HTMLInputElement>(null), caret = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (caret.current !== null && input.current === document.activeElement) input.current?.setSelectionRange(caret.current, caret.current);
@@ -76,8 +76,8 @@ export function AmountInput({id, value, exponent, first, placeholder, describedB
     caret.current = keep(text.slice(0, at)).length;
     change({...next, text: keep(text)});
   };
-  return <input id={id} ref={input} type="text" inputMode={exponent ? 'decimal' : 'numeric'} enterKeyHint="done" autoComplete="off" value={value.text} placeholder={placeholder} data-first={first ? '' : undefined}
-    aria-invalid={value.problem ? true : undefined} aria-describedby={describedBy} onChange={typed} onBlur={() => {const left = settleAmount(value, exponent, marks); if (left.text !== value.text) change(left)}}/>;
+  return <input id={id} ref={input} type="text" inputMode={exponent && !wholeOnly ? 'decimal' : 'numeric'} enterKeyHint="done" autoComplete="off" value={value.text} placeholder={placeholder} data-first={first ? first === 'all' ? 'all' : '' : undefined}
+    aria-invalid={value.problem ? true : undefined} aria-describedby={describedBy} onChange={typed} onKeyDown={enter && (event => {if (event.key === 'Enter') {event.preventDefault(); enter()}})} onBlur={() => {const left = settleAmount(value, exponent, marks); if (left.text !== value.text) change(left)}}/>;
 }
 /** What is wrong with an amount, or nothing. */
 export function useAmountProblem(): (value: Amount) => string | null {
@@ -85,11 +85,11 @@ export function useAmountProblem(): (value: Amount) => string | null {
   return ({problem}) => problem && say(problem === 'too_big' ? 'tooBig' : 'unclear');
 }
 /** A labelled row with an amount and the code of its currency. */
-export function AmountField({label, value, currency, exponent, first, placeholder, change}: {label: string; value: Amount; currency: string; exponent: number; first?: boolean; placeholder?: string; change: (value: Amount) => void}) {
-  const id = useId(), problem = useAmountProblem()(value);
+export function AmountField({id: given, label, value, currency, exponent, first, whole, placeholder, enter, change}: {id?: string; label: string; value: Amount; currency: string; exponent: number; first?: boolean | 'all'; whole?: boolean; placeholder?: string; /** What Return does here, instead of saving the sheet. */ enter?: () => void; change: (value: Amount) => void}) {
+  const made = useId(), id = given ?? made, problem = useAmountProblem()(value);
   return <div className="row field amount-field">
     <label htmlFor={id}>{label}</label>
-    <span className="amount-value" style={{'--chars': value.text.length} as CSSProperties}><AmountInput id={id} value={value} exponent={exponent} first={first} placeholder={placeholder} describedBy={problem ? `${id}-error` : undefined} change={change}/><span className="row-value">{currency}</span></span>
+    <span className="amount-value" style={{'--chars': value.text.length} as CSSProperties}><AmountInput id={id} value={value} exponent={exponent} first={first} whole={whole} enter={enter} placeholder={placeholder} describedBy={problem ? `${id}-error` : undefined} change={change}/><span className="row-value">{currency}</span></span>
     {problem && <p className="row-error" id={`${id}-error`} role="alert">{problem}</p>}
   </div>;
 }

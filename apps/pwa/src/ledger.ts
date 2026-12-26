@@ -1,4 +1,4 @@
-import type {Transaction, TransactionPage} from './records.ts';
+import type {Change, Transaction, TransactionPage} from './records.ts';
 
 /* The list of transactions as it is known here: the pages that were loaded, with the changes made since. */
 
@@ -33,3 +33,20 @@ export function refreshed(known: Loaded | null, page: TransactionPage, since: nu
     ? shown({...known, changed: known.changed.filter(({at}) => at <= since)}, filter).filter(record => compare(record, last) > 0 && !page.transactions.some(item => item.transactionId === record.transactionId)) : [];
   return {rows: [...page.transactions, ...below], next: known && below.length ? known.next : page.nextCursor, changed: known?.changed.filter(({at}) => at > since) ?? []};
 }
+
+/**
+ * An estimate that was opened or confirmed since the list of estimates came up. It keeps the place it had, whatever became
+ * of it, so nothing moves while someone goes down a statement. `estimate` is how it was as an estimate, and `undo` takes
+ * back what was done to it here; neither is there for what happened elsewhere.
+ */
+export type Kept = {place: Transaction; record: Transaction; estimate: Transaction | null; undo: Change | null};
+export function withKept(items: readonly Transaction[], kept: ReadonlyMap<string, Kept>): Kept[] {
+  const others = items.filter(item => !kept.has(item.transactionId)).map(record => ({place: record, record, estimate: null, undo: null}));
+  return [...others, ...kept.values()].sort((a, b) => compare(a.place, b.place));
+}
+/** The change that makes a transaction say again what `before` said. */
+export function backTo({transactionId, kind, occurredOn, note, entries: [line, second], isEstimate, categoryId, originalCurrency, originalAmount, bahtAmount}: Transaction, version: number): Change {
+  return {operation: 'transaction.update', expectedVersion: version, data: {transactionId, occurredOn, accountId: line.accountId, note, accountAmount: Math.abs(line.amount), isEstimate,
+    ...(kind === 'transfer' ? {toAccountId: second.accountId, toAmount: second.amount} : {categoryId, originalCurrency, originalAmount, bahtAmount})}};
+}
+export const confirming = ({transactionId, version}: Transaction, confirmed = true): Change => ({operation: 'transaction.confirm', data: {transactionId, confirmed}, expectedVersion: version});

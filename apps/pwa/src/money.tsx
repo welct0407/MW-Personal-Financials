@@ -1,6 +1,6 @@
 import {createContext, useContext} from 'react';
-import {type Marks, marksOf, writeAmount} from './amount.ts';
-import type {Account, Category, Currency, Transaction} from './api.ts';
+import {type Amount, BAHT, type Marks, marksOf, SATANG, shownUnits, toAmount, writeAmount, writeShort} from './amount.ts';
+import type {Account, Category, Currency, Rate, Transaction} from './api.ts';
 import {type Language, useLanguage} from './language.tsx';
 import {useSay} from './wording.ts';
 
@@ -9,9 +9,12 @@ export const categoryName = ({nameEn, nameTh}: Category, language: Language): st
 /** How this device writes numbers. The digits are always 0 to 9. */
 export const marks: Marks = marksOf(new Intl.NumberFormat(undefined, {numberingSystem: 'latn'}).formatToParts(12_345.6));
 
-/** Whose accounts and transactions are shown, the signed-in person's or in a view the other's, and what they are read with. */
-export type Ledger = {userId: string; names: Record<string, string>; currencies: Currency[]; accounts: Account[]; categories: Category[]};
-export const LedgerContext = createContext<Ledger>({userId: '', names: {}, currencies: [], accounts: [], categories: []});
+/**
+ * Whose accounts and transactions are shown, the signed-in person's or in a view the other's, and what they are read with.
+ * The rates are everybody's; null when they could not be loaded.
+ */
+export type Ledger = {userId: string; names: Record<string, string>; currencies: Currency[]; accounts: Account[]; categories: Category[]; rates: Rate[] | null};
+export const LedgerContext = createContext<Ledger>({userId: '', names: {}, currencies: [], accounts: [], categories: [], rates: null});
 
 /** What is seen, and what a screen reader says instead. */
 export function Spoken({text, spoken}: {text: string; spoken: string}) {
@@ -30,18 +33,22 @@ export function useLedger() {
   const find = (code: string) => currencies.find(currency => currency.code === code);
   const exponent = (code: string) => find(code)?.exponent ?? 2;
   const currencyName = (code: string) => {const found = find(code); return found ? language === 'th' ? found.nameTh : found.nameEn : code};
-  /** "1,200.00 THB", without a sign. */
-  const money = (units: number, code: string) => `${writeAmount(units, exponent(code), marks)} ${code}`;
-  const spoken = (units: number, code: string) => `${writeAmount(units, exponent(code), marks)} ${currencyName(code)}`;
+  /** The digits, without a sign. Baht is whole wherever it is shown; `exact` is for the sheet where an amount is typed. */
+  const digits = (units: number, code: string) => code === BAHT ? writeShort(shownUnits(units, code), exponent(code), marks) : writeAmount(units, exponent(code), marks);
+  const exactDigits = (units: number, code: string) => (code === BAHT ? writeShort : writeAmount)(units, exponent(code), marks);
+  /** "1,200 THB" or "12.50 USD". */
+  const money = (units: number, code: string) => `${digits(units, code)} ${code}`;
+  const spoken = (units: number, code: string) => `${digits(units, code)} ${currencyName(code)}`;
+  /** The same with the satang, when there are any. */
+  const exact = (units: number, code: string) => `${exactDigits(units, code)} ${code}`;
   const accountOf = (id: string) => accounts.find(account => account.accountId === id);
   const nameOf = (id: string | null) => (id && names[id]) ?? '';
-  const signed = (units: number, code: string) => `${units < 0 ? MINUS : '+'}${money(units, code)}`;
 
-  /** The balance as its owner thinks of it: a debt has no sign, but says "Owed". */
-  function balance({accountType, currency, balance: units = 0}: Pick<Account, 'accountType' | 'currency' | 'balance'>): {text: string; spoken: string; word: string | null} {
-    const negative = units < 0;
-    if (isDebt({accountType})) return {text: money(units, currency), spoken: spoken(units, currency), word: negative ? say('owed') : units > 0 ? say('inCredit') : null};
-    return {text: `${negative ? MINUS : ''}${money(units, currency)}`, spoken: `${negative ? `${say('spokenMinus')} ` : ''}${spoken(units, currency)}`, word: null};
+  /** The balance as its owner thinks of it: a debt has no sign, but says "Owed". What shows as 0 has neither. */
+  function balance({accountType, currency, balance: held = 0}: Pick<Account, 'accountType' | 'currency' | 'balance'>, write = money): {text: string; spoken: string; word: string | null} {
+    const units = write === money ? shownUnits(held, currency) : held, negative = units < 0;
+    if (isDebt({accountType})) return {text: write(units, currency), spoken: spoken(units, currency), word: negative ? say('owed') : units > 0 ? say('inCredit') : null};
+    return {text: `${negative ? MINUS : ''}${write(units, currency)}`, spoken: `${negative ? `${say('spokenMinus')} ` : ''}${spoken(units, currency)}`, word: null};
   }
   /** `inAccount`: the row stands in the list of this account, so a transfer is told from its side. */
   function describe(transaction: Transaction, inAccount?: string): Description {
@@ -70,10 +77,23 @@ export function useLedger() {
       : {title: say('transferTo', {account: to}), details: about(note), lines: [line(first.amount, currency)]};
     return {title: say('transferNames', {from, to}), spokenTitle: say('transferSpoken', {from, to}), details: about(say('transfer'), note), lines: [line(first.amount, currency, ''), ...(two ? [line(second.amount, toCurrency, '')] : [])]};
   }
+  const signOf = ({units, currency, sign}: Line) => shownUnits(units, currency) ? sign : '';
   return {
-    ...ledger, exponent, money, spoken, signed, accountOf, nameOf, balance, describe,
-    lineText: ({units, currency, sign}: Line) => `${sign === '-' ? MINUS : sign}${money(units, currency)}`,
-    lineSpoken: ({units, currency, sign}: Line) => `${sign ? `${say(sign === '-' ? 'spokenOut' : 'spokenIn')}, ` : ''}${spoken(units, currency)}`,
+    ...ledger, exponent, currencyName, money, spoken, exact, accountOf, nameOf, balance, describe,
+    /** What a field starts with. Baht has no ".00" there. */
+    toField: (units: number, code: string): Amount => toAmount(units, exponent(code), marks, code === BAHT),
+    signed: (units: number, code: string) => `${units < 0 ? MINUS : '+'}${exact(units, code)}`,
+    /** Names the amount that the Save button named, or no amount where the two would not be the same. */
+    savedText: (units: number, code: string) => code === BAHT && units % SATANG ? say('savedPlain') : say('saved', {amount: money(units, code)}),
+    /** A balance in baht. A debt says so beside the balance itself, so here it has no sign. */
+    about: (units: number, {accountType}: Pick<Account, 'accountType'>) => {
+      const minus = shownUnits(units, BAHT) < 0 && !isDebt({accountType});
+      return {text: say('aboutBaht', {amount: `${minus ? MINUS : ''}${money(units, BAHT)}`}), spoken: say('aboutBaht', {amount: `${minus ? `${say('spokenMinus')} ` : ''}${spoken(units, BAHT)}`})};
+    },
+    /** One side of a rate: "1,000 JPY", but "12.50 USD". */
+    rateSide: (units: number, code: string) => ({text: `${writeShort(units, exponent(code), marks)} ${code}`, spoken: `${writeShort(units, exponent(code), marks)} ${currencyName(code)}`}),
+    lineText: (line: Line) => `${signOf(line) === '-' ? MINUS : signOf(line)}${money(line.units, line.currency)}`,
+    lineSpoken: (line: Line) => `${signOf(line) ? `${say(signOf(line) === '-' ? 'spokenOut' : 'spokenIn')}, ` : ''}${spoken(line.units, line.currency)}`,
   };
 }
 

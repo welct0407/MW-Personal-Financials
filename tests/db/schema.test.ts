@@ -31,7 +31,7 @@ test('the first currencies and categories are there', async () => {
   assert.deepEqual(rows, [{kind: 'expense', n: 14}, {kind: 'income', n: 5}]);
 });
 test('the API role cannot delete, add people, change the audit log or change the schema', async () => {
-  for (const table of ['currencies', 'users', 'accounts', 'categories', 'commands', 'audit_log', 'transactions', 'entries']) {
+  for (const table of ['currencies', 'users', 'accounts', 'categories', 'commands', 'audit_log', 'transactions', 'entries', 'fx_rates']) {
     await refused(api, DENIED, `DELETE FROM app.${table}`);
     await refused(api, DENIED, `TRUNCATE app.${table}`);
   }
@@ -39,6 +39,7 @@ test('the API role cannot delete, add people, change the audit log or change the
   await refused(api, DENIED, 'SELECT * FROM app.audit_log');
   for (const column of ['email', 'display_name', 'active', 'is_super']) await refused(api, DENIED, `UPDATE app.users SET ${column} = ${column}`);
   await refused(api, DENIED, 'UPDATE app.commands SET payload_hash = payload_hash');
+  for (const column of ['rate_id', 'currency', 'rate_on', 'created_at', 'created_by', 'updated_at']) await refused(api, DENIED, `UPDATE app.fx_rates SET ${column} = ${column}`);
   await refused(api, DENIED, 'UPDATE app.currencies SET exponent = 2');
   await refused(api, DENIED, 'UPDATE app.audit_log SET action = action');
   await refused(api, DENIED, "INSERT INTO app.audit_log (table_name, record_id, action, after) VALUES ('users', gen_random_uuid(), 'insert', '{}')");
@@ -70,7 +71,9 @@ test('an update must move the version up by exactly one', async () => {
 test('ids, currency, kind and origin never change', async () => {
   const person = await addPerson(), other = await addPerson(), account = await addAccount(person);
   const {rows: [{category_id: category}]} = await owner.query("SELECT category_id FROM app.categories WHERE name_en = 'Travel'");
+  const {rows: [{rate_id: rate}]} = await owner.query("INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, created_by, updated_by) VALUES (gen_random_uuid(), 'TWD', '2026-01-01', 1000, 110000, $1, $1) RETURNING rate_id", [person]);
   const tables = {
+    fx_rates: {id: rate, key: 'rate_id', changes: ['rate_id = gen_random_uuid()', "currency = 'JPY'", "rate_on = '2026-01-02'", "created_at = '2000-01-01'", `created_by = '${other}'`]},
     accounts: {id: account, key: 'account_id', changes: ['account_id = gen_random_uuid()', `owner_user_id = '${other}'`, "currency = 'JPY'", "created_at = '2000-01-01'", `created_by = '${other}'`]},
     categories: {id: category, key: 'category_id', changes: ['category_id = gen_random_uuid()', "kind = 'income'", "created_at = '2000-01-01'", `created_by = '${other}'`]},
     users: {id: person, key: 'user_id', changes: ['user_id = gen_random_uuid()', "created_at = '2000-01-01'"]},

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 and B2 are complete. The DEV version is online since 26 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 and B2 are complete; batch B3 (rates and estimates) is built and tested on a temporary database only: V3 and B3 are not applied online and need the owner's go-ahead. The DEV version is online since 26 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -15,6 +15,7 @@ Approved (26 December 2026): creating `main`, building batch B1 including the ve
 - **Transfers between people (26 December 2026).** A transfer can go from the sender's own account to an own account or the other person's. It is one transaction recorded on both sides, neither expense nor income. The other person's account is visible only after that person is chosen as the receiver. This replaces "an expense for the giver and an income for the receiver". Readings told to the owner: only the sender edits or deletes it, and the partner no longer sees or edits the owner's accounts.
 - **Currency.** Each user has a default currency that new transactions take. It can be changed at any time, for example on a trip.
 - **Totals.** Budgets, net worth and other totals are always in Thai baht.
+- **THB without decimals (26 December 2026).** Thai baht is shown without decimals everywhere. Recommendation, told to the owner and not objected to: satang can still be typed, are stored exactly, and show only where that amount is typed or edited (the field, its Save button, Correct Balance).
 - **Categories (26 December 2026).** One shared list; both people can add, rename, archive and restore (owner correction, same day, replacing an earlier reading that only the super user could). This replaces the recommendation "categories per person". The super user role gives one thing only: the read-only view.
 - **Version format.** Major.minor.patch; 1.0.0 is the first release. `package.json` `version` is the only source; `/health` and `build-version.json` report it (`build-version.json` also carries `build`, the content hash). Recommendation: patch for fixes, minor for features, major for a change that breaks existing data or use. Tags are `v1.0.0`.
 - **Look and feel.** Follows the latest MW Credit App, iOS style (below).
@@ -56,10 +57,10 @@ Recommendations from Archie unless marked as an owner decision above.
 
 - The default currency is only a prefill. It is stamped on the device at entry and kept when an offline entry syncs later. Changing it never rewrites records.
 - Each transaction keeps the original amount and currency and the baht amount frozen at entry (budgets and reports); its entries keep the amount in each account's currency (the only one balances use). Each transaction therefore implies its own rate.
-- When currencies differ, the account amount is prefilled from the last transaction with the same currency pair (B2), later from the rates table (B3), marked as an estimate and corrected from the statement.
+- When currencies differ, the account amount is prefilled by the rules in the B3 section (a stored rate, else the person's last real pair), marked as an estimate and corrected from the statement or confirmed.
 - A transfer stores the amount leaving and the amount arriving. Transfers stay out of income, expense and budgets.
 - Money is whole minor units with a per-currency exponent (JPY 0, THB 2), never floats.
-- Rates are typed by hand in version one. This is a recommendation the owner has seen, not a recorded decision. There is no rates table until B3, where it is needed to value foreign balances in baht.
+- Rates are typed by hand in version one, in the shared rates table of B3. This is a recommendation the owner has been told of and has not objected to, not a recorded decision.
 - Net worth uses the latest rate and shows its date. Past budget figures never move.
 
 ## Keeping balances right
@@ -79,7 +80,7 @@ Purpose and key columns only. Baht is a constant, so there is no settings table.
 | --- | --- |
 | `users` | Allowed list: Google identity, default_currency, active |
 | `currencies` | code, exponent |
-| `fx_rates` | currency, date, rate to baht, source |
+| `fx_rates` | currency, date, currency amount and whole-baht amount of one proportion, removed_at, version (V3, B3) |
 | `accounts` | name, type, owner (one person, never changes), currency (never changes; archive and add again), archived_at, version |
 | `categories` | name, kind, archived_at |
 | `transactions` | kind, occurred_on, category, original amount and currency and baht amount (the original, account and baht amounts live on the transaction and its entries), is_estimate, note, created by, version, voided_at |
@@ -96,7 +97,7 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 | --- | --- | --- |
 | B1 | Sign-in, allowed list, first schema (six tables), accounts, categories, user settings | A person not on the list is refused; account currency cannot change; migrations apply from empty |
 | B2 | Opening balances, income, expense, refund, transfer, adjustment, foreign-currency entries, balances; edit and void | Balance equals the sum of entries; a stale version is refused; a void changes the balance and leaves an audit row |
-| B3 | Rates table and screen, list of estimates to confirm | A rate is stored by date; an estimate leaves the list when confirmed; JPY has no decimals |
+| B3 | Rates table and screen, baht value of foreign accounts, list of estimates to confirm, THB shown without decimals | A rate is stored by date and a second live one for the same day is refused; an estimate leaves the list when confirmed; a stored rate beats an older own pair |
 | B4 | Budgets and net worth | A budget applies until replaced; past months do not move when a rate changes; net worth shows its rate date |
 | B5 | Offline | An offline expense syncs once; a repeated request id returns the stored result; an archived account does not block a queued entry |
 
@@ -304,9 +305,9 @@ Archie's design for Byte, read against the code as built at 98f9a6e. Owner appro
 
 ### Rates **[R]**
 
-- No `fx_rates` table in B2. Each transaction stores the actual amounts in every currency involved, so its rate is implied.
+- No `fx_rates` table in B2 (it arrives in B3, below). Each transaction stores the actual amounts in every currency involved, so its rate is implied.
 - The app prefills a converted amount from the last transaction with the same currency pair; the first time, the person types it.
-- Later: B3 the rates table and screen (needed only to value foreign balances in baht) and a "to confirm" list of estimates; B4 budgets and net worth; B5 offline.
+- Later: B3 rates and estimates (built, see its section); B4 budgets and net worth; B5 offline.
 
 ### `V2__transactions.sql`
 
@@ -394,7 +395,7 @@ New `CONSTRAINTS` entries: `transactions_pkey` to invalid `transactionId`; `tran
 Reads:
 - `GET /api/accounts` adds `balance`.
 - `GET /api/transactions?accountId=&includeVoided=1&limit=50&before=<cursor>` returns `{transactions:[{..., entries:[{lineNo, accountId, amount}]}], nextCursor}`. Order is `occurred_on`, `created_at`, `transaction_id`, all descending. The cursor is opaque and carries `created_at` as text. `accountId` matches either entry. Maximum limit 100.
-- `GET /api/rate-hint?from=&to=` returns the latest pair in either direction, `{fromAmount, toAmount, occurredOn}`, or null.
+- `GET /api/rate-hint?from=&to=` returns the latest pair in either direction, `{fromAmount, toAmount, occurredOn}`, or null (B3 adds `on` and `isReal`).
 - BIGINT values return as numbers after a safe-integer check.
 
 ### Client and screens
@@ -413,6 +414,49 @@ Reads:
 - Browser, one journey: opening balance, expense, foreign expense, transfer and void with Undo, checking balances after each.
 
 Build order: V2 and its SQL tests; balances in the accounts read; create and list; update, void and restore; transfer and adjustment; rate hint; screens.
+
+## B3 build design (built, temporary database only)
+
+Archie's design, built by Byte. V3 and B3 are **not applied online**; they need the owner's go-ahead. Release order: database, then API, then website. V1 and V2 are not edited; everything is additive. **[R]** marks design recommendations. The screen spec (Echo) has the wording, English and Thai.
+
+### `V3__rates.sql`
+
+- Same owner-role guard as before; `SET LOCAL lock_timeout = '5s'`, so replacing a view never waits behind a reader: after five seconds the whole run is given up, changes nothing and can be repeated.
+- `app.fx_rates`: `rate_id` (uuid PK `fx_rates_pkey`, made by the client), `currency` (FK to `currencies`, `fx_rates_currency_check` `<> 'THB'`), `rate_on` (date, `>= '2000-01-01'`), `currency_amount` (bigint, 1 to 999999999999), `baht_amount` (bigint, whole baht in satang: 100 to 999999999900 and `% 100 = 0`, `fx_rates_baht_amount_check`), `removed_at`, `version`, times and `created_by`, `updated_by`.
+  - A rate is two whole amounts of one value: 1,000 JPY = 235 THB is `1000` and `23500`. No decimal rate is stored.
+  - Unique index `fx_rates_live_key` on `(currency, rate_on) WHERE removed_at IS NULL`. `guard_update('rate_id','currency','rate_on','created_at','created_by')`; a wrong currency or date is removed and added again. `write_audit('rate_id')`.
+  - Rates are shared: read for any person; insert and update for any writer, so a super user view refuses writes; no DELETE. Column grants limit what the API role can change.
+- `app.rate_pairs` gains a last column `is_real`: true for what was exchanged (entry to account currency, the two lines of a transfer) when the transaction is not an estimate; false for an estimate and for the baht value of an entry in a non-baht account. Confirming an estimate makes its pair real.
+- `app.account_values` (`security_invoker`): `account_id`, `balance`, `baht_value`, `rate_on`, one row per own account. THB account: the balance, no date. Other: the latest live rate, `round(balance * baht_amount / currency_amount)` half away from zero (so debt rounds as credit does); null without a rate or above 9007199254740991.
+- Rates are never created from transactions, and no transaction refers to a rate, so changing a rate changes none.
+
+### API
+
+- `GET /api/rates`: live rates by currency, newest first, no paging; allowed with `as`. `GET /api/accounts` adds `bahtValue` and `rateOn` per own account and `estimateCount` at the top. `GET /api/rate-hint` takes optional `on=YYYY-MM-DD`: the latest real pair on or before it, else the latest other with `isReal: false`. `show=estimates` lists the person's own live estimates.
+- Commands: `rate.create`, `rate.update`, `rate.remove`, `rate.restore` (amounts only on update; removal is undone by restore) and `transaction.confirm` (`{transactionId, confirmed}`, versioned, resends no amount, takes no account lock; the receiver of a transfer gets 403 `not_yours`; a voided transaction 409 `voided`; `confirmed: false` sets the mark again for Undo and is refused with 400 `invalid_request` on `isEstimate` where nothing was exchanged).
+- Refusals: 409 `rate_removed` (with `current`) on updating a removed rate; 409 `rate_exists` (field `rateOn`) for a second live rate on a date; 400 `invalid_request` for THB or unknown currency, a date before 2000 or after the server's UTC date plus one day, an amount outside its limits or a baht amount that is not whole baht, or a used `rateId`; 404 `not_found`; 409 `version_conflict` with `current` (which may show the other person's correction).
+
+### Order of rules for a suggested amount
+
+All amounts are whole smallest units; one rounding, half away from zero, at the end; the website converts, the API never does. For an entry dated D needing an amount in another currency:
+1. Editing: the transaction's own stored pair.
+2. A stored rate dated D or up to 7 days before (`FRESH_DAYS` in `apps/pwa/src/rates.ts`); for a pair without baht both rates must be that fresh.
+3. Otherwise the newer of the latest stored rate on or before D and the person's latest real own pair (the real pair on the same date).
+4. Otherwise an own pair that is not real; otherwise the field stays empty.
+A suggestion that rounds to 0 is left empty. Currency to baht goes straight to whole baht in one step; between two currencies through baht without rounding the baht in between. A prefilled account amount is marked as an estimate wherever the existing rule allows it. An old rate is marked old.
+
+### Screens
+
+- Rates: reached from Settings; one shared list by currency with the latest rate and date; add, correct, remove with Undo; a second rate for the same currency and date replaces the first after saying so. A rate more than 20% from the nearest one is warned about, never blocked. A missing or old rate can also be added inside the entry form. No rates screen in a super view.
+- Accounts: an own non-baht account shows its baht value on its detail screen with the rate and its date, or says there is no rate; no total.
+- Estimates: a count and the list of own live estimates, opened from Transactions; Confirm accepts the amount in one step, or the entry opens to type the real amount; Undo restores the mark. A received transfer is never listed.
+- THB without decimals everywhere (see the owner decision). Each amount is rounded once from its exact value, never from rounded parts. Exact satang show only in the field, its Save button and Correct Balance.
+- Privacy: the rates list holds only what a person typed as a rate; `estimateCount`, `bahtValue` and `rateOn` come from the person's own rows only; the website offers no "save my last pair as a rate". If `/api/rates` fails, entry still works with the own-pair hint.
+
+### Compatibility and tests
+
+- V3 with the old API and website changes nothing they use. New API with the old website only adds fields. New website with the old API is not supported (`/api/rates` would answer 404).
+- Tests: V1 to V3 apply from empty and on V2 data; the live-date rule, limits, immutable currency and date, no DELETE, super-view refusal and audit rows; `account_values` for THB, rated, removed-rate, no-rate and negative balances; transactions and entries unchanged after any rate change; API and browser tests for the commands, the order of rules and the estimates list.
 
 ## Login across the two apps
 

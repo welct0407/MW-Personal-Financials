@@ -1,10 +1,13 @@
 import type {ReactNode} from 'react';
+import {BAHT} from './amount.ts';
 import {ACCOUNT_TYPES, type Account} from './api.ts';
 import {Group} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {type Label, useLanguage} from './language.tsx';
-import {Spoken, useLedger} from './money.tsx';
-import {useSay} from './wording.ts';
+import {dayText, localDay, Spoken, useLedger} from './money.tsx';
+import {RateText} from './Rates.tsx';
+import {daysBetween, isOld, rateOfDay} from './rates.ts';
+import {useSay, useSayParts} from './wording.ts';
 
 /* Accounts with their balances, for one's own and for the view of another person. Nothing here changes anything. */
 
@@ -30,5 +33,15 @@ export function AccountLinks({accounts, address}: {accounts: Account[]; address:
 }
 export function BalanceCard({account}: {account: Account}) {
   const {text, spoken, word} = useLedger().balance(account), say = useSay();
-  return <div className="card balance"><h2>{say('balance')}</h2><p><Spoken text={text} spoken={spoken}/></p>{word && <small>{word}</small>}</div>;
+  return <div className="card balance"><h2>{say('balance')}</h2><p><Spoken text={text} spoken={spoken}/></p>{word && <small>{word}</small>}{account.currency !== BAHT && <Value account={account}/>}</div>;
+}
+/** What the balance is worth in baht, and by which rate. Never "0 THB" for want of one. */
+function Value({account}: {account: Account}) {
+  const {language} = useLanguage(), {about, rates} = useLedger(), say = useSay(), sayParts = useSayParts(), {currency, bahtValue, rateOn} = account;
+  if (rateOn === null) return <small>{say('valueNone', {currency})}</small>;
+  // Not loaded yet, or too large to be exact.
+  if (!rateOn || typeof bahtValue !== 'number') return null;
+  const {text, spoken} = about(bahtValue, account), rate = rateOfDay(rates ?? [], currency, rateOn), old = isOld(rateOn, localDay()), date = dayText(rateOn, language);
+  return <><p className="about"><Spoken text={text} spoken={spoken}/></p>
+    <small className={rate && old ? 'old' : undefined}>{rate ? sayParts(old ? 'valueRateOld' : 'valueRate', {rate: <RateText rate={rate}/>, date, days: String(daysBetween(rateOn, localDay()))}) : say('valueDate', {date})}</small></>;
 }

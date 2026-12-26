@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {randomInt, randomUUID} from 'node:crypto';
 import {expect, type Page, test as base} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
 
@@ -16,6 +16,16 @@ export async function addPerson(language: 'en' | 'th' = 'en', {isSuper = false, 
 export async function setSuper({userId}: Person, isSuper: boolean): Promise<void> {
   const owner = await connectOwner();
   try { await owner.query('UPDATE app.users SET is_super = $2, version = version + 1 WHERE user_id = $1', [userId, isSuper]); } finally { await owner.end(); }
+}
+/** A currency that no other test has a rate for: rates are everybody's, and there is one a day. */
+export async function addCurrency(exponent = 0): Promise<string> {
+  const owner = await connectOwner(), letter = () => String.fromCharCode(65 + randomInt(26));
+  try {
+    for (;;) {
+      const {rows: [added]} = await owner.query(`INSERT INTO app.currencies (code, exponent, name_en, name_th, sort_order) VALUES ($1::text, $2, 'Test ' || $1::text, 'ทดสอบ ' || $1::text, 999) ON CONFLICT DO NOTHING RETURNING code`, [letter() + letter() + letter(), exponent]);
+      if (added) return added.code;
+    }
+  } finally { await owner.end(); }
 }
 /** Categories are shared by everyone, and accounts are counted in the database, so each test uses its own names. */
 export const unique = (name: string) => `${name} ${randomUUID().slice(0, 8)}`;

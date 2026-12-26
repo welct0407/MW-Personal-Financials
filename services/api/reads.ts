@@ -5,6 +5,7 @@ import type {User} from './people.ts';
 
 export const ACCOUNT_COLUMNS = 'account_id AS "accountId", name, account_type AS "accountType", owner_user_id AS "ownerUserId", currency, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
 export const CATEGORY_COLUMNS = 'category_id AS "categoryId", kind, name_en AS "nameEn", name_th AS "nameTh", sort_order AS "sortOrder", archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
+export const RATE_COLUMNS = 'rate_id AS "rateId", currency, to_char(rate_on, \'YYYY-MM-DD\') AS "rateOn", currency_amount AS "currencyAmount", baht_amount AS "bahtAmount", removed_at AS "removedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
 // For use where the table is not renamed: the entries are looked up by its own name. Whoever receives a transfer gets only
 // the line in their own account, by row policy. Whoever sent it gets the other person's account by name, because their own
 // list does not have it.
@@ -37,16 +38,25 @@ export const readSession: Read = async (client, user, query) => {
 /**
  * The person's own accounts. Archived ones are included; the app filters them. They come with what happened in them: the
  * balance, whether there is an opening balance, and the last use, to offer the likely account first. Last use goes by when
- * the person entered something, so a back-dated entry counts as recent, and money sent by someone else does not count.
+ * the person entered something, so a back-dated entry counts as recent, and money sent by someone else does not count. The
+ * value in baht goes by the latest rate, of the day in rateOn, and is null without one. With them comes how many of the
+ * person's own entries still have an estimated amount.
  */
 export const readAccounts: Read = async (client, _user, query) => {
   only(query);
-  return {accounts: (await client.query(`
-    SELECT ${ACCOUNT_COLUMNS}, coalesce(balance, 0) AS balance, latest AS "lastUsedAt", coalesce(opening, false) AS "hasOpening"
-    FROM app.accounts LEFT JOIN app.account_balances USING (account_id) LEFT JOIN (
+  const {rows: accounts} = await client.query(`
+    SELECT ${ACCOUNT_COLUMNS}, balance, baht_value AS "bahtValue", to_char(rate_on, 'YYYY-MM-DD') AS "rateOn", latest AS "lastUsedAt", coalesce(opening, false) AS "hasOpening"
+    FROM app.accounts JOIN app.account_values USING (account_id) LEFT JOIN (
       SELECT e.account_id, max(t.created_at) FILTER (WHERE t.kind NOT IN ('opening', 'adjustment')) AS latest, bool_or(t.kind = 'opening') AS opening
       FROM app.entries e JOIN app.transactions t USING (transaction_id) WHERE t.voided_at IS NULL AND t.owner_user_id = app.person() GROUP BY e.account_id) used USING (account_id)
-    WHERE owner_user_id = app.person() ORDER BY lower(name), account_id`)).rows};
+    ORDER BY lower(name), account_id`);
+  const {rows: [{estimateCount}]} = await client.query(`SELECT count(*)::int AS "estimateCount" FROM app.transactions WHERE ${SHOW.get('estimates')}`);
+  return {accounts, estimateCount};
+};
+/** What people wrote down as the rate of a day, the newest first for each currency. */
+export const readRates: Read = async (client, _user, query) => {
+  only(query);
+  return {rates: (await client.query(`SELECT ${RATE_COLUMNS} FROM app.fx_rates WHERE removed_at IS NULL ORDER BY currency, rate_on DESC`)).rows};
 };
 /**
  * Another person's accounts, to choose where money is sent. There is nothing here about what happens in them. A super user,
@@ -111,14 +121,21 @@ export const readTransactions: Read = async (client, _user, query) => {
   };
 };
 
-/** What the last exchange between two currencies came to, as two amounts, or null when there was none. */
+/**
+ * What the last exchange between two currencies came to, as two amounts, or null when there was none. With a day in `on` it
+ * is the last one up to that day, and says whether it is real: one that is not, because it was estimated or only valued,
+ * is given when there is no other.
+ */
 export const readRateHint: Read = async (client, _user, query) => {
-  const {from, to} = only(query, 'from', 'to');
+  const {from, to, on} = only(query, 'from', 'to', 'on');
   if (!isCurrency(from)) throw invalid('from');
   if (!isCurrency(to)) throw invalid('to');
+  if (on !== undefined && !isDate(on)) throw invalid('on');
+  const [more, until, first] = on === undefined ? ['', '', ''] : [', is_real AS "isReal"', 'AND occurred_on <= $3', 'is_real DESC,'];
   const {rows: [hint = null]} = await client.query(`
     SELECT CASE WHEN from_currency = $1 THEN from_amount ELSE to_amount END AS "fromAmount", CASE WHEN from_currency = $1 THEN to_amount ELSE from_amount END AS "toAmount",
-      to_char(occurred_on, 'YYYY-MM-DD') AS "occurredOn"
-    FROM app.rate_pairs WHERE (from_currency = $1 AND to_currency = $2) OR (from_currency = $2 AND to_currency = $1) ORDER BY occurred_on DESC, created_at DESC LIMIT 1`, [from, to]);
+      to_char(occurred_on, 'YYYY-MM-DD') AS "occurredOn"${more}
+    FROM app.rate_pairs WHERE ((from_currency = $1 AND to_currency = $2) OR (from_currency = $2 AND to_currency = $1)) ${until}
+    ORDER BY ${first} occurred_on DESC, created_at DESC LIMIT 1`, on === undefined ? [from, to] : [from, to, on]);
   return hint;
 };

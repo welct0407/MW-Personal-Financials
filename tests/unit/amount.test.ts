@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {convert, MAX_UNITS, marksOf, readAmount, settleAmount, toAmount, writeAmount} from '../../apps/pwa/src/amount.ts';
+import {convert, MAX_UNITS, marksOf, readAmount, settleAmount, shownUnits, toAmount, writeAmount, writeShort} from '../../apps/pwa/src/amount.ts';
 
 const of = (locale: string) => marksOf(new Intl.NumberFormat(locale, {numberingSystem: 'latn'}).formatToParts(12_345.6));
 const dot = of('en-US'), comma = of('de-DE'), space = of('fr-FR');
@@ -95,4 +95,10 @@ test('a converted amount is rounded half up, exactly', () => {
     const [units, from, to] = [index * 7_919 % 99_991, index * 104_729 % 9_973 + 1, index * 1_299_709 % 99_989], result = convert(units, from, to);
     if (result !== null) assert.ok(2 * Math.abs(result * from - units * to) <= from, `${units} ${from} ${to}`);
   }
+});
+test('baht is shown whole, a half going away from zero, and other currencies as they are', () => {
+  const cases = [[49, 0], [-49, 0], [50, 100], [-50, -100], [123_460, 123_500], [-123_450, -123_500], [12_000, 12_000], [0, 0], [Number.MAX_SAFE_INTEGER, 9_007_199_254_741_000]];
+  for (const [units, shown] of cases) assert.ok(Object.is(shownUnits(units, 'THB'), shown), `${units}`);
+  assert.deepEqual([shownUnits(1_249, 'USD'), shownUnits(-7, 'JPY')], [1_249, -7]);
+  assert.deepEqual([writeShort(12_000, 2, dot), writeShort(12_050, 2, dot), writeShort(120_000, 2, comma), writeShort(1_000, 0, dot), toAmount(12_000, 2, dot, true).text, toAmount(12_000, 2, dot).text], ['120', '120.50', '1.200', '1,000', '120', '120.00']);
 });

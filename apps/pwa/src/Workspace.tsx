@@ -7,25 +7,27 @@ import {BalanceSheet} from './BalanceSheet.tsx';
 import {Categories} from './Categories.tsx';
 import {returnFocus} from './dialogs.tsx';
 import {EntrySheet} from './EntrySheet.tsx';
+import {Estimates} from './Estimates.tsx';
 import {Trouble} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {Manage} from './Manage.tsx';
 import {LedgerContext, useLedger} from './money.tsx';
-import {ReceivedSheet, restoring, type Sheets, Transactions} from './Transactions.tsx';
+import {Rates, RateSheet, RateText} from './Rates.tsx';
+import {ReceivedSheet, restoring, type Sheets, TO_CONFIRM, Transactions} from './Transactions.tsx';
 import {rowOf, Settings} from './Settings.tsx';
 import {type Saving, SessionContext, useSaving, useSession} from './session.tsx';
 import {type Place, placeFromHash, pushed, tabs} from './screens.ts';
 import {useTitleCollapsed} from './title.ts';
 import {View} from './View.tsx';
-import {useSay} from './wording.ts';
+import {useSay, useSayParts} from './wording.ts';
 
 /** What was just done. It stays until the person does something else or goes to another screen than the one it is for. */
-type Message = ({text: string} | {deleted: Transaction} | {archived: Account} | {opened: Opened}) & {on: string};
+type Message = ({text: ReactNode} | {deleted: Transaction} | {archived: Account} | {opened: Opened}) & {on: string};
 
 /** The signed-in person's app or, for a super user who opened one, the view of someone else, which takes its place. */
 export function Workspace({update}: {update: ReactNode}) {
-  const session = useSession(), {user, people, currencies, accounts, categories, read, watch, refresh} = session, say = useSay();
+  const session = useSession(), {user, people, currencies, accounts, categories, rates: {list: rates}, read, watch, refresh} = session, say = useSay();
   const [place, setPlace] = useState(() => placeFromHash(location.hash)), [message, setMessage] = useState<Message | null>(null);
   // Whom the view or the management of accounts is about. No address says so: after a reload the person is in Settings.
   const [viewing, setViewing] = useState<Person | null>(null), [managing, setManaging] = useState<Person | null>(null);
@@ -68,10 +70,10 @@ export function Workspace({update}: {update: ReactNode}) {
   };
   const names = Object.fromEntries([user, ...people].map(person => [person.userId, person.displayName]));
   if (place.view && viewing && !lost) return <SessionContext value={null}>
-    <View key={viewing.userId} person={viewing} place={place.view} ledger={{userId: viewing.userId, names, currencies, categories}} read={read} watch={again => watch(record => {if (!record) again()})}
+    <View key={viewing.userId} person={viewing} place={place.view} ledger={{userId: viewing.userId, names, currencies, categories, rates}} read={read} watch={again => watch(record => {if (!record) again()})}
       exit={() => location.replace('#settings')} ended={() => end('viewEnded', viewing)}/>
   </SessionContext>;
-  return <LedgerContext value={{userId: user.userId, names, currencies, accounts, categories}}>
+  return <LedgerContext value={{userId: user.userId, names, currencies, accounts, categories, rates}}>
     <Own update={update} place={nobody ? {...place, pushed: 'settings', view: undefined} : place} managing={lost ? null : managing} go={go} ended={person => end('manageEnded', person)} cameFrom={cameFrom} message={message} setMessage={setMessage} currency={currency} language={language}/>
   </LedgerContext>;
 }
@@ -82,10 +84,10 @@ type OwnProps = {
 };
 /** The top bar, the four tabs, the screen that is open and what stands over it. */
 function Own({update, place, managing, go, ended, cameFrom, message, setMessage, currency, language}: OwnProps) {
-  const {t} = useLanguage(), say = useSay(), {accounts, outdated, refresh} = useSession(), {money} = useLedger();
-  const [sheet, setSheet] = useState<Sheets | null>(null), [addingCategory, setAddingCategory] = useState(false);
+  const {t} = useLanguage(), say = useSay(), sayParts = useSayParts(), {accounts, outdated, refresh} = useSession(), {savedText} = useLedger();
+  const [sheet, setSheet] = useState<Sheets | null>(null), [addingCategory, setAddingCategory] = useState(false), [addingRate, setAddingRate] = useState(false);
   const {bar, title, collapsed} = useTitleCollapsed(), unsaved = [currency, language].find(({problem}) => problem);
-  const heading = useRef<HTMLHeadingElement>(null), main = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null), main = useRef<HTMLElement>(null), before = useRef<string | null>(null);
   const index = tabs.findIndex(tab => tab.id === place.tab), tab = tabs[index];
   const live = accounts.filter(account => !account.archivedAt), account = place.pushed === 'account' ? live.find(item => item.accountId === place.accountId) : undefined, missing = place.pushed === 'account' && !account;
   // An account that is archived, or is not one's own, has no screen.
@@ -98,13 +100,15 @@ function Own({update, place, managing, go, ended, cameFrom, message, setMessage,
   useEffect(() => {
     setSheet(null);
     setAddingCategory(false);
+    setAddingRate(false);
     // A refused setting was read here or on the last screen. One without an answer stays until it is settled.
     currency.clear();
     language.clear();
     scrollTo(0, 0);
     main.current?.scrollTo(0, 0);
-    const row = id === 'settings' && cameFrom.current ? document.getElementById(cameFrom.current) : null;
+    const opener = id === 'settings' ? cameFrom.current : id === 'transactions' && before.current === 'estimates' ? TO_CONFIRM : null, row = opener ? document.getElementById(opener) : null;
     if (id === 'settings') cameFrom.current = null;
+    before.current = id;
     if (row) row.focus();
     // A link that has gone with its screen leaves the focus nowhere.
     else if (document.activeElement === document.body) heading.current?.focus({preventScroll: true});
@@ -120,11 +124,11 @@ function Own({update, place, managing, go, ended, cameFrom, message, setMessage,
   const close = () => setSheet(null);
   const saved = ({originalAmount, originalCurrency, entries: [line]}: Transaction) => {
     const code = accounts.find(item => item.accountId === line.accountId)?.currency ?? '';
-    show({text: say('saved', {amount: originalAmount !== null && originalCurrency ? money(originalAmount, originalCurrency) : money(Math.abs(line.amount), code)}), on: here});
+    show({text: originalAmount !== null && originalCurrency ? savedText(originalAmount, originalCurrency) : savedText(Math.abs(line.amount), code), on: here});
   };
   const deleted = (record: Transaction) => show({deleted: record, on: here});
   const opened = (result: Opened) => {
-    if (result.saved) return show({text: say('saved', {amount: money(result.amount, result.currency)}), on: here});
+    if (result.saved) return show({text: savedText(result.amount, result.currency), on: here});
     show({opened: result, on: `#account/${result.accountId}`});
     location.hash = `#account/${result.accountId}`;
   };
@@ -138,6 +142,7 @@ function Own({update, place, managing, go, ended, cameFrom, message, setMessage,
         {!inside && <a className="round-button" href="#settings" aria-label={t('Settings', 'การตั้งค่า')}><Icon name="settings"/></a>}
         {account && <button className="secondary-button" type="button" onClick={() => open({sheet: 'account', account})}>{say('editAccount')}</button>}
         {id === 'categories' && <button className="round-button" type="button" aria-label={t('Add Category', 'เพิ่มหมวดหมู่')} onClick={() => setAddingCategory(true)}><Icon name="add"/></button>}
+        {id === 'rates' && <button className="round-button" type="button" aria-label={say('addRate')} onClick={() => flushSync(() => setAddingRate(true))}><Icon name="add"/></button>}
         {adds && <button className="primary-button add-button" type="button" aria-label={say('addTransaction')} onClick={add}><Icon name="add"/></button>}
       </div>
     </header>
@@ -163,6 +168,8 @@ function Own({update, place, managing, go, ended, cameFrom, message, setMessage,
         {account && <AccountDetail account={account} open={open}/>}
         {id === 'settings' && <Settings currency={currency} chosen={language} go={go}/>}
         {id === 'categories' && <Categories adding={addingCategory} setAdding={setAddingCategory}/>}
+        {id === 'rates' && <Rates adding={addingRate} setAdding={setAddingRate}/>}
+        {id === 'estimates' && <Estimates saved={saved} deleted={deleted} clear={() => show(null)}/>}
         {id === 'manage' && managing && <Manage key={managing.userId} person={managing} ended={() => ended(managing)}/>}
         {!inside && tab.empty && <p className="card empty-state">{t(...tab.empty)}</p>}
         {!inside && <footer>{__APP_NAME__} · {__APP_VERSION__}</footer>}
@@ -171,6 +178,7 @@ function Own({update, place, managing, go, ended, cameFrom, message, setMessage,
     {sheet?.sheet === 'entry' && <EntrySheet transaction={sheet.transaction} accountId={sheet.accountId} close={close} saved={saved} deleted={deleted}/>}
     {sheet?.sheet === 'balance' && <BalanceSheet mode={sheet.mode} account={sheet.account} transaction={sheet.transaction} close={close} saved={saved} deleted={deleted}/>}
     {sheet?.sheet === 'account' && <AccountSheet account={sheet.account ?? null} hint={sheet.hint} close={close} archived={record => show({archived: record, on: '#accounts'})} opened={opened}/>}
+    {sheet?.sheet === 'rate' && <RateSheet rate={null} currency={sheet.currency} close={close} saved={rate => show({text: sayParts('rateSaved', {rate: <RateText rate={rate}/>}), on: here})}/>}
     {sheet?.sheet === 'received' && <ReceivedSheet transaction={sheet.transaction} close={close}/>}
   </div>;
 }
@@ -192,10 +200,10 @@ function Deleted({transaction, restored}: {transaction: Transaction; restored: (
 }
 /** The account is there without its opening balance. Whether that was saved is not known when there was no answer. */
 function OpeningFailed({opened, saved}: {opened: Opened; saved: (text: string) => void}) {
-  const {t} = useLanguage(), say = useSay(), {money} = useLedger(), saving = useSaving(), {command, amount, currency} = opened;
+  const {t} = useLanguage(), say = useSay(), {savedText} = useLedger(), saving = useSaving(), {command, amount, currency} = opened;
   return <div className="card notice">
     <p>{say('openingFailed')}</p>
-    {command && !saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save(command, () => {saved(say('saved', {amount: money(amount, currency)})); returnFocus()})}>{t('Try Again', 'ลองอีกครั้ง')}</button>}
+    {command && !saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save(command, () => {saved(savedText(amount, currency)); returnFocus()})}>{t('Try Again', 'ลองอีกครั้ง')}</button>}
     <Trouble saving={saving}/>
   </div>;
 }

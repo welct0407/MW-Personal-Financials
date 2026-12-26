@@ -7,9 +7,12 @@ export type Person = {userId: string; displayName: string; canView: boolean};
 export type Viewer = {displayName: string};
 export type Currency = {code: string; exponent: number; nameEn: string; nameTh: string};
 export const ACCOUNT_TYPES = ['cash', 'bank', 'card', 'loan', 'other'] as const;
-/** One's own account. The balance and the use come with the list only, not with the answer to a change. */
+/**
+ * One's own account. The balance, its value in baht and the use come with the list only, not with the answer to a change.
+ * The value goes by the latest rate, which is of the day in rateOn; it is null without one.
+ */
 export type Account = {accountId: string; name: string; accountType: (typeof ACCOUNT_TYPES)[number]; ownerUserId: string; currency: string; archivedAt: string | null; version: number;
-  balance?: number; lastUsedAt?: string | null; hasOpening?: boolean};
+  balance?: number; bahtValue?: number | null; rateOn?: string | null; lastUsedAt?: string | null; hasOpening?: boolean};
 /** An account of someone else: enough to send money to. A super user also gets what a change needs. */
 export type OtherAccount = Pick<Account, 'accountId' | 'name' | 'accountType' | 'currency'> & Partial<Pick<Account, 'archivedAt' | 'version'>>;
 export type Kind = 'expense' | 'income';
@@ -24,9 +27,11 @@ export type Entry = {lineNo: number; accountId: string; amount: number; accountN
 export type Transaction = {transactionId: string; kind: TransactionKind; ownerUserId: string; counterpartyUserId: string | null; occurredOn: string; categoryId: string | null; originalCurrency: string | null; originalAmount: number | null; bahtAmount: number | null;
   isEstimate: boolean; note: string | null; voidedAt: string | null; version: number; createdAt: string; entries: Entry[]};
 export type TransactionPage = {transactions: Transaction[]; nextCursor: string | null};
-/** The last exchange between two currencies, as two amounts. */
-export type RateHint = {fromAmount: number; toAmount: number; occurredOn: string};
+/** What someone wrote down as the rate of a day: two amounts of the same value, the second in whole baht. Both people share it. */
+export type Rate = {rateId: string; currency: string; rateOn: string; currencyAmount: number; bahtAmount: number; removedAt: string | null; version: number};
+/** The last exchange between two currencies, as two amounts. Asked for up to a day, it says whether money really changed hands so. */
+export type RateHint = {fromAmount: number; toAmount: number; occurredOn: string; isReal?: boolean};
 
 export type Change = {operation: string; data: Record<string, string | number | boolean | null>; expectedVersion?: number};
 export type Command = Change & {requestId: string};
-export type Changed = User | Account | Category | Transaction;
+export type Changed = User | Account | Category | Transaction | Rate;

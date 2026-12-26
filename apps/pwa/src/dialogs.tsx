@@ -24,7 +24,9 @@ function useModal(dismiss: () => void, first: string): RefObject<HTMLDialogEleme
     const active = document.activeElement, opener = active instanceof HTMLElement && active !== document.body ? active : tapped;
     const show = () => {
       node.showModal();
-      (node.querySelector<HTMLElement>(first) ?? node.querySelector('h2'))?.focus({preventScroll: true});
+      const target = node.querySelector<HTMLElement>(first) ?? node.querySelector('h2');
+      target?.focus({preventScroll: true});
+      if (target instanceof HTMLInputElement && target.dataset.first === 'all') target.select();
     };
     const cancel = (event: Event) => {event.preventDefault(); latest.current()};
     // Browsers let a second Escape close a dialog whatever the page says. Then it opens again, and the choice is asked for.

@@ -1,14 +1,20 @@
 import {createContext, useContext, useEffect, useRef, useState} from 'react';
-import {type Account, type Category, type Change, type Changed, type Command, type Currency, callApi, type Person, Problem, type User, type Viewer} from './api.ts';
+import {type Account, type Category, type Change, type Changed, type Command, type Currency, callApi, type Person, Problem, type Rate, type User, type Viewer} from './api.ts';
 import type {Translate} from './language.tsx';
 import type {Identity} from './sign-in.ts';
+import {words} from './wording.ts';
 
-export type Data = {user: User; people: Person[]; viewers: Viewer[]; currencies: Currency[]; accounts: Account[]; categories: Category[]};
+export type Data = {user: User; people: Person[]; viewers: Viewer[]; currencies: Currency[]; accounts: Account[]; categories: Category[]; /** The person's own entries with an estimated amount. */ estimateCount: number};
 /** Hears of a record that was saved or found changed, or null when anything may have changed. */
 type Listener = (record: Changed | null) => void;
 export type Session = Data & {
   send: (command: Command) => Promise<Changed>;
   read: <T>(path: string) => Promise<T>;
+  /**
+   * Everybody's rates, null until they are there. They come apart from everything else, because without them the app only
+   * suggests less. `failed` is about the last time they were asked for.
+   */
+  rates: {list: Rate[] | null; failed: boolean; load: () => Promise<void>};
   /** Looks again at everything on the screen. */
   refresh: () => void;
   /** Calls the listener until the returned function is called. */
@@ -31,10 +37,10 @@ function merge<T extends {version: number}>(known: T[], next: T[], id: (item: T)
   for (const item of next) all.set(id(item), newer(all.get(id(item)) ?? item, item));
   return [...all.values()];
 }
-const accountId = (item: Account) => item.accountId, categoryId = (item: Category) => item.categoryId;
+const accountId = (item: Account) => item.accountId, categoryId = (item: Category) => item.categoryId, rateId = (item: Rate) => item.rateId;
 /** The answer to a change has no balance, so the known one stays until the list is loaded again. */
 function withRecord(data: Data, record: Changed): Data {
-  if ('transactionId' in record) return data;
+  if ('transactionId' in record || 'rateId' in record) return data;
   // A super user also changes accounts of others, which are not in this list.
   if ('accountId' in record) return record.ownerUserId !== data.user.userId ? data : {...data, accounts: merge(data.accounts, [{...data.accounts.find(item => item.accountId === record.accountId), ...record}], accountId)};
   if ('categoryId' in record) return {...data, categories: merge(data.categories, [record], categoryId)};
@@ -49,6 +55,7 @@ export function useSessionData(origin: string, identity: Identity, ended: () => 
   const [data, setData] = useState<Data | null>(null);
   const [state, setState] = useState<'loading' | 'not_allowed' | 'unavailable'>('loading');
   const [outdated, setOutdated] = useState(false);
+  const [rates, setRates] = useState<{list: Rate[] | null; failed: boolean}>({list: null, failed: false}), latestRates = useRef(0);
   const loadedAt = useRef(0), open = useRef(true), latest = useRef(0), listeners = useRef(new Set<Listener>());
   const tell = (record: Changed | null) => {for (const listener of listeners.current) listener(record)};
 
@@ -60,19 +67,28 @@ export function useSessionData(origin: string, identity: Identity, ended: () => 
       throw error;
     }
   };
-  /** Loads everything again. Balances have no version, so only the answer to the latest question counts. */
+  /** The list decides which rates there are; of one that is there, a later version is already known here at times. */
+  const loadRates = async () => {
+    if (!open.current) return;
+    const turn = ++latestRates.current;
+    try {
+      const {rates: list} = await call<{rates: Rate[]}>('/api/rates');
+      if (turn === latestRates.current) setRates(known => ({list: list.map(rate => newer(known.list?.find(item => item.rateId === rate.rateId) ?? rate, rate)), failed: false}));
+    } catch { if (turn === latestRates.current) setRates(known => ({...known, failed: true})); }
+  };
+  /** Loads everything again but the rates. Balances have no version, so only the answer to the latest question counts. */
   const load = async (afterSaving = false) => {
     if (!open.current) return;
     const turn = ++latest.current;
     loadedAt.current = Date.now();
     try {
-      const [session, {accounts}, {categories}] = await Promise.all([
-        call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts'>>('/api/accounts'), call<Pick<Data, 'categories'>>('/api/categories')]);
+      const [session, {accounts, estimateCount}, {categories}] = await Promise.all([
+        call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts' | 'estimateCount'>>('/api/accounts'), call<Pick<Data, 'categories'>>('/api/categories')]);
       if (turn !== latest.current) return;
       setOutdated(false);
-      const counted = (item: Account): Account => {const now = accounts.find(each => each.accountId === item.accountId); return now ? {...item, balance: now.balance, lastUsedAt: now.lastUsedAt, hasOpening: now.hasOpening} : item};
-      setData(known => known ? {...session, user: newer(known.user, session.user), accounts: merge(known.accounts, accounts, accountId).map(counted), categories: merge(known.categories, categories, categoryId)}
-        : {...session, accounts, categories});
+      const counted = (item: Account): Account => {const now = accounts.find(each => each.accountId === item.accountId); return now ? {...item, balance: now.balance, bahtValue: now.bahtValue, rateOn: now.rateOn, lastUsedAt: now.lastUsedAt, hasOpening: now.hasOpening} : item};
+      setData(known => known ? {...session, estimateCount, user: newer(known.user, session.user), accounts: merge(known.accounts, accounts, accountId).map(counted), categories: merge(known.categories, categories, categoryId)}
+        : {...session, estimateCount, accounts, categories});
     } catch {
       if (turn !== latest.current) return;
       if (afterSaving) setOutdated(true);
@@ -80,26 +96,31 @@ export function useSessionData(origin: string, identity: Identity, ended: () => 
       setState(now => now === 'not_allowed' ? now : 'unavailable');
     }
   };
-  const refresh = () => {void load(); tell(null)};
+  const refresh = () => {void load(); void loadRates(); tell(null)};
   const latestLoad = useRef(load), latestRefresh = useRef(refresh);
   latestLoad.current = load;
   latestRefresh.current = refresh;
   useEffect(() => {
     open.current = true;
-    void latestLoad.current();
+    latestRefresh.current();
     // The other person may have changed something while the app was in the background.
     const returned = () => {if (document.visibilityState === 'visible' && Date.now() - loadedAt.current > REFRESH_AFTER_MS) latestRefresh.current()};
     document.addEventListener('visibilitychange', returned);
     return () => {open.current = false; document.removeEventListener('visibilitychange', returned)};
   }, []);
 
-  if (!data) return {state, reload: () => {setState('loading'); void load()}};
+  if (!data) return {state, reload: () => {setState('loading'); refresh()}};
   const send = async (command: Command): Promise<Changed> => {
     try {
       const {record} = await call<{record: Changed}>('/api/commands', command);
       setData(known => known && withRecord(known, record));
       tell(record);
-      if ('transactionId' in record) void latestLoad.current(true);
+      if ('rateId' in record) {
+        setRates(known => ({...known, list: known.list && merge(known.list, [record], rateId)}));
+        void loadRates();
+      }
+      // A rate changes no balance, only what it is worth.
+      if ('transactionId' in record || 'rateId' in record) void latestLoad.current(true);
       return record;
     } catch (error) {
       // What was to be changed is out of reach, perhaps because a role has gone.
@@ -107,12 +128,13 @@ export function useSessionData(origin: string, identity: Identity, ended: () => 
       if (error instanceof Problem && error.current) {
         const {current} = error;
         setData(known => known && withRecord(known, current));
+        if ('rateId' in current) setRates(known => ({...known, list: known.list && merge(known.list, [current], rateId)}));
         tell(current);
       }
       throw error;
     }
   };
-  return {state: 'ready', session: {...data, send, read: call, refresh, outdated, watch: listener => {listeners.current.add(listener); return () => {listeners.current.delete(listener)}}}};
+  return {state: 'ready', session: {...data, rates: {...rates, load: loadRates}, send, read: call, refresh, outdated, watch: listener => {listeners.current.add(listener); return () => {listeners.current.delete(listener)}}}};
 }
 
 export type Saving = {
@@ -165,13 +187,15 @@ export function useSaving(): Saving {
   };
 }
 
-/** The transaction was deleted meanwhile, so there is nothing left to change. */
-export const isDeleted = ({code, current}: Pick<Problem, 'code' | 'current'>): boolean => code === 'voided' || (code === 'version_conflict' && current !== undefined && 'transactionId' in current && current.voidedAt !== null);
+/** The transaction or the rate was deleted meanwhile, so there is nothing left to change. */
+export const isDeleted = ({code, current}: Pick<Problem, 'code' | 'current'>): boolean => code === 'voided' || code === 'rate_removed'
+  || (code === 'version_conflict' && current !== undefined && (('transactionId' in current && current.voidedAt !== null) || ('rateId' in current && current.removedAt !== null)));
 /** What happened and what to do about it. */
 export function problemText({unknown, code, field, current}: Problem, t: Translate): string {
   if (unknown) return t('No reply. Try again: it will not be saved twice.', 'ไม่ได้รับการตอบกลับ ลองอีกครั้งได้ ระบบจะไม่บันทึกซ้ำ');
   if (isDeleted({code, current})) return t('Deleted on another device.', 'รายการนี้ถูกลบจากอุปกรณ์อื่น');
   if (code === 'version_conflict') return t('Changed on another device.', 'มีการแก้ไขจากอุปกรณ์อื่น');
+  if (code === 'rate_exists') return t(...words.rateTaken);
   if (code === 'name_taken') return t('Choose a name not already in use.', 'ชื่อนี้มีอยู่แล้ว โปรดใช้ชื่ออื่น');
   if (code === 'opening_exists') return t('This account already has an opening balance.', 'บัญชีนี้มียอดเริ่มต้นแล้ว');
   if (code === 'no_change') return t('The balance is already correct.', 'ยอดตรงอยู่แล้ว');

@@ -11,7 +11,7 @@ import {apiSettings, connectOwner} from './connections.ts';
 export type Row = Record<string, string | number | boolean | null>;
 export type Transaction = Row & {entries: {lineNo: number; accountId: string; amount: number}[]};
 export type Body = Record<'code' | 'field', string | undefined> & Record<'record' | 'current', Transaction> & Record<'user' | 'viewing', Row>
-  & Record<'accounts' | 'categories' | 'people' | 'viewers' | 'currencies', Row[]> & {transactions: Transaction[]; nextCursor: string | null; replayed?: boolean};
+  & Record<'accounts' | 'categories' | 'rates' | 'people' | 'viewers' | 'currencies', Row[]> & {transactions: Transaction[]; nextCursor: string | null; replayed?: boolean; estimateCount: number};
 export type Answer = {status: number; body: Body};
 
 /** The real API on a free port with the test database. The test files run side by side, so each uses its own emails. */

@@ -19,8 +19,10 @@ export const pushed: Record<PushedId, {label: Label; back: string | null}> = {
   categories: {label: ['Categories', 'หมวดหมู่'], back: 'settings'},
   account: {label: words.account, back: 'accounts'},
   manage: {label: words.accounts, back: 'settings'},
+  rates: {label: words.rates, back: 'settings'},
+  estimates: {label: words.estimates, back: 'transactions'},
 };
-export type PushedId = 'settings' | 'categories' | 'account' | 'manage';
+export type PushedId = 'settings' | 'categories' | 'account' | 'manage' | 'rates' | 'estimates';
 /** The view of another person: which of its screens, and in which of their accounts. */
 export type ViewPlace = {screen: 'accounts' | 'transactions' | 'account'; accountId?: string};
 export type Place = {hash: string; tab: string; pushed: PushedId | null; accountId?: string; view?: ViewPlace};
@@ -32,5 +34,5 @@ export function placeFromHash(hash: string, tab = tabs[0].id): Place {
   const [id, next, last] = hash.slice(1).split('/');
   if (id === 'view') return {hash, tab, pushed: 'settings', view: next === 'account' && last ? {screen: 'account', accountId: last} : {screen: next === 'transactions' ? 'transactions' : 'accounts'}};
   if (id === 'account') return next ? {hash, tab: 'accounts', pushed: 'account', accountId: next} : {hash, tab: 'accounts', pushed: null};
-  return isPushed(id) ? {hash, tab, pushed: id} : {hash, tab: isTab(id) ? id : tabs[0].id, pushed: null};
+  return isPushed(id) ? {hash, tab: id === 'estimates' ? 'transactions' : tab, pushed: id} : {hash, tab: isTab(id) ? id : tabs[0].id, pushed: null};
 }
