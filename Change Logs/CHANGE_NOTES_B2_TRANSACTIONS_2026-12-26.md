@@ -19,7 +19,11 @@ Build batch B2 as approved by the owner on 26 December 2026: opening balances, i
 | `npm run build:prod` | Passed |
 | `npm run test:db` | 68 of 68 |
 | `npm run test:e2e` | 45 of 45, desktop Chromium |
-| GitHub run (including WebKit) | Started after this commit; the result is recorded with the next push |
+| GitHub run 51984744332 on `d9df0e6` (including WebKit) | `check` and `database` passed; `e2e` 160 passed, 8 failed: one test, "the largest amounts are never split or cut", in both languages and all four browser setups |
+| That test after the fix, with the same wide font, Chromium and WebKit | 8 of 8 |
+| GitHub run on the fix | Recorded with the next push |
+
+The failure: at 320 px wide, the largest amount was 10 px wider than its field with the wider font on GitHub's machine. Amounts of 15 characters or more are now slightly smaller there.
 
 ## Independent review (Chase, screens)
 No High or Medium defects. Covered:
