@@ -1,44 +1,108 @@
-/* Phone: tab bar at the bottom. From 768 px (iPad and browser): sidebar on the left. */
-:root {
-  color-scheme: light dark;
-  --ground: light-dark(#f2f2f7, #000);
-  --surface: light-dark(#fff, #1c1c1e);
-  --label: light-dark(#1c1c1e, #f2f2f7);
-  --label-secondary: light-dark(#5f5f64, #aeaeb2);
-  --line: light-dark(#d1d1d6, #38383a);
-  --accent: light-dark(#0f766e, #5eead4);
-  font-size: 106.25%; /* 17px at the browser's default size */
-  color: var(--label);
-  background: var(--ground);
-  -webkit-text-size-adjust: 100%;
-}
-/* iPhone and iPad: follow the system Text Size setting. It also sets the family and line height, so those come after it. */
-@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
-  /* biome-ignore lint/a11y/useGenericFontNames: a system text style keyword; the family list is set just below */
-  :root { font: -apple-system-body; }
-}
-:root { font-family: -apple-system, system-ui, "Segoe UI", sans-serif; line-height: 1.5; }
+/* The shell. Up to 1050 px (iPhone, iPad upright): a large title and a floating tab bar. From 1051 px (iPad sideways and
+   browser): a sidebar. Values from the MW Credit App's live-style.css and glass.css (R247). */
+:root { font-family: -apple-system, system-ui, "Segoe UI", sans-serif; line-height: 1.5; color: var(--label); background: var(--bg-grouped); }
 * { box-sizing: border-box; }
-body { margin: 0; }
-.app { min-height: 100dvh; }
-main { padding: calc(24px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); max-width: 60rem; }
-h1 { margin: 0 0 16px; font-size: 2rem; line-height: 1.2; }
-.empty { margin: 0; padding: 32px 16px; border-radius: 12px; background: var(--surface); color: var(--label-secondary); text-align: center; }
-.update { margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: var(--surface); }
-button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--accent); font: inherit; }
-footer { margin-top: 24px; color: var(--label-secondary); font-size: .8rem; text-align: center; }
-nav { position: fixed; inset: auto 0 0; z-index: 1; display: flex; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-top: 1px solid var(--line); background: var(--surface); }
-.brand { display: none; margin: 0; }
-nav a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; padding: 6px 2px; color: var(--label-secondary); font-size: min(.72rem, 13px); text-decoration: none; }
-nav a[aria-current] { color: var(--accent); font-weight: 600; }
-nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-nav a:focus-visible { outline-offset: -3px; }
-@media (min-width: 768px) {
-  .app { display: grid; grid-template-columns: calc(220px + env(safe-area-inset-left)) 1fr; }
-  nav { position: sticky; inset: 0 auto auto; height: 100dvh; flex-direction: column; gap: 4px; padding: calc(24px + env(safe-area-inset-top)) 12px 12px calc(12px + env(safe-area-inset-left)); border: 0; border-right: 1px solid var(--line); }
-  .brand { display: block; padding: 0 12px 16px; font-weight: 700; }
-  nav a { flex: none; flex-direction: row; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: 10px; font-size: min(1rem, 21px); }
-  nav a[aria-current] { background: var(--ground); }
-  main { padding: calc(24px + env(safe-area-inset-top)) max(32px, env(safe-area-inset-right)) 32px 32px; }
+body { margin: 0; font-size: var(--type-body); }
+h1, p { margin: 0; }
+button, a { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--tint); outline-offset: 2px; }
+
+/* ---------- Cards and buttons ---------- */
+.card { margin: 0 0 12px; padding: var(--card-inset); border-radius: 22px; background: var(--bg-cell); }
+.empty-state { padding: 45px 22px 55px; color: var(--label-secondary); text-align: center; }
+.update { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.update > p { flex: 1 1 12rem; }
+.update > button { margin-left: auto; }
+footer { color: var(--label-secondary); font-size: var(--type-footnote); text-align: center; }
+
+.primary-button, .secondary-button { min-height: 44px; padding: 8px 18px; border: 1px solid transparent; border-radius: 22px; font: inherit; font-weight: 600; cursor: pointer; }
+.primary-button { border-color: var(--tint-edge); background-color: var(--tint-button); background-image: var(--glass-prominent-sheen); color: var(--tint-on-button); box-shadow: var(--glass-prominent-edge), var(--glass-prominent-shadow); }
+.secondary-button { background-color: var(--glass-fill); color: var(--tint); box-shadow: var(--glass-edge), var(--glass-shadow); }
+@media (hover: hover) {
+  .primary-button:hover { filter: brightness(1.05); }
+  .secondary-button:hover { background-color: var(--glass-fill-pressed); }
 }
+.primary-button:active { filter: brightness(.92); }
+.secondary-button:active { background-color: var(--glass-fill-pressed); }
+:is(.primary-button, .secondary-button):disabled {
+  border-color: transparent; background-color: var(--glass-fill-disabled); background-image: none; color: var(--label-secondary);
+  box-shadow: inset 0 0 0 1px var(--glass-line); opacity: .7; filter: none; cursor: default;
+}
+@media (prefers-contrast: more) { :is(.primary-button, .secondary-button):disabled { opacity: .5; box-shadow: inset 0 0 0 1.5px var(--label-secondary); } }
+@media (prefers-reduced-motion: no-preference) {
+  .primary-button, .secondary-button { transition: transform .12s ease-out, filter .12s ease-out, background-color .15s, color .15s; }
+  :is(.primary-button, .secondary-button):active:not(:disabled) { transform: scale(.97); }
+}
+
+/* ---------- Top bar and navigation, shared ---------- */
+.topbar { display: flex; align-items: center; gap: 10px; }
+.topbar h1 { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-actions { display: flex; flex: none; align-items: center; gap: 8px; min-height: 44px; }
+nav { border: 1px solid var(--glass-line); background: var(--bar-bg); }
+nav a { display: flex; align-items: center; min-width: 0; min-height: 44px; color: var(--label); text-decoration: none; }
+nav a[aria-current] { color: var(--tint); font-weight: 600; }
+nav svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- iPhone and iPad upright ---------- */
+@media (max-width: 1050px) {
+  :root { scroll-padding-bottom: calc(var(--tab-bar-clearance) + 12px); }
+  main { padding: 12px max(12px, env(safe-area-inset-right)) calc(var(--tab-bar-clearance) + 24px) max(12px, env(safe-area-inset-left)); }
+
+  /* The bar is transparent: the ground fades out below it, and content scrolls under it. */
+  .topbar { position: sticky; top: 0; z-index: 40; min-height: 56px; padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); }
+  .topbar::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -18px; background: linear-gradient(var(--bg-grouped) calc(100% - 30px), transparent); pointer-events: none; }
+  .topbar h1 { font-size: var(--type-bar-title); }
+  .topbar .app-icon { display: none; }
+  .large-title { margin: 0 0 12px; font-size: var(--type-large-title); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+  /* Only one of the two titles is seen at a time: the bar's once the large one has scrolled under the bar. */
+  .app:not([data-title-collapsed]) .topbar h1, .app[data-title-collapsed] .large-title { opacity: 0; }
+
+  /* The floating capsule, with a pill behind the current tab (--i, set in App.tsx). */
+  nav {
+    --n: 4; --tab-pad: 4px; --tab-inset: 12px;
+    position: fixed; z-index: 45; left: max(var(--tab-inset), env(safe-area-inset-left)); right: calc(max(var(--tab-inset), env(safe-area-inset-right)) + var(--tab-accessory)); bottom: var(--tab-bar-bottom);
+    display: flex; height: var(--tab-bar-capsule); padding: var(--tab-pad); border-radius: calc(var(--tab-bar-capsule) / 2);
+    -webkit-backdrop-filter: var(--bar-filter); backdrop-filter: var(--bar-filter); box-shadow: var(--glass-float-edge), var(--glass-float-shadow);
+  }
+  nav::before {
+    content: ""; position: absolute; top: var(--tab-pad); bottom: var(--tab-pad); left: var(--tab-pad); width: calc((100% - 2 * var(--tab-pad)) / var(--n));
+    border: 1px solid var(--glass-line); border-radius: calc(var(--tab-bar-capsule) / 2 - var(--tab-pad)); background: var(--glass-panel);
+    box-shadow: var(--glass-edge), var(--glass-shadow); transform: translateX(calc(var(--i) * 100%)); pointer-events: none;
+  }
+  nav a { position: relative; z-index: 1; flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 2px 6px; border-radius: calc(var(--tab-bar-capsule) / 2 - var(--tab-pad)); font-size: var(--type-tab-label); }
+  nav a:active { background-color: var(--glass-fill-pressed); }
+  nav a:focus-visible { outline-offset: -3px; }
+  nav a > span { max-width: 100%; overflow: hidden; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 430px) { nav { --tab-pad: 3px; --tab-inset: 8px; } nav a { padding: 2px 1px; } }
+@media (max-width: 380px) { nav { --tab-inset: 6px; } nav a { padding: 2px 0; } }
+@media (max-width: 360px) { nav a { font-size: var(--type-tab-label-narrow); } }
+@media (min-width: 768px) and (max-width: 1050px) { nav { left: 0; right: var(--tab-accessory); width: min(560px, 100% - 32px); margin-inline: auto; } }
+@media (max-width: 1050px) and (prefers-reduced-motion: no-preference) {
+  .topbar h1, .large-title { transition: opacity 200ms ease; }
+  nav::before { transition: transform .35s cubic-bezier(.3, .9, .3, 1); }
+}
+
+/* ---------- iPad sideways and browser ---------- */
+@media (min-width: 1051px) {
+  .app { display: grid; grid-template: auto minmax(0, 1fr) / 242px minmax(0, 1fr); height: 100dvh; }
+  .topbar { grid-column: 1 / -1; min-height: 60px; padding: max(6px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); }
+  .topbar h1 { font-size: var(--type-headline); }
+  .topbar .app-icon { width: 36px; height: 36px; border-radius: 8px; }
+  .large-title { display: none; }
+  main { padding: 16px; padding-bottom: max(24px, env(safe-area-inset-bottom)); overflow-y: auto; }
+  nav { display: flex; flex-direction: column; width: 232px; margin: 10px 0 10px 10px; padding: 4px 8px; border-radius: 26px; box-shadow: var(--glass-edge), var(--glass-shadow); overflow-y: auto; }
+  nav a { flex: none; gap: 10px; padding: 4px 14px 4px 13px; border-radius: 18px; font-size: var(--type-sidebar-label); font-weight: 500; line-height: 1.25; }
+  nav a:not([aria-current]) svg { color: var(--label-secondary); }
+  nav a[aria-current] { background: var(--glass-panel); box-shadow: var(--glass-edge), var(--glass-shadow); }
+  nav a:focus-visible { outline-offset: -2px; }
+}
+@media (min-width: 1051px) and (hover: hover) { nav a:not([aria-current]):hover { background: var(--glass-fill); } }
+@media (min-width: 1051px) and (prefers-contrast: more) {
+  nav { border-color: var(--label-secondary); background: var(--bg-cell); box-shadow: none; }
+  nav a[aria-current] { box-shadow: inset 0 0 0 1.5px var(--label); }
+}
+
+/* Windows High Contrast removes shadows and backgrounds, so controls and bars get a system border. */
+@media (forced-colors: active) { .primary-button, .secondary-button, nav { border: 1px solid ButtonText; } }
+@media (min-width: 1051px) and (forced-colors: active) { nav a[aria-current] { forced-color-adjust: none; background: SelectedItem; color: SelectedItemText; } }

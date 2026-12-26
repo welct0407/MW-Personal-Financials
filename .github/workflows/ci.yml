@@ -20,9 +20,8 @@ jobs:
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
       - run: npm run check
-      # The PROD bundle has its own build guard; F000 is a placeholder and nothing is published.
+      # The PROD bundle must build too; nothing is published.
       - run: npx vite build --mode prod
-        env: { MW_RELEASE_NUMBER: F000 }
       - run: npm audit --omit=dev --audit-level=moderate
   e2e:
     runs-on: ubuntu-latest

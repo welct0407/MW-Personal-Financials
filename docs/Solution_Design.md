@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. The repository holds an empty skeleton only. Nothing is deployed and no cloud resource, database, DNS record or Terraform apply exists. The new repository has no `main` branch yet.
+Proposal approved on 26 December 2026. The repository holds an empty skeleton only. Nothing is deployed and no cloud resource, database, DNS record or Terraform apply exists. The `main` branch is created at commit 2994869.
 
-Still needing the owner's go-ahead before batch B1: creating the DEV database, the Cloud Run service, the Hosting sites and the bucket, and the version-one tables themselves.
+Approved (26 December 2026): creating `main`, and building batch B1 including the version-one tables, tested only on a temporary database. Still needing separate owner approval: every cloud resource, the DEV and PROD databases, DNS, and the change to the shared sign-in settings in MW-Credit-App.
 
 ## Decisions by the owner (26 December 2026)
 
@@ -13,6 +13,10 @@ Still needing the owner's go-ahead before batch B1: creating the DEV database, t
 - **Visibility.** Both users see and edit everything; there are no private accounts. Each account is labelled as one person's or joint.
 - **Currency.** Each user has a default currency that new transactions take. It can be changed at any time, for example on a trip.
 - **Totals.** Budgets, net worth and other totals are always in Thai baht.
+- **Version format.** Major.minor.patch; 1.0.0 is the first release. `package.json` `version` is the only source; `/health` and `build-version.json` report it (`build-version.json` also carries `build`, the content hash). Recommendation: patch for fixes, minor for features, major for a change that breaks existing data or use. Tags are `v1.0.0`.
+- **Look and feel.** Follows the latest MW Credit App, iOS style (below).
+- **Login.** The same two user accounts as the loan app, as two separate apps (option A below). The owner accepted that login is not automatic between the two.
+- **Go-ahead.** Create `main`; build B1 including the version-one tables, tested only on a temporary database.
 - **Version one.** Accounts, income and expenses, transfers, categories, monthly budgets, net worth.
 - **Later.** Statement import, slip reading, investments, AI chat, a read-only link to the loan app.
 
@@ -64,15 +68,14 @@ Recommendations from Archie unless marked as an owner decision above.
 
 ## Tables
 
-Purpose and key columns only; no DDL until B1 is approved.
+Purpose and key columns only. Baht is a constant, so there is no settings table. V1 holds only B1's six tables (`users`, `currencies`, `accounts`, `categories`, `commands`, `audit_log`); the rest arrive in later migrations with their batches. Exact B1 detail is in the B1 section.
 
 | Table | Purpose and key columns |
 | --- | --- |
 | `users` | Allowed list: Google identity, default_currency, active |
-| `app_settings` | base_currency (THB) |
 | `currencies` | code, exponent |
 | `fx_rates` | currency, date, rate to baht, source |
-| `accounts` | name, type, owner or joint, currency (fixed once used), archived_at, version |
+| `accounts` | name, type, owner or joint, currency (never changed; archive and recreate instead), archived_at, version |
 | `categories` | name, kind, archived_at |
 | `transactions` | kind, occurred_on, category, original amount and currency, baht amount, is_estimate, note, created by, version, voided_at |
 | `entries` | transaction, account, signed amount in account currency; one per income or expense, two per transfer |
@@ -86,7 +89,7 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 
 | Batch | Scope | Key tests |
 | --- | --- | --- |
-| B1 | Sign-in, allowed list, first schema, accounts, categories, settings | A person not on the list is refused; account currency cannot change once used; migrations apply from empty |
+| B1 | Sign-in, allowed list, first schema (six tables), accounts, categories, user settings | A person not on the list is refused; account account currency cannot change; migrations apply from empty |
 | B2 | Income and expense, edit, void, balances | Balance equals the sum of entries; a stale version is refused; a void changes the balance and leaves an audit row |
 | B3 | Currencies, rates, transfers | Transfer entries net out and stay out of budgets; a non-baht account needs a rate; JPY has no decimals |
 | B4 | Budgets and net worth | A budget applies until replaced; past months do not move when a rate changes; net worth shows its rate date |
@@ -94,11 +97,124 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 
 ## User experience direction (Echo)
 
+**Visual style (owner decision, 26 December 2026).** Follow the latest Credit App, iOS style. Sources, as of R247: Credit App `apps/pwa/src/tokens.css`, `apps/pwa/src/glass.css` and `docs/Branding.md`. They are copied, not shared; this app keeps its own tint. Echo's spec and Byte's build follow.
+
 - A "+" button above the tab bar opens amount first, then category, then Save. Today, the last account and Expense are prefilled.
 - The currency code is always beside the amount and on the Save button, for example "Save JPY 1,200". Tapping it changes that entry only. While the default is not THB, show "New entries: JPY · Change".
 - English and Thai from the first real screen, with a per-user switch, as in the loan app.
 - Accounts show whose they are in text, never by colour alone.
 - Not yet checked on real Safari or an iPhone.
+
+## B1 build design
+
+Archie's design for Byte. Items marked **[R]** are recommendations the owner has not confirmed: the starting categories, the currency list and the fixed account currency. Real Google sign-in stays unproven until the shared sign-in settings are changed in MW-Credit-App with the owner's approval.
+
+### Migration `database/migrations/V1__first_schema.sql`
+
+- Scope: `users`, `currencies`, `accounts`, `categories`, `commands`, `audit_log`; no views. Opening balances belong to B2 (a transaction kind), so the B1 account form has no balance field.
+- Schema `app`. Revoke everything on schemas `public` and `app`, and EXECUTE on all functions, from PUBLIC. Grant USAGE on `app` to the API role. CONNECT is revoked from PUBLIC when the database is created (test script now, Terraform later).
+- Roles are cluster-wide, created outside the migration; V1 only grants. Names arrive as Flyway placeholders `${owner_role}` and `${api_role}`:
+
+| Environment | Owner (no login) | API runtime |
+| --- | --- | --- |
+| test | `pf_test_owner` | `pf_test_api` |
+| dev | `pf_dev_owner` | `pf_dev_api` |
+| prod | `pf_prod_owner` | `pf_prod_api` |
+
+- Flyway connects as a migrator login that is a member of the owner role, with `initSql=SET ROLE <owner>`. V1 starts by raising unless `current_user = '${owner_role}'`. Byte must confirm Flyway checksums the file before placeholder replacement, so one file has one checksum in every environment.
+
+All ids are `uuid`; all times `timestamptz default now()`.
+
+| Table | Columns | Constraints | API role grants |
+| --- | --- | --- | --- |
+| `currencies` | `code char(3)` PK, `exponent smallint`, `name_en`, `name_th`, `sort_order int` | code `^[A-Z]{3}$`; exponent 0 to 3 | SELECT |
+| `users` | `user_id` PK, `email text`, `firebase_uid text` null, `display_name text`, `default_currency` FK default `THB`, `language text`, `active boolean` default true, `version int` default 1, `created_at`, `updated_at` | email unique, lower-cased, trimmed, at most 254; uid unique, at most 128; name 1 to 60; language `en` or `th` | SELECT; UPDATE on `firebase_uid`, `default_currency`, `language`, `version` only; no INSERT |
+| `accounts` | `account_id` PK (client-made), `name text`, `account_type text`, `owner_user_id` FK null (null is joint), `currency` FK, `archived_at` null, `version`, `created_at`, `updated_at`, `created_by` FK, `updated_by` FK | name 1 to 60; type in `cash`, `bank`, `card`, `loan`, `other`; unique `lower(name)` where not archived | SELECT, INSERT, UPDATE |
+| `categories` | `category_id` PK, `kind text`, `name_en` null, `name_th` null, `sort_order int` default 0, `archived_at`, `version`, `created_at`, `updated_at`, `created_by` null, `updated_by` null | kind `income` or `expense`; at least one name, each 1 to 40; unique `(kind, lower(name_en))` and `(kind, lower(name_th))` where not archived | SELECT, INSERT, UPDATE |
+| `commands` | `request_id` PK, `user_id` FK, `operation text`, `payload_hash text`, `response jsonb` null, `created_at` | keys only | SELECT, INSERT, UPDATE on `response` |
+| `audit_log` | `audit_id bigint identity` PK, `table_name`, `record_id uuid`, `action`, `before jsonb`, `after jsonb`, `user_id` null, `request_id` null, `at` | action `insert` or `update` | SELECT |
+
+No DELETE or TRUNCATE grant anywhere.
+
+Triggers:
+- Before update on `users`, `accounts`, `categories`: require `NEW.version = OLD.version + 1`; set `updated_at`; refuse changes to ids, `created_at`, `created_by`, `accounts.currency`, `categories.kind` and `users.email`; allow `firebase_uid` to change only from null.
+- After insert or update on the same three: write `audit_log` through a `SECURITY DEFINER` function with a pinned `search_path`, reading `app.user_id` and `app.request_id` that the API sets with `set_config(..., true)`.
+- On `audit_log`: refuse update, delete and truncate.
+
+Seeds **[R]**:
+- Currencies: THB, USD, EUR, GBP, SGD, HKD, CNY, AUD, MYR, TWD (exponent 2); JPY, KRW, VND (exponent 0).
+- Expense categories (English / Thai): Food & dining / อาหารและเครื่องดื่ม; Groceries / ของใช้ในบ้าน; Transport / การเดินทาง; Housing / ที่อยู่อาศัย; Utilities / ค่าน้ำค่าไฟ; Phone & internet / โทรศัพท์และอินเทอร์เน็ต; Health / สุขภาพ; Shopping / ช้อปปิ้ง; Entertainment / บันเทิง; Travel / ท่องเที่ยว; Insurance / ประกัน; Family / ครอบครัว; Fees & taxes / ค่าธรรมเนียมและภาษี; Other / อื่น ๆ.
+- Income categories: Salary / เงินเดือน; Business / ธุรกิจ; Interest & dividends / ดอกเบี้ยและเงินปันผล; Gifts / ของขวัญ; Other income / รายได้อื่น.
+
+### People
+
+- No person is in Git. Each environment gets two rows (email, display name) inserted as the owner role by a documented parameterised command. On live this is a later owner-authorized step. Tests insert `alex@example.test` and `sam@example.test`.
+- First sign-in: when the verified token email matches an active row with a null uid, the API binds it in one statement (`UPDATE ... WHERE email=$1 AND firebase_uid IS NULL AND active`), with revocation checked. Afterwards it matches on uid.
+- Refused with 403 `not_allowed`: not listed; inactive; uid known but token email differs from the row; email listed but bound to another uid. A refusal is logged without the email, creates nothing and is fixed by hand.
+
+### API
+
+Token check: port `services/lib/firebase-claims.mjs` and `services/api/session-check.mjs` from the loan app to TypeScript with the same behaviour: `google.com` only, verified email, same claim checks. A check outage returns 503, never a sign-out. Revocation is checked on POST and on first binding, not on GET. The allowed-people lookup runs on every request, with no cache.
+
+Routes (JSON, camelCase):
+- `GET /api/session` returns `{user:{userId,displayName,email,defaultCurrency,language,version}, people:[{userId,displayName}], currencies:[{code,exponent,nameEn,nameTh}]}`.
+- `GET /api/accounts` and `GET /api/categories` include archived rows; the client filters.
+- `POST /api/commands` takes `{requestId, operation, data, expectedVersion?}` and returns `200 {requestId, operation, record, replayed}`.
+
+Operations: `settings.update` (`{defaultCurrency?, language?}`); `account.create` (`{accountId, name, accountType, ownerUserId|null, currency}`); `account.update` (name, type, owner); `account.archive`; `account.restore`; `category.create` (`{categoryId, kind, nameEn?, nameTh?}`); `category.update`; `category.archive`; `category.restore`. Every operation except the two creates requires `expectedVersion`.
+
+Idempotency, one database transaction per command: insert the `commands` row. If the id exists with the same user and payload hash, return the stored response. If it exists with a different user or hash, return 409 `request_id_reused`. Otherwise run `UPDATE ... SET version=version+1 WHERE id AND version=$expected`; zero rows is 404, or 409 `version_conflict` carrying `current`. Store the response and commit. Only successes are stored; any refusal rolls back.
+
+| Status | Codes |
+| --- | --- |
+| 400 | `invalid_request` (with `field`) |
+| 401 | `sign_in_required`, `session_invalid` |
+| 403 | `not_allowed`, `origin_denied` |
+| 404 | `not_found` |
+| 409 | `version_conflict`, `request_id_reused`, `name_taken` |
+| 413 | `body_too_large` (limit 16 KiB) |
+| 415 | `unsupported_media_type` |
+| 503 | `session_check_unavailable`, `service_unavailable` |
+| 500 | `internal_error` |
+
+Configuration: required `APP_ENV` (`test`, `dev` or `prod`), `WEB_ORIGINS`, `FIREBASE_PROJECT_ID` and database settings. If any is missing or invalid the process exits at start and logs names only.
+
+Pool: `pg` with max 2, connect 5 s, idle 30 s, `statement_timeout` 5 s, `query_timeout` 7 s, keepalive; copy the loan app's no-op error listeners on pool and client. B1 connects only to the local test cluster; the Cloud SQL IAM connector arrives with the first environment.
+
+### Screens
+
+English and Thai, iOS style.
+- Sign-in: Google button, in the device language. A "not allowed" state shows the signed-in email with Sign out. An outage state has Retry.
+- Accounts: grouped by type, showing owner or Joint and the currency; no balance until B2. The add and edit sheet has name, type, owner (me, partner, joint) and currency, which defaults to the user's default and is locked on edit. Archive uses an action sheet; a Show archived toggle offers Restore.
+- Categories: an Expense or Income switch, with add, rename (both language fields, one required), archive and restore.
+- Settings: default currency, language (applies at once, saved per user), version, sign out.
+
+### Synthetic sign-in (tests only)
+
+- API: `AUTH_MODE=synthetic` starts only when `APP_ENV=test`, `K_SERVICE` is unset, the database host is loopback or a socket, and the database name is not a `personal_financials_*` live name; otherwise the process exits. The verifier lives in `services/test-support/`, is loaded by dynamic import and is excluded by `.dockerignore`. Token form: `Bearer synthetic:<email>`.
+- PWA: the synthetic module is imported only in Vite mode `test`; `vite.config.ts` refuses mode `test` with a non-loopback API address; the build test fails if `dist` or `dist-prod` contains the marker.
+
+### Flyway
+
+Pin version, URL and SHA-256 in `database/toolchain.json`, following the loan app. One script, `scripts/db-test.sh`, starts a throwaway PostgreSQL 18 cluster, creates the test roles and `personal_financials_test`, revokes PUBLIC CONNECT, runs `flyway migrate` then `validate` (with `cleanDisabled=true`, no baseline) and runs `tests/db/*.test.ts`. CI gains a `database` job that installs PostgreSQL 18 and the pinned Flyway and calls the same script. No live runner yet.
+
+### Test plan (Chase reviews)
+
+- SQL: migration applies from empty and validates; the API role cannot DELETE, INSERT users or alter `audit_log`; PUBLIC has nothing; a version skip is refused; currency, kind and email are immutable; each write produces an audit row with user and request id; duplicate live names are refused, an archived name can be reused.
+- API: each token refusal (wrong provider, unverified email, expired, outage 503); not listed, inactive, changed email, first binding; replay returns the same response with one row; a changed payload returns 409; a stale version returns 409 with `current`; the 16 KiB limit; missing configuration exits; synthetic mode is refused outside test.
+- Browser, one journey: synthetic sign-in, add, edit, archive and restore an account, add a category, switch to Thai, change default currency, reload and see it persist.
+
+## Login across the two apps
+
+**Requirement (owner):** the same two user accounts as the loan app, and signing in to one signs in the other.
+
+**Method: decided, option A (owner, 26 December 2026).** iOS keeps each Home Screen app's storage separate (published sources, not device-tested), so automatic login between two icons is not possible there.
+
+- **A. Two separate apps (chosen).** Same Google accounts; one sign-in per app per device, which persists until sign-out. Signing out of one leaves the other signed in. No loan-app code change beyond the authorized-domains list.
+- **B. One installed app with a switcher (not chosen).** Coupled releases, a shared origin and loan-app rework.
+- **Rejected:** a custom token or shared cookie, because the loan app's APIs accept only google.com sign-ins.
+
+**Allowed people.** The `users` table is keyed by the Firebase user id, which is the same in both apps, plus verified email. Two rows are entered per environment by an owner-authorized step, never in Git.
 
 ## Infrastructure
 
@@ -118,7 +234,7 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 - Record the new consumer in the Credit App's `Environment_Inventory.md` and `infrastructure/ecosystem-shared/README.md`.
 - Deploy federation accepts only the loan repository; automatic delivery from this repository would need its own.
 
-**Allowed list.** The `users` table is the allowed list (Archie's design; Forge had suggested a secret). How the first two people get in is settled in B1.
+**Allowed list.** The `users` table is the allowed list (Archie's design; Forge had suggested a secret). The two rows are entered by an owner-authorized step (see Login across the two apps).
 
 **Isolation.**
 - Revoke PUBLIC CONNECT on both databases at creation, before any data, and grant CONNECT only to that environment's roles. Otherwise every login could connect, and `codex-cloud-read` could read every table through `pg_read_all_data`.
@@ -137,7 +253,5 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 ## Open questions
 
 - Owner decision: whether `codex-cloud-read` gets any access.
-- Owner go-ahead to create the DEV database, Cloud Run service, Hosting sites and bucket.
-- Owner go-ahead for the version-one tables.
-- Whether the owner accepts hand-typed rates in version one.
-- Creating the `main` branch of the new repository.
+- Whether the owner accepts hand-typed rates in version one (a recommendation).
+- Owner approval for every cloud resource, the DEV and PROD databases, DNS and the shared sign-in change in MW-Credit-App.

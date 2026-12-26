@@ -14,14 +14,30 @@ test('the four screens open from the main navigation', async ({page}) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('the phone has a bottom tab bar and wider screens a sidebar', async ({page}) => {
+test('phones and an upright iPad have a floating tab bar, wider screens a sidebar', async ({page}) => {
+  const nav = page.getByRole('navigation');
   await page.setViewportSize({width: 440, height: 850});
   await page.goto('/');
-  const bar = await page.getByRole('navigation').boundingBox();
-  expect(Math.round((bar?.y ?? 0) + (bar?.height ?? 0))).toBe(850);
+  expect(await nav.boundingBox()).toMatchObject({x: 12, width: 416, height: 62, y: 850 - 12 - 62});
   await page.setViewportSize({width: 820, height: 1106});
-  const sidebar = await page.getByRole('navigation').boundingBox();
-  expect(sidebar).toMatchObject({x: 0, y: 0, width: 220});
+  expect(await nav.boundingBox()).toMatchObject({x: 130, width: 560, height: 62, y: 1106 - 16 - 62});
+  await page.setViewportSize({width: 1180, height: 746});
+  expect(await nav.boundingBox()).toMatchObject({x: 10, y: 70, width: 232, height: 746 - 70 - 10});
+});
+
+test('the bar title appears when the large title scrolls under the bar', async ({page}) => {
+  await page.setViewportSize({width: 440, height: 850});
+  await page.goto('/');
+  const heading = page.getByRole('heading', {level: 1}), large = page.locator('.large-title');
+  await expect(heading).toHaveCSS('opacity', '0');
+  await expect(large).toHaveCSS('opacity', '1');
+  // The empty screens are too short to scroll.
+  await page.addStyleTag({content: 'main { min-height: 200vh }'});
+  await page.evaluate(() => scrollTo(0, 60));
+  await expect(heading).toHaveCSS('opacity', '1');
+  await expect(large).toHaveCSS('opacity', '0');
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(heading).toHaveCSS('opacity', '0');
 });
 
 test('the installed app opens without a connection', async ({page, context, browserName}) => {
@@ -51,7 +67,7 @@ test('a new build is offered in every open tab and applied only when accepted', 
   const base = `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`;
   try {
     const first = await context.newPage(), second = await context.newPage();
-    const prompt = {first: first.getByRole('button', {name: 'Update now'}), second: second.getByRole('button', {name: 'Update now'})};
+    const prompt = {first: first.getByRole('button', {name: 'Update Now'}), second: second.getByRole('button', {name: 'Update Now'})};
     await first.clock.install();
     await first.goto(base);
     await first.waitForFunction(() => navigator.serviceWorker.controller);

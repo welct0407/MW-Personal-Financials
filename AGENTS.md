@@ -16,7 +16,7 @@ Where those pages say "this repository", read "this repository" for files and "t
 
 - **Own everything.** Own repository, databases (`personal_financials_dev`, `personal_financials_prod`), Cloud Run services, Hosting sites, bucket and Terraform state.
 - **API language.** TypeScript run directly by Node 24; no separate build step for the API.
-- **Own release numbers.** `F001` onward, so they never collide with the loan app's `Rnnn`. Tags use the same numbers.
+- **Own versions.** Major.minor.patch, with `version` in `package.json` as the single source. 1.0.0 is the first release, now in development. Recommendation: patch for fixes, minor for features, major for a change that breaks existing data or use. Tags are `v1.0.0`, so they never collide with the loan app's `Rnnn`.
 - **Shared resources belong to MW-Credit-App.** The database server, the sign-in configuration and the DNS zone are owned and changed there, never from this repository.
 - **No link between apps.** No direct database connection either way. Any future link is a read-only API.
 - **Personal data.** Real personal financial data never goes in Git, tests, logs or DEV. Use synthetic data.

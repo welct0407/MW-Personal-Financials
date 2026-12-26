@@ -3,7 +3,7 @@ import {createServer, get} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {after, before, test} from 'node:test';
 import {createHandler, parseOrigins} from '../../services/api/handler.ts';
-import {buildInfo} from '../../services/lib/build-info.ts';
+import {appVersion, buildInfo, parseVersion} from '../../services/lib/build-info.ts';
 
 const web = 'https://dev-pf.example.test';
 const server = createServer(createHandler({origins: [web]}));
@@ -18,7 +18,7 @@ test('health answers with the build and is never cached', async () => {
   const response = await fetch(`${base}/health`);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await response.json(), {status: 'ok', release: 'dev', commit: 'unknown'});
+  assert.deepEqual(await response.json(), {status: 'ok', version: appVersion, commit: 'unknown'});
 });
 test('every API route is closed until sign-in exists, even with a token', async () => {
   for (const init of [{}, {method: 'POST'}, {headers: {authorization: 'Bearer anything'}}]) {
@@ -49,7 +49,11 @@ test('origins must be exact https origins or loopback', () => {
   assert.deepEqual(parseOrigins(` ${web}, http://127.0.0.1:5173 `), [web, 'http://127.0.0.1:5173']);
   for (const value of ['*', 'http://example.test', `${web}/`, 'null']) assert.throws(() => parseOrigins(value));
 });
-test('build info never echoes a malformed value', () => {
-  assert.deepEqual(buildInfo({MW_RELEASE_NUMBER: 'F001', MW_SOURCE_COMMIT: 'abcdef1'}), {release: 'F001', commit: 'abcdef1'});
-  assert.deepEqual(buildInfo({MW_RELEASE_NUMBER: 'R001', MW_SOURCE_COMMIT: '<x>'}), {release: 'dev', commit: 'unknown'});
+test('build info never echoes a malformed commit', () => {
+  assert.deepEqual(buildInfo({MW_SOURCE_COMMIT: 'abcdef1'}), {version: appVersion, commit: 'abcdef1'});
+  assert.deepEqual(buildInfo({MW_SOURCE_COMMIT: '<x>'}), {version: appVersion, commit: 'unknown'});
+});
+test('the app version must be three numbers', () => {
+  assert.equal(parseVersion('1.10.0'), '1.10.0');
+  for (const value of ['', '1.0', 'v1.0.0', '1.0.0-beta', 'F001']) assert.throws(() => parseVersion(value));
 });
