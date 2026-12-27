@@ -1,7 +1,7 @@
 # Change notes — batch B4, budgets, net worth and category icons, 27 December 2026
 
 ## Purpose
-Build batch B4: monthly budgets per person, spending against them, net worth, an Overview screen, and an icon for each category. Built and tested on a temporary database only. V4 and B4 are not applied online. Owner approval, 27 December 2026: release B4 to DEV when it is finished, reviewed and the full GitHub run is green; PROD stays separate. Release order: database, then API, then website.
+Build batch B4: monthly budgets per person, spending against them, net worth, an Overview screen, and an icon for each category. Built and tested on temporary databases, then released to DEV on 27 December 2026. The owner had approved that release for when the batch was finished, reviewed and the full GitHub run green; PROD stays separate.
 
 ## Changes
 - Database: `database/migrations/V4__budgets_and_icons.sql` (table `budgets` with row security, column `categories.icon`, icons of the starting categories; 5 second lock limit, fails whole and can be repeated).
@@ -23,7 +23,7 @@ Build batch B4: monthly budgets per person, spending against them, net worth, an
 | Compatibility with the version online (40cee8f) | Its API tests on V4 86 of 86, and against the new services 86 of 86; its browser tests against the new API 60 of 60; about 1,400 requests to it while V4 was applied, all answered |
 | Independent review (Chase) | Server: no defects; budgets, spending and net worth equal an independent model in about 4,000 comparisons. Screens: no High or Medium; two Low accepted (below) |
 | Screen review (Echo) | One must fix and six smaller points, all fixed |
-| GitHub run and DEV release | See below |
+| GitHub run 52065526417 (b541840, the released commit) | Success, 314 passed at the first try, 18 skipped |
 
 ## Accepted as they are
 - In a whole-baht field a typed comma is a thousands mark, so "1500,50" reads 150,050. The field and the total show it before saving.
@@ -31,13 +31,20 @@ Build batch B4: monthly budgets per person, spending against them, net worth, an
 - Back from a category that was opened on Overview leads to Budgets.
 
 ## Not run
+- The new screens online with a signed-in person.
 - A real iPhone or iPad: the keypad on the first budget field, the month list, VoiceOver on the icon grid.
 
+## Release to DEV, 27 December 2026
+Commit b541840. PROD and the loan app were not touched.
+- Database `personal_financials_dev`: V3 to V4 in one run, validated. All 19 starting categories got their icon, one version and one audit row each. People, accounts, transactions, entries, rates, commands, category names, existing rights and triggers were identical before and after.
+- API `mw-pf-api-dev`: image digest `sha256:184d9b40b1f3a5b6de44b9318d994343d27f8a547e048b454c171f6a67105192`, revision `mw-pf-api-dev-00003-75k`. The plan changed the image only; a plan afterwards shows no changes. Without a sign-in 401, from another origin 403.
+- Website: Hosting version `d04fd688a593f7c0`, build `424f9ebb24e65911aaea098b`, replacing `7b82ec949587e41a`. The Google window opens; `/licences.txt` is served as plain text.
+
 ## Recovery
-Nothing of B4 is online, so revert the commits of this batch. V4 only adds a table and a column; `infrastructure/README.md` holds the way back for a later release.
+Website first: `node scripts/publish-hosting.mjs rollback 7b82ec949587e41a`. API: put digest `sha256:d185c1c1af3e778be247f54ab09c223d551164006d22c97120e3d203ba6b2cad` back in `infrastructure/app/dev.tfvars` and apply. V4 stays; the earlier API and website work with it.
 
 ## Open questions
 - None for the owner now; PROD is a separate decision.
 
 ## Remaining work
-Final checks, reviews and GitHub run (to be filled in above), then the release to DEV and its record.
+Trying the new screens on a real iPhone. Next batch: B5, use without a connection.

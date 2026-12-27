@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1, B2 and B3 (rates and estimates) are complete. Batch B4 (budgets, net worth, category icons) is built and under review, tested on a temporary database only: V4 and B4 are not applied online. Owner approval, 27 December 2026: release B4 to DEV when it is finished, reviewed and the full GitHub run is green; PROD stays separate. The DEV version is online since 26 December 2026 and holds B3 since 27 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B4 (B4: budgets, net worth, category icons) are complete. The DEV version is online since 26 December 2026 and holds B4 since 27 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
-Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3 to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
+Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, and B4 with V4, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
 ## Decisions by the owner (26 December 2026)
 
@@ -459,9 +459,9 @@ A suggestion that rounds to 0 is left empty. Currency to baht goes straight to w
 - V3 with the old API and website changes nothing they use. New API with the old website only adds fields. New website with the old API is not supported (`/api/rates` would answer 404).
 - Tests: V1 to V3 apply from empty and on V2 data; the live-date rule, limits, immutable currency and date, no DELETE, super-view refusal and audit rows; `account_values` for THB, rated, removed-rate, no-rate and negative balances; transactions and entries unchanged after any rate change; API and browser tests for the commands, the order of rules and the estimates list.
 
-## B4 build design (built, temporary database only)
+## B4 build design
 
-Archie's design, built by Byte; Echo's spec has the wording, English and Thai. V4 and B4 are **not applied online**. Release to DEV is approved for when B4 is finished, reviewed and the full GitHub run is green; order: database, then API, then website. V1 to V3 are not edited; everything is additive. **[R]** marks recommendations; those that change what people see were told to the owner without objection (see the decision above).
+Archie's design, built by Byte; Echo's spec has the wording, English and Thai. On DEV since 27 December 2026; release order: database, then API, then website. V1 to V3 are not edited; everything is additive. **[R]** marks recommendations; those that change what people see were told to the owner without objection (see the decision above).
 
 ### `V4__budgets_and_icons.sql`
 
