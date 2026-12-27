@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 and B2 are complete; batch B3 (rates and estimates) is built and tested on a temporary database only: V3 and B3 are not applied online and need the owner's go-ahead. The DEV version is online since 26 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1, B2 and B3 (rates and estimates) are complete. The DEV version is online since 26 December 2026 and holds B3 since 27 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
-Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Still needing separate owner approval: everything for PROD, and each later change online.
+Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3 to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
 ## Decisions by the owner (26 December 2026)
 
@@ -415,9 +415,9 @@ Reads:
 
 Build order: V2 and its SQL tests; balances in the accounts read; create and list; update, void and restore; transfer and adjustment; rate hint; screens.
 
-## B3 build design (built, temporary database only)
+## B3 build design
 
-Archie's design, built by Byte. V3 and B3 are **not applied online**; they need the owner's go-ahead. Release order: database, then API, then website. V1 and V2 are not edited; everything is additive. **[R]** marks design recommendations. The screen spec (Echo) has the wording, English and Thai.
+Archie's design, built by Byte. On DEV since 27 December 2026. Release order: database, then API, then website. V1 and V2 are not edited; everything is additive. **[R]** marks design recommendations. The screen spec (Echo) has the wording, English and Thai.
 
 ### `V3__rates.sql`
 

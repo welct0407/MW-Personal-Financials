@@ -1,7 +1,7 @@
 # Change notes — batch B3, rates and estimates to confirm, 26 December 2026
 
 ## Purpose
-Build batch B3: shared exchange rates, the baht value of foreign accounts, a list of estimates to confirm, and Thai baht shown without decimals everywhere. Built and tested on a temporary database only. V3 and B3 are not applied online; they need the owner's go-ahead. Release order: database, then API, then website.
+Build batch B3: shared exchange rates, the baht value of foreign accounts, a list of estimates to confirm, and Thai baht shown without decimals everywhere. Built and tested on temporary databases, then released to DEV on 27 December 2026 with the owner's go-ahead.
 
 ## Changes
 - Database: `database/migrations/V3__rates.sql` (table `fx_rates`, view `account_values`, last column `is_real` on `rate_pairs`; 5 second lock limit, fails whole and can be repeated).
@@ -24,19 +24,24 @@ Build batch B3: shared exchange rates, the baht value of foreign accounts, a lis
 | Compatibility | The website now online (5057025): 47 of 47 browser tests against the new API and V3. The API now online on V3: 72 of 73; the one failure is a fixed list of readable views that lacks the new one |
 | Screen review (Echo) | One must fix and three should fix, all fixed; pages of 320 to 1920 px, 200% text, English and Thai, light and dark |
 | GitHub run 52016667953 (231d82d) | Success, 223 passed and 15 skipped, but two browser tests only on the second try. One measured before the list was drawn (test corrected). The other found that a rate field had too little room beside a currency code with wide letters at the largest text size on a 320 px screen: the size limit in `style.css` went from 6.5vw to 6vw, and the test now always uses the widest code |
-| GitHub run on the correction | See the branch's runs |
+| GitHub run 52019249495 (40cee8f, the released commit) | Success, 225 passed at the first try, 15 skipped |
 
 ## Not run
-- Applying V3 or releasing B3 online: needs the owner's go-ahead.
+- The new screens online with a signed-in person.
 - A real iPhone or iPad: the keypad opening on the rate and charged fields, Return in the rate field, and VoiceOver.
 - Switching to the view of the other person while a sheet is open.
 
+## Release to DEV, 27 December 2026
+Commit 40cee8f. PROD and the loan app were not touched.
+- Database `personal_financials_dev`: V2 to V3 in one run, validated. People, accounts, categories, transactions, entries and existing rights were identical before and after.
+- API `mw-pf-api-dev`: image digest `sha256:d185c1c1af3e778be247f54ab09c223d551164006d22c97120e3d203ba6b2cad`, revision `mw-pf-api-dev-00002-sbg`. The plan changed the image only; a plan afterwards shows no changes. `/health` gives the commit; without a sign-in 401, from another origin 403.
+- Website: Hosting version `7b82ec949587e41a`, build `06fa68dba9915bfa883a7d63`, replacing `3cf17f2f4367da08`. The page, cache and security headers are right and the Google window opens.
+
 ## Recovery
-Nothing of B3 is online, so revert the commits of this batch. V3 only adds objects (and one column at the end of a view); `infrastructure/README.md` holds the way back for a later release.
+Website: `node scripts/publish-hosting.mjs rollback 3cf17f2f4367da08`, first. API: put digest `sha256:9a82e37fa4c4f25ce73c39a7d2190b67c22c40067b895a8be5100e1b70f0dbf8` back in `infrastructure/app/dev.tfvars` and apply. V3 stays; the earlier API and website work with it.
 
 ## Open questions
-- Owner go-ahead to apply V3 and release B3 to DEV (database, then API, then website).
 - Owner confirmation of the recommendations: satang typed but shown only where typed or edited; hand-typed rates; `transaction.confirm` as a separate command.
 
 ## Remaining work
-The release to DEV after the owner's go-ahead.
+Trying the new screens on a real iPhone. Next batch: B4, budgets and net worth.
