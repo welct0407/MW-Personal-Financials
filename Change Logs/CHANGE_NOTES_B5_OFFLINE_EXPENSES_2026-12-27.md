@@ -20,6 +20,7 @@ Let a person add an expense with no connection. The expense is kept on the devic
 | `npm audit --omit=dev` | 0 vulnerabilities |
 | Independent review (Chase) | No High or Medium. 50 random runs with about 480 expenses over two and three tabs, lost requests and answers, delays, killed pages and sign-outs: none lost, doubled or changed; nothing of one person seen or sent by the other; only the listed fields stored; the version online and back again keeps and then sends what waits. One Low fixed (a slow device now still gets its form data), the rest accepted |
 | Design review (Echo) | No must fix; two should fix (result of sending lost behind an open form; false error when the connection returns) and four small points, all fixed |
+| GitHub run 52124448278 (c2bf801) | Success, 455 passed, one at the second try. Its cause was in the app: for a moment after a form had closed, the question about unsaved changes still held the next step back. Fixed in `dialogs.tsx`, with a test that fails without the fix in both engines |
 | GitHub run and DEV release | See below |
 
 ## Not run

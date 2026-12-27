@@ -1,4 +1,4 @@
-import {type FormEvent, type ReactNode, type RefObject, useContext, useEffect, useId, useRef, useState, useSyncExternalStore} from 'react';
+import {type FormEvent, type ReactNode, type RefObject, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {flushSync} from 'react-dom';
 import {useLanguage} from './language.tsx';
 import {OfflineContext} from './offline.tsx';
@@ -140,7 +140,8 @@ export function Sheet({title, action, describedBy, ready, busy, changed, keeps, 
   const own = useRef({leave, stays: false});
   own.current.leave = leave;
   own.current.stays = changed || busy;
-  useEffect(() => {
+  // With the drawing, not after it: a form that is no longer to be seen must not hold up the next step.
+  useLayoutEffect(() => {
     const {current} = own;
     front = current;
     return () => {if (front === current) front = null};

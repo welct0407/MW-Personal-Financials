@@ -895,6 +895,26 @@ test('Back asks before it closes a changed form, whatever form it is, and just g
   await expect(title(page)).toHaveText('Transactions');
 });
 
+test('a form that has just been saved does not hold up the next step, however soon it comes', async ({page, person}) => {
+  const code = await addCurrency();
+  await open(page, person, 'rates', [], [code]);
+  await page.getByRole('button', {name: 'Add Rate'}).first().click();
+  await sheet(page).getByRole('combobox', {name: 'Currency'}).selectOption(code);
+  await sheet(page).getByLabel(`Amount in ${code}`).fill('1');
+  await sheet(page).getByLabel('Equals in Baht').fill('1');
+  // In the same moment as the form goes, before the page has been drawn without it.
+  await page.evaluate(() => new MutationObserver((_, watch) => {
+    if (document.querySelector('dialog')) return;
+    watch.disconnect();
+    const oldURL = location.href;
+    history.pushState(null, '', '#accounts');
+    dispatchEvent(new HashChangeEvent('hashchange', {oldURL}));
+  }).observe(document.body, {childList: true, subtree: true}));
+  await sheet(page).locator('.save-wide').click();
+  await expect(title(page)).toHaveText('Accounts');
+  expect(await page.evaluate(() => location.hash)).toBe('#accounts');
+});
+
 for (const [language, scheme] of [['en', 'light'], ['th', 'dark']] as const) test(`everything fits without a connection, on a small phone with the largest text, in ${language}`, async ({page}) => {
   test.slow();
   const person = await addPerson(language), line = await start(page, person, 'transactions'), main = page.getByRole('main'), say = (en: string, th: string) => language === 'en' ? en : th;
