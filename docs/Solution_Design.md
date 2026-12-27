@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B4 (B4: budgets, net worth, category icons) are complete. Batch B5 (adding an expense without a connection) is built and under review, tested on temporary databases and browsers only: it is not online yet. Owner approval, 27 December 2026: push to DEV after it is finished. The DEV version is online since 26 December 2026 and holds B4 since 27 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B5 (B5: adding an expense without a connection) are complete. The DEV version is online since 26 December 2026 and holds B5 since 27 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, and B4 with V4, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -502,9 +502,9 @@ Archie's design, built by Byte; Echo's spec has the wording, English and Thai. O
 - V4 with the old API and website: the old API names its columns, so the new column is invisible; its category updates keep a stored icon; starting categories moving to version 2 cause one `version_conflict` on an open screen. New API with the old website only adds fields. New website with the old API is not supported.
 - Tests: V1 to V4 apply from empty and on V3 data; budget policies, limits, income category refused, super-view refusal, audit rows; icon list in the API equals the website's (a unit test); month figures and net worth examples; transactions behind a figure equal the budget figure; browser tests for Overview, setting, ending and undoing budgets, and icons.
 
-## B5 build design (built, under review)
+## B5 build design
 
-Archie's design, built by Byte; Echo's spec has the wording. Only the website changes: no migration and no API change, because request ids are kept for good, a repeated id with the same body returns the first result, a changed body answers 409 `request_id_reused`, a refused command leaves no row, and the transaction id is made on the device and is the table's key, so one expense can never be saved twice. Not online yet; release is the website alone.
+Archie's design, built by Byte; Echo's spec has the wording. Only the website changes: no migration and no API change, because request ids are kept for good, a repeated id with the same body returns the first result, a changed body answers 409 `request_id_reused`, a refused command leaves no row, and the transaction id is made on the device and is the table's key, so one expense can never be saved twice. On DEV since 27 December 2026; the release was the website alone.
 
 ### What the device keeps
 
