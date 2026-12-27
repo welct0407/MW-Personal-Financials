@@ -20,6 +20,14 @@ test('each list keeps only what belongs in it', () => {
   const loaded = {rows: [], next: null, changed: changed(make('a', 1, {voidedAt: 'now'}), make('b', 2, {isEstimate: true}), make('c', 3, {entries: [{lineNo: 1, accountId: 'y', amount: 1}]}))};
   assert.deepEqual([ids(loaded), ids(loaded, {show: 'deleted'}), ids(loaded, {show: 'estimates'}), ids(loaded, {accountId: 'y'})], ['c1 b1', 'a1', 'b1', 'c1']);
 });
+test('the entries behind the figure of a category in a month are its expenses and refunds, and nothing else', () => {
+  const wanted = {categoryId: 'food', month: '2026-01'}, all = [make('a', 1, {kind: 'expense', categoryId: 'food'}), make('b', 31, {kind: 'refund', categoryId: 'food'}), make('c', 5, {kind: 'expense', categoryId: 'pets'}), make('d', 5, {kind: 'transfer', categoryId: null}),
+    make('e', 5, {kind: 'expense', categoryId: 'food', voidedAt: 'now'}), make('f', 1, {kind: 'expense', categoryId: 'food', occurredOn: '2026-02-01'}), make('g', 1, {kind: 'expense', categoryId: 'food', occurredOn: '2025-12-31'})];
+  assert.equal(ids({rows: [], next: null, changed: changed(...all)}, wanted), 'b1 a1');
+  // Moved to another month or category, one that was there is gone.
+  const loaded = refreshed(null, page([make('b', 31, {kind: 'refund', categoryId: 'food'}), make('a', 1, {kind: 'expense', categoryId: 'food'})]), 0, wanted);
+  assert.equal(ids({...loaded, changed: changed(make('a', 1, {kind: 'expense', categoryId: 'food', version: 2, occurredOn: '2026-02-01'}), make('b', 31, {kind: 'refund', categoryId: 'pets', version: 2}))}, wanted), '');
+});
 test('a change below what was loaded waits for its page', () => {
   const loaded = {...refreshed(null, page([make('c', 9), make('b', 5)], 'more'), 0, {}), changed: changed(make('a', 1), make('d', 7))};
   assert.equal(ids(loaded), 'c1 d1 b1');

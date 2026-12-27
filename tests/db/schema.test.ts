@@ -29,9 +29,14 @@ test('the first currencies and categories are there', async () => {
   assert.deepEqual(currencies.filter(row => row.exponent === 0).map(row => row.code).sort(), ['JPY', 'KRW', 'VND']);
   const {rows} = await owner.query('SELECT kind, count(*)::int AS n FROM app.categories WHERE created_by IS NULL AND name_en IS NOT NULL AND name_th IS NOT NULL GROUP BY kind ORDER BY kind');
   assert.deepEqual(rows, [{kind: 'expense', n: 14}, {kind: 'income', n: 5}]);
+  // V4 gave each its icon, which is a change like any other: one step of the version and one audit row, by nobody.
+  const {rows: icons} = await owner.query("SELECT string_agg(name_en || ': ' || icon, ', ' ORDER BY kind, sort_order) AS list, min(version) AS least, max(version) AS most FROM app.categories WHERE created_by IS NULL");
+  assert.deepEqual(icons, [{least: 2, most: 2, list: 'Food & dining: meal, Groceries: groceries, Transport: transport, Housing: home, Utilities: utilities, Phone & internet: phone, Health: health, Shopping: shopping, Entertainment: entertainment, Travel: travel, Insurance: insurance, Family: family, Fees & taxes: fees, Other: other, Salary: salary, Business: business, Interest & dividends: interest, Gifts: gift, Other income: money'}]);
+  const {rows: audit} = await owner.query("SELECT count(*)::int AS n, count(DISTINCT record_id)::int AS categories, count(user_id)::int AS people, count(request_id)::int AS requests FROM app.audit_log JOIN app.categories ON category_id = record_id WHERE created_by IS NULL");
+  assert.deepEqual(audit, [{n: 19, categories: 19, people: 0, requests: 0}]);
 });
 test('the API role cannot delete, add people, change the audit log or change the schema', async () => {
-  for (const table of ['currencies', 'users', 'accounts', 'categories', 'commands', 'audit_log', 'transactions', 'entries', 'fx_rates']) {
+  for (const table of ['currencies', 'users', 'accounts', 'categories', 'commands', 'audit_log', 'transactions', 'entries', 'fx_rates', 'budgets']) {
     await refused(api, DENIED, `DELETE FROM app.${table}`);
     await refused(api, DENIED, `TRUNCATE app.${table}`);
   }
@@ -40,6 +45,7 @@ test('the API role cannot delete, add people, change the audit log or change the
   for (const column of ['email', 'display_name', 'active', 'is_super']) await refused(api, DENIED, `UPDATE app.users SET ${column} = ${column}`);
   await refused(api, DENIED, 'UPDATE app.commands SET payload_hash = payload_hash');
   for (const column of ['rate_id', 'currency', 'rate_on', 'created_at', 'created_by', 'updated_at']) await refused(api, DENIED, `UPDATE app.fx_rates SET ${column} = ${column}`);
+  for (const column of ['budget_id', 'owner_user_id', 'category_id', 'starts_on', 'created_at', 'updated_at']) await refused(api, DENIED, `UPDATE app.budgets SET ${column} = ${column}`);
   await refused(api, DENIED, 'UPDATE app.currencies SET exponent = 2');
   await refused(api, DENIED, 'UPDATE app.audit_log SET action = action');
   await refused(api, DENIED, "INSERT INTO app.audit_log (table_name, record_id, action, after) VALUES ('users', gen_random_uuid(), 'insert', '{}')");
@@ -72,7 +78,9 @@ test('ids, currency, kind and origin never change', async () => {
   const person = await addPerson(), other = await addPerson(), account = await addAccount(person);
   const {rows: [{category_id: category}]} = await owner.query("SELECT category_id FROM app.categories WHERE name_en = 'Travel'");
   const {rows: [{rate_id: rate}]} = await owner.query("INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, created_by, updated_by) VALUES (gen_random_uuid(), 'TWD', '2026-01-01', 1000, 110000, $1, $1) RETURNING rate_id", [person]);
+  const {rows: [{budget_id: budget}]} = await owner.query("INSERT INTO app.budgets (budget_id, owner_user_id, category_id, starts_on, amount) VALUES (gen_random_uuid(), $1, $2, '2026-01-01', 100) RETURNING budget_id", [person, category]);
   const tables = {
+    budgets: {id: budget, key: 'budget_id', changes: ['budget_id = gen_random_uuid()', `owner_user_id = '${other}'`, "category_id = (SELECT category_id FROM app.categories WHERE name_en = 'Health')", "starts_on = '2026-02-01'", "created_at = '2000-01-01'"]},
     fx_rates: {id: rate, key: 'rate_id', changes: ['rate_id = gen_random_uuid()', "currency = 'JPY'", "rate_on = '2026-01-02'", "created_at = '2000-01-01'", `created_by = '${other}'`]},
     accounts: {id: account, key: 'account_id', changes: ['account_id = gen_random_uuid()', `owner_user_id = '${other}'`, "currency = 'JPY'", "created_at = '2000-01-01'", `created_by = '${other}'`]},
     categories: {id: category, key: 'category_id', changes: ['category_id = gen_random_uuid()', "kind = 'income'", "created_at = '2000-01-01'", `created_by = '${other}'`]},
@@ -132,5 +140,10 @@ test('badly formed values are refused', async () => {
   await refused(owner, CHECK, "INSERT INTO app.users (email, display_name, language) VALUES ('a@example.test', 'A', 'de')");
   await refused(owner, CHECK, "INSERT INTO app.categories (category_id, kind) VALUES (gen_random_uuid(), 'expense')");
   await refused(owner, CHECK, "INSERT INTO app.categories (category_id, kind, name_en) VALUES (gen_random_uuid(), 'expense', repeat('x', 41))");
+  const {rows: [{category_id: health}]} = await owner.query("SELECT category_id FROM app.categories WHERE name_en = 'Health'"), draw = 'UPDATE app.categories SET icon = $2, version = version + 1 WHERE category_id = $1';
+  for (const icon of ['Meal', 'two words', '2nd', '-x', ' meal', 'meal\n', 'x'.repeat(33), 'อาหาร']) await refused(owner, CHECK, draw, [health, icon]);
+  await refused(owner, '23502', draw, [health, null]);
+  for (const icon of ['x'.repeat(32), 'a-2', '']) await owner.query(draw, [health, icon]);
+  await refused(owner, BROKEN_RULE, "UPDATE app.categories SET icon = 'meal' WHERE category_id = $1", [health]);
   await refused(owner, CHECK, "INSERT INTO app.currencies VALUES ('usd', 2, 'x', 'x', 1)");
 });

@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addAccount, balance, brokenAmounts, done, onlyCancel, open, other, press, row, sheet, status, title} from './ledger.ts';
+import {add, addAccount, balance, brokenAmounts, done, misfits, onlyCancel, open, other, press, row, sheet, status, title} from './ledger.ts';
 import {addPerson, expect, setSuper, test, unique} from './people.ts';
 
 // The service worker would hide the requests from page.route.
@@ -513,6 +513,7 @@ test.describe('for a super user', () => {
     await expect(page).toHaveTitle(`Viewing ${sam.name} · MW Wallet TEST`);
     await expect(page).toHaveURL(/#view$/);
     await expect(page.getByRole('navigation')).toHaveCount(0);
+    await page.getByRole('radio', {name: 'Accounts'}).click();
     await balance(page, purse).toContainText('700 THB');
     await expect(page.locator('body')).not.toContainText(own);
     await expect(page.getByRole('button')).toHaveText(['Exit']);
@@ -551,6 +552,7 @@ test.describe('for a super user', () => {
     // The role goes while the view is open.
     await page.route('**/api/transactions?*', route => route.fulfill({status: 404, json: {code: 'not_found', requestId: 'x'}, headers: {'access-control-allow-origin': '*'}}));
     await wayIn.click();
+    await page.getByRole('radio', {name: 'Accounts'}).click();
     await balance(page, purse).toContainText('700 THB');
     await page.getByRole('radio', {name: 'Transactions'}).click();
     await expect(status(page, `You can no longer view ${sam.name}’s accounts.`)).toBeVisible();
@@ -558,6 +560,7 @@ test.describe('for a super user', () => {
     await expect(page.locator('body')).not.toContainText(purse);
     // An ended sign-in takes the view with it.
     await wayIn.click();
+    await page.getByRole('radio', {name: 'Accounts'}).click();
     await balance(page, purse).toContainText('700 THB');
     await page.unroute('**/api/transactions?*');
     await page.route('**/api/transactions?*', route => route.fulfill({status: 401, json: {code: 'session_invalid', requestId: 'x'}, headers: {'access-control-allow-origin': '*'}}));
@@ -662,8 +665,17 @@ test('no amount, note or name is kept on the device, in an address or in the con
   await sheet(page).getByLabel('Note').fill('Quiet lunch');
   await press(page, 'Save 43.21 THB');
   await expect(row(page, 'Quiet lunch')).toBeVisible();
+  await page.goto('/#budgets');
+  await page.getByRole('button', {name: 'Set Budgets'}).click();
+  await page.keyboard.type('56789');
+  await press(page, 'Save');
+  await row(page, 'Food & dining').getByRole('link').click();
+  await expect(row(page, 'Quiet lunch')).toBeVisible();
+  await expect(page.locator('.summary')).toContainText('56,789 THB');
+  await page.goto('/#overview');
+  await expect(page.locator('.summary').last()).toContainText('56,789 THB');
   const kept = JSON.stringify([said, addresses, await page.evaluate(async () => [{...localStorage}, {...sessionStorage}, await caches.keys(), (await indexedDB.databases()).length, document.title, history.state])]);
-  for (const secret of [name, '98765', '98,765', '4321', '43.21', 'Quiet', encodeURIComponent(name)]) expect(kept).not.toContain(secret);
+  for (const secret of [name, '98765', '98,765', '4321', '43.21', 'Quiet', '56789', '56,789', '5678900', 'dining', encodeURIComponent(name)]) expect(kept).not.toContain(secret);
 });
 
 for (const language of ['en', 'th'] as const) {
@@ -673,14 +685,7 @@ for (const language of ['en', 'th'] as const) {
     await open(page, alex, 'accounts', [sam]);
     await page.evaluate(() => {document.documentElement.style.fontSize = '212.5%'});
     const fits = async (where: string) => {
-      const found = await page.evaluate(() => {
-        const front = document.querySelector('dialog:modal') ?? document.body;
-        const wide = [document.documentElement, front].some(node => node.scrollWidth > node.clientWidth);
-        // Texts that end outside of what they stand in.
-        const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .segments span, .save-wide, .note, .viewer p, label')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
-        return {wide, cut};
-      });
-      expect(found, where).toEqual({wide: false, cut: []});
+      expect(await misfits(page), where).toEqual({wide: false, cut: []});
     };
     const main = page.getByRole('main');
     await main.getByRole('button').click();
@@ -789,6 +794,7 @@ for (const language of ['en', 'th'] as const) {
     await page.goto('/#settings');
     await main.locator(`#view-${sam.userId}`).click();
     await expect(page.locator('.viewer')).toBeVisible();
+    await main.locator('.segments-kind input').nth(1).click();
     await expect(main.getByRole('listitem')).toHaveCount(1);
     await whole('view');
     await main.getByRole('listitem').getByRole('link').click();

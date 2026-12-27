@@ -1,15 +1,16 @@
 import {type ReactNode, useEffect, useRef, useState} from 'react';
 import type {Changed, Transaction, TransactionPage} from './api.ts';
 import {Group} from './fields.tsx';
-import {Icon} from './Icon.tsx';
+import {Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {extended, type Filter, type Loaded, refreshed, shown} from './ledger.ts';
-import {dayText, localDay, Spoken, useLedger} from './money.tsx';
+import {dayText, Spoken, useLedger} from './money.tsx';
+import {localDay} from './months.ts';
 import {useSay} from './wording.ts';
 
 const PAGE = 50;
 /** Hears of each saved transaction, or of null when anything may have changed. */
-type Watch = (listener: (record: Changed | null) => void) => () => void;
+export type Watch = (listener: (record: Changed | null) => void) => () => void;
 type Asked = {ask: (query: string) => Promise<TransactionPage>; filter: Filter; watch: Watch};
 
 /** Transactions a page at a time. Use it in a component with a key that names the filter: another filter is another list. */
@@ -78,9 +79,10 @@ function Item({transaction, inAccount, tap, control}: {transaction: Transaction;
   return tap ? <li><button className="row money" type="button" onClick={tap}>{row}<Icon name="next"/></button></li> : <li className="row money money-plain">{row}{control}</li>;
 }
 export function Row({transaction, inAccount}: {transaction: Transaction; inAccount?: string}) {
-  const ledger = useLedger(), say = useSay(), {title, spokenTitle, details, lines: [first, second]} = ledger.describe(transaction, inAccount);
+  const ledger = useLedger(), say = useSay(), {icon, title, spokenTitle, details, lines: [first, second]} = ledger.describe(transaction, inAccount);
   const estimate = transaction.isEstimate ? say('estimate') : null;
   return <>
+    <Tile {...icon}/>
     <span className="row-text"><span>{spokenTitle ? <Spoken text={title} spoken={spokenTitle}/> : title}</span>{details.length > 0 && <small>{details.join(' · ')}</small>}</span>
     <span className="row-value"><Spoken text={ledger.lineText(first)} spoken={ledger.lineSpoken(first)}/>
       {(second || estimate) && <small>{second && <Spoken text={ledger.lineText(second)} spoken={ledger.lineSpoken(second)}/>}{second && estimate && ' · '}{estimate}</small>}

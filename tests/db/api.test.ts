@@ -84,7 +84,7 @@ test('a category is added, renamed, archived and restored', async () => {
   // Added ones come after the starting ones and before Other, by name in the person's language.
   await run('category.create', {categoryId: randomUUID(), kind: 'expense', nameEn: 'Zoo', nameTh: 'กขค'});
   await run('category.create', {categoryId: randomUUID(), kind: 'expense', nameEn: 'Art', nameTh: 'ศิลปะ'});
-  const added = async () => (await call('/api/categories')).body.categories.filter(item => item.kind === 'expense').slice(-5).map(item => item.nameEn);
+  const added = async () => (await call('/api/categories')).body.categories.filter(item => item.kind === 'expense' && !item.nameEn?.toString().startsWith('Budgets')).slice(-5).map(item => item.nameEn);
   assert.deepEqual(await added(), ['Fees & taxes', 'Art', 'Pets', 'Zoo', 'Other']);
   const version = Number((await call('/api/session')).body.user.version);
   await run('settings.update', {language: 'th'}, version);

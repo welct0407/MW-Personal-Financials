@@ -41,6 +41,10 @@ type NewRate = {currency?: string; day?: string; amount?: number; baht?: number;
 async function addRate(client: pg.Client, {currency = 'KRW', day = '2026-01-01', amount = 1_000, baht = 2_400, person = a}: NewRate): Promise<string> {
   return (await client.query('INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, created_by, updated_by) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $5) RETURNING rate_id', [currency, day, amount, baht, person])).rows[0].rate_id;
 }
+type NewBudget = {categoryId?: string; month?: string; amount?: number | null; person?: string};
+async function addBudget(client: pg.Client, {categoryId = expense, month = '2026-01-01', amount = 600_000, person = a}: NewBudget): Promise<string> {
+  return (await client.query('INSERT INTO app.budgets (budget_id, owner_user_id, category_id, starts_on, amount) VALUES (gen_random_uuid(), $1, $2, $3, $4) RETURNING budget_id', [person, categoryId, month, amount])).rows[0].budget_id;
+}
 const refused = (work: Promise<unknown>, expected: {code: string; constraint?: string}, what?: string) =>
   assert.rejects(work, (error: {code?: string; constraint?: string}) => {assert.deepEqual({code: error.code, ...(expected.constraint && {constraint: error.constraint})}, expected, what); return true});
 const rule = (constraint: string) => ({code: '23514', constraint});
@@ -186,6 +190,26 @@ test('only an exchange that was not estimated is real', async () => {
   }
   assert.deepEqual(await pairs({lines: [[dollars, -1_000]], currency: 'USD', baht: 36_250}), [['USD', 'THB', false]]);
 });
+test('a budget is whole baht or none, for an expense category, once for a month and person', async () => {
+  const month = '2025-01-01', make = (more: NewBudget) => as(more.person ?? a, client => addBudget(client, {month, ...more})), id = await make({});
+  for (const [more, expected] of [
+    [{}, {code: '23505', constraint: 'budgets_month_key'}], [{month: '2025-01-02'}, rule('budgets_starts_on_check')], [{month: '1999-12-01'}, rule('budgets_starts_on_check')],
+    ...[0, -100, 50, 600_050, 1_000_000_000_000].map(amount => [{month: '2025-02-01', amount}, rule('budgets_amount_check')]),
+    [{categoryId: income}, {code: '23503', constraint: 'budgets_category_fkey'}], [{categoryId: randomUUID()}, {code: '23503', constraint: 'budgets_category_fkey'}],
+  ] as [NewBudget, typeof CHECK][]) await refused(make(more), expected, JSON.stringify(more));
+  for (const more of [{person: b}, {month: '2025-02-01', amount: null}, {month: '2025-03-01', amount: 999_999_999_900}, {month: '2000-01-01', amount: 100}]) await assert.doesNotReject(make(more));
+  const change = (set: string) => as(a, client => client.query(`UPDATE app.budgets SET ${set} WHERE budget_id = $1`, [id]));
+  for (const set of ['amount = 100', 'amount = 100, version = version + 2']) await refused(change(set), GUARD, set);
+  await refused(change('amount = 50, version = version + 1'), rule('budgets_amount_check'));
+  await refused(as(a, client => client.query('DELETE FROM app.budgets')), DENIED);
+  const requestId = randomUUID();
+  await as(a, async client => {
+    await client.query("SELECT set_config('app.request_id', $1, true)", [requestId]);
+    assert.equal((await client.query('UPDATE app.budgets SET amount = NULL, version = version + 1 WHERE budget_id = $1', [id])).rowCount, 1);
+  });
+  const {rows: audit} = await owner.query("SELECT action, user_id AS person, request_id AS request, before ->> 'amount' AS before, after ->> 'amount' AS after FROM app.audit_log WHERE table_name = 'budgets' AND record_id = $1 ORDER BY audit_id", [id]);
+  assert.deepEqual(audit, [{action: 'insert', person: a, request: null, before: null, after: '600000'}, {action: 'update', person: a, request: requestId, before: '600000', after: null}]);
+});
 
 /* ---------- Whose rows ---------- */
 
@@ -210,17 +234,18 @@ test('the API login owns nothing, passes by no policy, and every table it can re
   const {rows: functions} = await owner.query("SELECT proname FROM pg_proc WHERE pronamespace = 'app'::regnamespace AND prosecdef AND has_function_privilege($1, oid, 'EXECUTE')", [apiSettings.user]);
   assert.deepEqual(functions, []);
 });
-const PERSONAL = ['transactions', 'entries', 'account_balances', 'rate_pairs', 'account_values'], SHARED = ['accounts', 'categories', 'fx_rates'];
+const PERSONAL = ['transactions', 'entries', 'budgets', 'account_balances', 'rate_pairs', 'account_values'], SHARED = ['accounts', 'categories', 'fx_rates'];
 let setUps = 0;
-/** The other person's entry has an amount and a note that are found nowhere else. */
+/** The other person's entry and budget have amounts, and the entry a note, that are found nowhere else. */
 const setUpBoth = async (account = others) => {
   await as(a, client => add(client, {lines: [[cash, -100]], currency: 'JPY', amount: 430}));
   const theirs = await as(b, client => add(client, {person: b, lines: [[account, -86_420_975]], currency: 'JPY', amount: 97_531, note: 'Kept private'}));
   await as(b, client => addRate(client, {currency: 'VND', day: `2010-01-0${++setUps}`}));
+  for (const [person, amount] of [[a, 100], [b, 8_642_097_500]] as const) await as(person, client => addBudget(client, {person, amount, month: `2010-0${setUps}-01`}));
   for (const person of [a, b]) await as(person, client => client.query("INSERT INTO app.commands (request_id, owner_user_id, operation, payload_hash) VALUES ($1, $2, 'test', 'x')", [randomUUID(), person]));
   return theirs;
 };
-const ownersSeen = async (client: pg.Client): Promise<string[]> => (await client.query('SELECT owner_user_id AS id FROM app.transactions UNION SELECT unnest(ARRAY[owner_user_id, transaction_owner_user_id]) FROM app.entries UNION SELECT owner_user_id FROM app.account_balances JOIN app.accounts USING (account_id)')).rows.map(row => row.id);
+const ownersSeen = async (client: pg.Client): Promise<string[]> => (await client.query('SELECT owner_user_id AS id FROM app.transactions UNION SELECT unnest(ARRAY[owner_user_id, transaction_owner_user_id]) FROM app.entries UNION SELECT owner_user_id FROM app.budgets UNION SELECT owner_user_id FROM app.account_balances JOIN app.accounts USING (account_id)')).rows.map(row => row.id);
 const rowsSeen = async (client: pg.Client, table: string): Promise<number> => (await client.query(`SELECT count(*)::int AS n FROM app.${table}`)).rows[0].n;
 
 test('with nobody set, nothing is seen and nothing is written', async () => {
@@ -232,17 +257,19 @@ test('with nobody set, nothing is seen and nothing is written', async () => {
   await refused(as(null, client => client.query("INSERT INTO app.categories (category_id, kind, name_en) VALUES (gen_random_uuid(), 'expense', 'Nobody')")), DENIED);
   await refused(as(null, client => client.query(NEW_ACCOUNT, [randomUUID(), a, a])), DENIED);
   await refused(as(null, client => addRate(client, {})), DENIED);
-  for (const table of SHARED) assert.equal((await as(null, client => client.query(`UPDATE app.${table} SET version = version + 1`))).rowCount, 0, table);
+  await refused(as(null, client => addBudget(client, {month: '2010-12-01'})), DENIED);
+  for (const table of [...SHARED, 'budgets']) assert.equal((await as(null, client => client.query(`UPDATE app.${table} SET version = version + 1`))).rowCount, 0, table);
 });
 test('a person reads and writes only their own rows', async () => {
   const theirs = await setUpBoth();
   await as(a, async client => {
     assert.deepEqual(await ownersSeen(client), [a]);
     assert.equal((await client.query('SELECT 1 FROM app.commands WHERE owner_user_id <> $1', [a])).rowCount, 0);
-    for (const sql of ['UPDATE app.transactions SET voided_at = now(), version = version + 1 WHERE owner_user_id = $1', 'UPDATE app.entries SET amount = -1 WHERE owner_user_id = $1',
+    for (const sql of ['UPDATE app.transactions SET voided_at = now(), version = version + 1 WHERE owner_user_id = $1', 'UPDATE app.entries SET amount = -1 WHERE owner_user_id = $1', 'UPDATE app.budgets SET amount = 100, version = version + 1 WHERE owner_user_id = $1',
       "UPDATE app.commands SET response = '{}' WHERE owner_user_id = $1", "UPDATE app.users SET default_currency = 'USD', version = version + 1 WHERE user_id = $1"]) assert.equal((await client.query(sql, [b])).rowCount, 0, sql);
   });
   await refused(as(a, client => add(client, {person: b, lines: [[others, -100]]})), DENIED);
+  await refused(as(a, client => addBudget(client, {person: b, month: '2010-12-01'})), DENIED);
   await refused(as(a, client => client.query("INSERT INTO app.commands (request_id, owner_user_id, operation, payload_hash) VALUES (gen_random_uuid(), $1, 'test', 'x')", [b])), DENIED);
   // The keys refuse a mixture of people for everybody, the owner role too.
   await refused(as(a, client => add(client, {lines: [[others, -100]]})), KEY);
@@ -267,7 +294,7 @@ test("nothing the API login can read shows a normal person the other's amounts, 
   assert.deepEqual(await as(a, traces, {viewing: b}), []);
   assert.deepEqual(await as(boss, traces), []);
   // The search does find them where they may be seen.
-  for (const seen of [await as(b, traces), await as(boss, traces, {viewing: b})]) assert.deepEqual(seen, ['account_balances', 'account_values', 'entries', 'rate_pairs', 'transactions']);
+  for (const seen of [await as(b, traces), await as(boss, traces, {viewing: b})]) assert.deepEqual(seen, ['account_balances', 'account_values', 'budgets', 'entries', 'rate_pairs', 'transactions']);
   // An account answers a super user alike, whether its owner has used it or not. Nobody can hold it to find out.
   for (const account of [used, unused]) {
     for (const person of [a, boss]) assert.deepEqual(await as(person, async client => (await client.query("SELECT app.hold_accounts($1::uuid[]) AS held, (SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()) AS locks", [[account, cash]])).rows), [{held: false, locks: 0}]);
@@ -282,6 +309,7 @@ test("a person keeps their own accounts, a super user everybody's, and all peopl
   await refused(as(a, client => client.query(NEW_ACCOUNT, [randomUUID(), b, a])), DENIED);
   await as(a, client => client.query("INSERT INTO app.categories (category_id, kind, name_en, created_by, updated_by) VALUES ($1::uuid, 'income', $1::uuid::text, $2, $2)", [id, a]));
   assert.equal((await as(b, client => client.query('UPDATE app.categories SET archived_at = now(), version = version + 1, updated_by = $2 WHERE category_id = $1', [id, b]))).rowCount, 1);
+  for (const [person, icon] of [[a, 'gift'], [b, '']]) assert.equal((await as(person, client => client.query('UPDATE app.categories SET icon = $2, version = version + 1 WHERE category_id = $1', [id, icon]))).rowCount, 1);
 });
 test('a transfer to another person is entered by the sender only, and only as money coming in', async () => {
   const [sender, receiver, third] = [await addPerson(), await addPerson(), await addPerson()], [from, own, to, dollars] = [await addAccount(sender), await addAccount(sender), await addAccount(receiver), await addAccount(receiver, 'USD')];
@@ -331,7 +359,7 @@ test('a view works for a super user only, and never writes', async () => {
     assert.deepEqual(await ownersSeen(client), [b]);
     for (const table of [...PERSONAL, ...SHARED]) assert.ok(await rowsSeen(client, table) > 0, table);
     assert.equal(await rowsSeen(client, 'commands'), 0);
-    for (const table of [...SHARED, 'users']) assert.equal((await client.query(`UPDATE app.${table} SET version = version + 1`)).rowCount, 0, table);
+    for (const table of [...SHARED, 'users', 'budgets']) assert.equal((await client.query(`UPDATE app.${table} SET version = version + 1`)).rowCount, 0, table);
     assert.equal((await client.query('UPDATE app.transactions SET voided_at = now(), version = version + 1')).rowCount, 0);
     assert.equal((await client.query('UPDATE app.entries SET amount = 1')).rowCount, 0);
   }, {viewing: b});
@@ -339,9 +367,11 @@ test('a view works for a super user only, and never writes', async () => {
   await refused(as(boss, client => client.query(NEW_ACCOUNT, [randomUUID(), boss, boss]), {viewing: b}), DENIED);
   await refused(as(boss, client => client.query("INSERT INTO app.categories (category_id, kind, name_en) VALUES (gen_random_uuid(), 'expense', 'In a view')"), {viewing: b}), DENIED);
   await refused(as(boss, client => addRate(client, {person: boss}), {viewing: b}), DENIED);
+  for (const person of [boss, b]) await refused(as(boss, client => addBudget(client, {person, month: '2010-12-01'}), {viewing: b}), DENIED);
   // Without a view a super user is like everyone else.
   await as(boss, async client => assert.deepEqual(await ownersSeen(client), []));
   await refused(as(boss, client => add(client, {person: b, lines: [[others, -100]]})), DENIED);
+  await refused(as(boss, client => addBudget(client, {person: b, month: '2010-12-01'})), DENIED);
   // Taken away, it stops at once.
   await owner.query('UPDATE app.users SET is_super = false, version = version + 1 WHERE user_id = $1', [boss]);
   await as(boss, async client => assert.deepEqual(await ownersSeen(client), []), {viewing: b});

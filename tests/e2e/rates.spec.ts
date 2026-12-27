@@ -2,6 +2,7 @@ import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
 import {add, addAccount, balance, brokenAmounts, done, onlyCancel, open, other, press, row, sheet, status, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, test, unique} from './people.ts';
+import {month, seed} from './seed.ts';
 
 // The service worker would hide the requests from page.route.
 test.use({serviceWorkers: 'block'});
@@ -136,6 +137,7 @@ test('a rate estimates an expense, which is confirmed in one step, and values an
   await other(page, async viewer => {
     await open(viewer, boss, 'settings', [alex], [code]);
     await viewer.getByRole('button', {name: `View ${alex.name}’s Accounts`}).click();
+    await viewer.getByRole('radio', {name: 'Accounts'}).click();
     await row(viewer, purse).getByRole('link').click();
     await expect(viewer.locator('.balance')).toContainText('About 10,872 THB');
     await expect(viewer.locator('.balance')).toContainText(`With 1,000 ${code} = 240 THB`);
@@ -541,6 +543,30 @@ for (const language of ['en', 'th'] as const) {
       await page.waitForTimeout(200);
       await whole(hash);
     }
+    // Budgets with satang spent: the figures, the sheets, and what they say.
+    await page.goto('/#budgets');
+    await main.locator('.primary-button').click();
+    await sheet(page).locator('.budget-field input').first().fill('200');
+    await sheet(page).locator('.budget-field input').nth(2).fill('90');
+    await whole('several budgets');
+    await sheet(page).locator('[type=submit]').click();
+    await done(page);
+    await expect(main.locator('.budget-row').first()).toContainText('200 THB');
+    await whole('budgets with figures');
+    await page.locator('.months button').last().click();
+    await expect(main.locator('.summary')).toContainText('290 THB');
+    await whole('next month');
+    await page.locator('.months button').first().click();
+    await main.locator('.budget-row').first().click();
+    await expect(main.locator('.money').first()).toBeVisible();
+    await whole('one category');
+    await main.locator('.row-action').click();
+    await whole('one budget');
+    await sheet(page).locator('.sheet-cancel').click();
+    await page.goto('/#overview');
+    await expect(main.locator('.summary')).toHaveCount(2);
+    await expect(main.locator('.summary').last()).toContainText('290 THB');
+    await whole('overview with figures');
     await page.goto('/#transactions');
     await main.locator('select').selectOption('deleted');
     await whole('deleted');
@@ -571,12 +597,22 @@ for (const language of ['en', 'th'] as const) {
     await sheet(page).locator('.row-action').click();
     await done(page);
     await expect(title(page)).toHaveText(/^(Accounts|บัญชี)$/);
+    await seed(sam, async at => {const jar = await at.account('Tin'); await at.budget(month(-1), 12_300); await at.spend(jar, 4_567, `${month()}-01`)});
     await page.goto('/#settings');
     await main.locator(`#view-${sam.userId}`).click();
+    await expect(main.locator('.summary')).toHaveCount(2);
+    await expect(main.locator('.summary').first()).toContainText('53 THB');
+    await expect(main.locator('.summary').last()).toContainText('46 THB');
+    await whole('overview in the view');
+    await main.locator('a.summary').click();
+    await expect(main.locator('.months')).toBeVisible();
+    await expect(main.locator('.summary')).toBeVisible();
+    await whole('budgets in the view');
+    await page.goto('/#view/accounts');
     await expect(main.getByRole('listitem').first()).toBeVisible();
     await expect(main).toContainText('98 THB');
     await whole('view');
-    await main.getByRole('listitem').getByRole('link').first().click();
+    await row(page, 'Jar').getByRole('link').click();
     await expect(main.locator('.money-plain').first()).toBeVisible();
     await whole('account in the view');
     await page.goto('/#view/transactions');
@@ -590,7 +626,7 @@ for (const language of ['en', 'th'] as const) {
       await expect(sheet(samsPage)).toContainText('21 THB');
       await expect(sheet(samsPage)).not.toContainText('20.55');
     });
-    expect(checked).toEqual(expect.arrayContaining(['saved opening balance', 'rates', 'transactions', 'accounts', 'estimates', 'account Bank', 'account Trip', 'view', 'account in the view', 'transactions in the view']));
+    expect(checked).toEqual(expect.arrayContaining(['saved opening balance', 'rates', 'transactions', 'accounts', 'estimates', 'account Bank', 'account Trip', 'several budgets', 'budgets with figures', 'next month', 'one category', 'one budget', 'overview with figures', 'overview in the view', 'budgets in the view', 'view', 'account in the view', 'transactions in the view']));
   });
 
   test(`the largest rate and value fit at any text size, also in a wide font (${language})`, async ({page}) => {

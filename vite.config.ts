@@ -28,6 +28,7 @@ export default defineConfig(({mode}) => {
       generateBundle: {order: 'post', handler(_options, bundle) {
         const assets = Object.keys(bundle).filter(name => name.startsWith('assets/')).map(name => `/${name}`);
         this.emitFile({type: 'asset', fileName: 'offline.html', source: fillNames(readFileSync('apps/pwa/pwa/offline.html', 'utf8'))});
+        this.emitFile({type: 'asset', fileName: 'licences.txt', source: readFileSync('apps/pwa/pwa/licences.txt', 'utf8')});
         for (const icon of ICONS) this.emitFile({type: 'asset', fileName: `icons/${icon}`, source: readFileSync(`apps/pwa/pwa/${iconFolder}/${icon}`)});
         this.emitFile({type: 'asset', fileName: 'manifest.webmanifest', source: JSON.stringify({
           id: '/', start_url: '/', scope: '/', name: appName, short_name: shortName, display: 'standalone',

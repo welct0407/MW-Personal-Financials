@@ -1,7 +1,7 @@
 import {createContext, useContext} from 'react';
+import type {Label, Language} from './labels.ts';
 
-export type Language = 'en' | 'th';
-export type Label = readonly [english: string, thai: string];
+export type {Label, Language} from './labels.ts';
 export type Translate = (...label: Label) => string;
 
 /** The person's own language once they are signed in; before that, the device's. */

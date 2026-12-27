@@ -65,8 +65,6 @@ export const words = {
   manageNote: ['Changes apply to {name} at once. Balances are not shown here.', 'การแก้ไขมีผลกับ {name} ทันที ยอดคงเหลือไม่แสดงที่นี่'],
   addAccountFor: ['Add Account for {name}', 'เพิ่มบัญชีให้ {name}'], archiveTheirs: ['Archive {name}’s account “{account}”?', 'เก็บบัญชี “{account}” ของ {name} ถาวรใช่ไหม'],
   manageEnded: ['You can no longer manage {name}’s accounts.', 'คุณจัดการบัญชีของ {name} ไม่ได้แล้ว'],
-  // Overview until B4
-  overview: ['Tap + to add what you spend. Net worth and monthly spending will appear here.', 'แตะ + เพื่อเพิ่มรายจ่าย มูลค่าทรัพย์สินสุทธิและรายจ่ายรายเดือนจะแสดงที่นี่'],
   // Categories: one shared list, changed by both people
   categoriesShared: ['Shared list. Changes apply to everyone.', 'รายการนี้ใช้ร่วมกัน การแก้ไขมีผลกับทุกคน'],
   // Viewing another person (super user only). The language is the viewer's.
@@ -136,6 +134,67 @@ export const words = {
   noEstimates: ['No Estimates', 'ไม่มียอดประมาณ'], noEstimatesNote: ['Amounts worked out with a rate appear here until you confirm them.', 'จำนวนเงินที่คิดจากอัตราจะอยู่ที่นี่จนกว่าคุณจะยืนยัน'],
   // In the read-only sheet of a received transfer, after receivedReason, while it is an estimate
   receivedEstimate: ['The amount is an estimate until {name} confirms it.', 'จำนวนเงินเป็นยอดประมาณจนกว่า {name} จะยืนยัน'],
+
+  // ---------- Overview ----------
+  // {month} is "December 2026", and "Dec 2026" or "Nov" where there is little room.
+  netWorth: ['Net Worth', 'มูลค่าทรัพย์สินสุทธิ'],
+  netWorthNote: ['Accounts minus debts.', 'ยอดในบัญชีหักหนี้สิน'],
+  netWorthRate: ['Accounts minus debts. Oldest rate: {date}.', 'ยอดในบัญชีหักหนี้สิน อัตราเก่าสุด: {date}'],
+  netWorthOld: ['Accounts minus debts. Oldest rate: {date}, {days} days ago.', 'ยอดในบัญชีหักหนี้สิน อัตราเก่าสุด: {date} เมื่อ {days} วันก่อน'], // older than 7 days, class "old"
+  notIncluded: ['Not included: {accounts}.', 'ไม่ได้รวม {accounts}'], notIncludedMore: ['Not included: {accounts} and {count} more.', 'ไม่ได้รวม {accounts} และอีก {count} บัญชี'], // names joined with a comma, two at most, class "old"
+  addRateOf: ['Add {currency} Rate', 'เพิ่มอัตรา {currency}'],
+  netWorthNone: ['No account has a rate yet.', 'ยังไม่มีบัญชีที่มีอัตรา'], // every account is in another currency without a rate
+  netWorthTooLarge: ['Too large to show.', 'จำนวนมากเกินกว่าจะแสดง'],
+  watch: ['Over or Close to Budget', 'เกินหรือใกล้เต็มงบ'], // only when there are any
+  watchMore: ['Show All in Budgets', 'ดูทั้งหมดในงบประมาณ'], // more than three
+  startAccount: ['Add an account to start.', 'เพิ่มบัญชีเพื่อเริ่มต้น'], // no account at all, above the existing addAccount button
+  overviewFailed: ['Unable to load net worth.', 'โหลดมูลค่าสุทธิไม่ได้'],
+
+  // ---------- A month, on Overview and Budgets ----------
+  left: ['Left', 'คงเหลือ'], over: ['Over', 'เกินงบ'], spentWord: ['Spent', 'ใช้ไป'], // small words beside or below an amount
+  ofBudget: ['{spent} of {budget} spent', 'ใช้ไป {spent} จาก {budget}'],
+  outside: ['{amount} more without a budget', 'และอีก {amount} ที่ไม่มีงบ'],
+  outsideMinus: ['Without a budget: {amount}', 'ไม่มีงบ: {amount}'], // refunds are more than spending there
+  withEstimates: ['Includes {count} estimates', 'รวมยอดประมาณ {count} รายการ'], withEstimate: ['Includes 1 estimate', 'รวมยอดประมาณ 1 รายการ'], // on Budgets only
+  noBudgetYet: ['No budget for this month', 'เดือนนี้ไม่มีงบ'],
+  monthOpen: ['Budgets for {month}', 'งบประมาณเดือน {month}'], // spoken name of the card that leads to Budgets, before its figures
+
+  // ---------- Budgets ----------
+  previousMonth: ['Previous Month', 'เดือนก่อน'], nextMonth: ['Next Month', 'เดือนถัดไป'], chooseMonth: ['Month', 'เดือน'],
+  budgeted: ['With a Budget', 'มีงบ'], unbudgeted: ['Without a Budget', 'ไม่มีงบ'],
+  spentOf: ['{spent} of {budget}', '{spent} จาก {budget}'], // under the name of a category
+  budgetSpoken: ['{spent} of {budget} spent, {left} left', 'ใช้ไป {spent} จาก {budget} คงเหลือ {left}'],
+  budgetSpokenOver: ['{spent} of {budget} spent, {over} over budget', 'ใช้ไป {spent} จาก {budget} เกินงบ {over}'],
+  archivedTag: ['Archived', 'เก็บถาวร'],
+  setBudgets: ['Set Budgets', 'ตั้งงบประมาณ'], editBudgets: ['Edit Budgets', 'แก้ไขงบประมาณ'],
+  noBudgets: ['No Budgets', 'ยังไม่มีงบประมาณ'], noBudgetsNote: ['Set what you want to spend each month in the categories you choose.', 'ตั้งจำนวนที่อยากใช้ต่อเดือนในหมวดหมู่ที่คุณเลือก'],
+  nothingSpent: ['Nothing spent in {month}.', 'ไม่มีรายจ่ายในเดือน {month}'],
+  budgetsFailed: ['Unable to load budgets.', 'โหลดงบประมาณไม่ได้'],
+
+  // Sheet for several categories
+  appliesFrom: ['Applies from {month} until you change it. Earlier months stay the same.', 'มีผลตั้งแต่ {month} จนกว่าจะเปลี่ยน เดือนก่อนหน้าไม่เปลี่ยน'],
+  leaveEmpty: ['Leave empty for no budget.', 'เว้นว่างไว้ถ้าไม่ต้องการตั้งงบ'],
+  spentIn: ['{month}: {amount}', '{month}: {amount}'], // help under each name: what the month before had. {month} is short here, "Nov"
+  budgetTotal: ['Total per Month', 'รวมต่อเดือน'],
+  budgetWhole: ['Whole baht only.', 'ใส่เป็นบาทเต็มเท่านั้น'], budgetZero: ['Enter 1 THB or more, or leave empty.', 'ใส่ 1 THB ขึ้นไป หรือเว้นว่าง'],
+  partlySaved: ['Some budgets were saved. Check the ones marked.', 'บันทึกบางหมวดหมู่แล้ว ตรวจสอบหมวดหมู่ที่ทำเครื่องหมายไว้'],
+  budgetsSaved: ['Budgets saved from {month}', 'บันทึกงบตั้งแต่ {month} แล้ว'],
+
+  // One category in one month
+  budget: ['Budget', 'งบประมาณ'], perMonth: ['Budget per Month', 'งบต่อเดือน'],
+  budgetSince: ['{amount} since {month}', '{amount} ตั้งแต่ {month}'], budgetChanges: ['Changes in {month}', 'เปลี่ยนในเดือน {month}'], // under it, when `until` is set
+  laterStays: ['The change already set for {month} stays.', 'การเปลี่ยนแปลงที่ตั้งไว้สำหรับ {month} ยังคงอยู่'],
+  setBudget: ['Set Budget', 'ตั้งงบ'], editBudget: ['Edit Budget', 'แก้ไขงบ'],
+  endBudget: ['End Budget from {month}', 'สิ้นสุดงบตั้งแต่ {month}'], budgetEnded: ['Budget ended from {month}', 'สิ้นสุดงบตั้งแต่ {month} แล้ว'], budgetRestored: ['Budget restored', 'กู้คืนงบแล้ว'],
+  refundsMore: ['Refunds were {amount} more than spending.', 'เงินคืนมากกว่ารายจ่าย {amount}'],
+  noneInMonth: ['No transactions in this category in {month}.', 'ไม่มีรายการในหมวดหมู่นี้ในเดือน {month}'],
+
+  // ---------- Category icon ----------
+  icon: ['Icon', 'ไอคอน'], noIcon: ['Not Chosen', 'ยังไม่ได้เลือก'],
+
+  // ---------- Viewing another person ----------
+  overviewTab: ['Overview', 'ภาพรวม'],
+  viewNoBudgets: ['{name} has no budgets for this month.', 'เดือนนี้ {name} ไม่มีงบประมาณ'],
 } satisfies Record<string, Label>;
 
 export type Word = keyof typeof words;

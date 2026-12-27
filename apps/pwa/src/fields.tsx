@@ -3,7 +3,8 @@ import {type Amount, latinDigits, readAmount, settleAmount} from './amount.ts';
 import {Icon} from './Icon.tsx';
 import {returnFocus} from './dialogs.tsx';
 import {useLanguage} from './language.tsx';
-import {localDay, marks} from './money.tsx';
+import {marks} from './money.tsx';
+import {localDay} from './months.ts';
 import {isDeleted, problemText, type Saving} from './session.tsx';
 import {useSay} from './wording.ts';
 
@@ -122,7 +123,7 @@ export function Trouble({saving, loadLatest}: {saving: Saving; loadLatest?: () =
   return <div className="trouble" role="alert" ref={message}>
     <p>{problemText(problem, t)}</p>
     {problem.unknown && <button ref={button} className="secondary-button" type="button" onClick={() => void retry().then(() => returnFocus())}>{t('Try Again', 'ลองอีกครั้ง')}</button>}
-    {problem.code === 'version_conflict' && !isDeleted(problem) && loadLatest && <button ref={button} className="secondary-button" type="button" onClick={() => {saving.clear(); loadLatest(); returnFocus()}}>{t('Load Latest', 'โหลดข้อมูลล่าสุด')}</button>}
+    {(problem.code === 'version_conflict' || problem.code === 'budget_exists') && !isDeleted(problem) && loadLatest && <button ref={button} className="secondary-button" type="button" onClick={() => {saving.clear(); loadLatest(); returnFocus()}}>{t('Load Latest', 'โหลดข้อมูลล่าสุด')}</button>}
   </div>;
 }
 

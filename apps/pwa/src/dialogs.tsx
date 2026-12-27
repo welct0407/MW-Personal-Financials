@@ -1,4 +1,5 @@
 import {type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
 import {useLanguage} from './language.tsx';
 
 // Safari does not focus a tapped button, so the control that opened a dialog is remembered here.
@@ -12,6 +13,15 @@ export function returnFocus(opener: HTMLElement | null = null) {
     const target = opener?.isConnected && opener.getClientRects().length ? opener : document.querySelector<HTMLElement>('dialog:modal h2') ?? document.querySelector('h1');
     target?.focus({preventScroll: true});
   });
+}
+
+/**
+ * For a control that goes away with what it did, such as Undo. The change is drawn at once: drawn after the next frame, the
+ * focus would still be on the control then, and go with it.
+ */
+export function leaveControl(change: () => void) {
+  flushSync(change);
+  returnFocus();
 }
 
 /** A native modal dialog: the page behind is inert, and Escape asks to close through `dismiss`, never by itself. */

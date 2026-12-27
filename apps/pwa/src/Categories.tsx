@@ -1,9 +1,10 @@
-import {useState} from 'react';
+import {Fragment, useId, useState} from 'react';
 import type {Category, Kind} from './api.ts';
 import {ArchivedGroup, ArchivedNotice, archiving} from './archive.tsx';
 import {Sheet} from './dialogs.tsx';
 import {cleanName, Group, Segments, SwitchRow, TextField, Trouble} from './fields.tsx';
-import {Icon} from './Icon.tsx';
+import {type CategoryIcon, iconGroups} from './category-icons.ts';
+import {Drawing, Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {categoryName} from './money.tsx';
 import {problemText, useSaving, useSession} from './session.tsx';
@@ -24,11 +25,11 @@ export function Categories({adding, setAdding}: {adding: boolean; setAdding: (ad
     <Segments label={t('Kind', 'ชนิด')} value={kind} options={[['expense', t('Expense', 'รายจ่าย')], ['income', t('Income', 'รายรับ')]]} change={value => {setArchived(null); setKind(value)}}/>
     <p className="note note-above">{say('categoriesShared')}</p>
     {live.length > 0 && <Group list>{live.map(category => <li key={category.categoryId}><button className="row" type="button" onClick={() => {setArchived(null); setEditing(category)}}>
-      <span className="row-text"><span>{name(category)}</span><small>{other(category)}</small></span><Icon name="next"/>
+      <Tile category={category.icon}/><span className="row-text"><span>{name(category)}</span><small>{other(category)}</small></span><Icon name="next"/>
     </button></li>)}</Group>}
     {!live.length && <div className="card empty-state"><h2>{t('No Categories', 'ยังไม่มีหมวดหมู่')}</h2><button className="primary-button" type="button" onClick={() => setAdding(true)}>{t('Add Category', 'เพิ่มหมวดหมู่')}</button></div>}
     {old.length > 0 && <Group><SwitchRow label={t('Show Archived', 'แสดงหมวดหมู่ที่เก็บถาวร')} on={showArchived} change={setShowArchived}/></Group>}
-    {showArchived && old.length > 0 && <ArchivedGroup items={old} text={category => ({name: name(category), detail: other(category)})}/>}
+    {showArchived && old.length > 0 && <ArchivedGroup items={old} text={category => ({name: name(category), detail: other(category), tile: <Tile category={category.icon}/>})}/>}
     {(adding || editing) && <CategorySheet category={editing} kind={kind} close={() => {setAdding(false); setEditing(null)}} archived={setArchived}/>}
   </>;
 }
@@ -37,17 +38,17 @@ function CategorySheet({category, kind, close, archived}: {category: Category | 
   const {t} = useLanguage();
   const {categories} = useSession();
   const [base, setBase] = useState(category), [newId] = useState(() => crypto.randomUUID());
-  const [english, setEnglish] = useState(base?.nameEn ?? ''), [thai, setThai] = useState(base?.nameTh ?? '');
+  const [english, setEnglish] = useState(base?.nameEn ?? ''), [thai, setThai] = useState(base?.nameTh ?? ''), [icon, setIcon] = useState(base?.icon ?? '');
   const saving = useSaving(), {problem} = saving;
   const settled = !saving.pending && problem?.code !== 'version_conflict';
   const change = (set: (value: string) => void) => (value: string) => {if (!saving.pending) {set(value); if (settled) saving.clear()}};
-  const nameEn = cleanName(english) || null, nameTh = cleanName(thai) || null, changed = nameEn !== (base?.nameEn ?? null) || nameTh !== (base?.nameTh ?? null);
+  const newIcon = icon !== (base?.icon ?? ''), nameEn = cleanName(english) || null, nameTh = cleanName(thai) || null, changed = nameEn !== (base?.nameEn ?? null) || nameTh !== (base?.nameTh ?? null) || newIcon;
   const inField = problem?.field === 'nameEn' || problem?.field === 'nameTh';
   const error = (field: string) => problem && problem.field === field ? problemText(problem, t) : null;
   const submit = () => {
     if (base && !changed) return close();
-    void saving.save(base ? {operation: 'category.update', data: {categoryId: base.categoryId, nameEn, nameTh}, expectedVersion: base.version}
-      : {operation: 'category.create', data: {categoryId: newId, kind, nameEn, nameTh}}, close);
+    void saving.save(base ? {operation: 'category.update', data: {categoryId: base.categoryId, nameEn, nameTh, ...(newIcon && {icon})}, expectedVersion: base.version}
+      : {operation: 'category.create', data: {categoryId: newId, kind, nameEn, nameTh, ...(newIcon && {icon})}}, close);
   };
   const latest = () => {
     const now = categories.find(item => item.categoryId === base?.categoryId);
@@ -56,6 +57,7 @@ function CategorySheet({category, kind, close, archived}: {category: Category | 
     setBase(now);
     setEnglish(now.nameEn ?? '');
     setThai(now.nameTh ?? '');
+    setIcon(now.icon);
   };
   const title = base ? t('Edit Category', 'แก้ไขหมวดหมู่') : kind === 'expense' ? t('Add Expense Category', 'เพิ่มหมวดหมู่รายจ่าย') : t('Add Income Category', 'เพิ่มหมวดหมู่รายรับ');
   return <Sheet title={title} action={t('Save', 'บันทึก')} ready={(nameEn ?? nameTh) !== null && settled || saving.busy} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
@@ -64,6 +66,19 @@ function CategorySheet({category, kind, close, archived}: {category: Category | 
       <TextField label={t('English Name', 'ชื่อภาษาอังกฤษ')} value={english} maxLength={40} lang="en" first={!base} error={error('nameEn')} change={change(setEnglish)}/>
       <TextField label={t('Thai Name', 'ชื่อภาษาไทย')} value={thai} maxLength={40} lang="th" error={error('nameTh')} change={change(setThai)}/>
     </Group>
+    <IconChoice value={icon} change={change(setIcon)}/>
     {base && <Group><button className="row row-action" type="button" disabled={!settled || saving.busy} onClick={() => void saving.save(archiving(base), record => {archived(record as Category); close()})}>{t('Archive Category', 'เก็บหมวดหมู่ถาวร')}</button></Group>}
   </Sheet>;
+}
+
+/** All icons at once, so choosing one takes one tap. The first row names the one that is chosen. */
+function IconChoice({value, change}: {value: string; change: (icon: string) => void}) {
+  const {t} = useLanguage(), say = useSay(), name = useId(), names = iconGroups.flatMap(({icons}) => Object.entries(icons)), chosen = names.find(([icon]) => icon === value)?.[1];
+  return <Group>
+    <div className="row"><Tile category={value}/><span className="row-text">{say('icon')}</span><span className="row-value">{chosen ? t(...chosen) : say('noIcon')}</span></div>
+    <fieldset className="icon-choices">
+      <legend className="visually-hidden">{say('icon')}</legend>
+      {iconGroups.map(({label, icons}) => <Fragment key={label[0]}><h3>{t(...label)}</h3>{(Object.keys(icons) as CategoryIcon[]).map(icon => <label key={icon}><input type="radio" name={name} aria-label={t(...icons[icon] ?? label)} checked={icon === value} onChange={() => change(icon)}/><Drawing category={icon}/></label>)}</Fragment>)}
+    </fieldset>
+  </Group>;
 }

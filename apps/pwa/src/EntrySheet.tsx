@@ -6,9 +6,10 @@ import {type Amount, BAHT, NO_AMOUNT, settleAmount} from './amount.ts';
 import {DeleteRow, deleting} from './BalanceSheet.tsx';
 import {ActionSheet, Sheet} from './dialogs.tsx';
 import {AmountField, AmountInput, cleanName, DayField, dayFits, Group, Segments, SelectField, SwitchRow, TextField, Trouble, useAmountProblem} from './fields.tsx';
-import {Icon} from './Icon.tsx';
+import {Drawing, Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {categoryName, dayText, localDay, marks, useLedger} from './money.tsx';
+import {categoryName, dayText, marks, useLedger} from './money.tsx';
+import {localDay} from './months.ts';
 import {InlineRate, RateText} from './Rates.tsx';
 import {byRates, daysBetween, isOld, likely, type Proportion, rateOf, rateOfDay, suggest} from './rates.ts';
 import {isDeleted, problemText, useSaving, useSession} from './session.tsx';
@@ -276,8 +277,8 @@ function CategoryChoice({kind, value, change}: {kind: Kind; value: string; chang
   const chips = live.length > CHIPS + 1 ? live.slice(0, CHIPS) : live, more = live.length > chips.length, chosen = chips.some(item => item.categoryId === value) ? undefined : all.find(item => item.categoryId === value);
   return <fieldset className="choices">
     <legend className="visually-hidden">{say('category')}</legend>
-    {chips.map(item => <label key={item.categoryId}><input type="radio" name={name} checked={item.categoryId === value} onChange={() => change(item.categoryId)}/><span>{text(item)}</span></label>)}
-    {more && <label className={chosen && 'chosen'}><span aria-hidden="true">{chosen ? text(chosen) : say('more')}</span>
+    {chips.map(item => <label key={item.categoryId}><input type="radio" name={name} checked={item.categoryId === value} onChange={() => change(item.categoryId)}/><Drawing category={item.icon}/><span>{text(item)}</span></label>)}
+    {more && <label className={chosen && 'chosen'}><Drawing category={chosen?.icon} row={chosen ? 'none' : 'more'}/><span aria-hidden="true">{chosen ? text(chosen) : say('more')}</span>
       <select aria-label={say('more')} value={chosen?.categoryId ?? ''} onChange={event => change(event.target.value)}><option value="" disabled>{say('more')}</option>{all.map(item => <option key={item.categoryId} value={item.categoryId}>{text(item)}</option>)}</select></label>}
   </fieldset>;
 }

@@ -1,9 +1,10 @@
 import {createHash} from 'node:crypto';
 import {type Client, type Database, failureCode} from '../lib/database.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
-import {isCurrency, isDate, isUuid} from './formats.ts';
+import {isCurrency, isDate, isMonth, isUuid} from './formats.ts';
+import {ICONS} from './icons.ts';
 import {USER_COLUMNS, type User} from './people.ts';
-import {ACCOUNT_COLUMNS, CATEGORY_COLUMNS, RATE_COLUMNS, TRANSACTION_COLUMNS} from './reads.ts';
+import {ACCOUNT_COLUMNS, BUDGET_COLUMNS, CATEGORY_COLUMNS, RATE_COLUMNS, TRANSACTION_COLUMNS} from './reads.ts';
 
 type Values = Record<string, unknown>;
 type Parse = (value: unknown, field: string) => unknown;
@@ -18,7 +19,7 @@ const must = (test: (value: unknown) => boolean): Parse => (value, field) => {
   if (!test(value)) throw invalid(field);
   return value;
 };
-const uuid = must(isUuid), currency = must(isCurrency), day = must(isDate), flag = must(value => typeof value === 'boolean');
+const uuid = must(isUuid), currency = must(isCurrency), day = must(isDate), month = must(isMonth), flag = must(value => typeof value === 'boolean');
 // Amounts are in the currency's smallest unit, so a yen amount has no decimals. The limit is the database's own.
 const MAX_AMOUNT = 999_999_999_999;
 const integer = (least: number): Parse => must(value => Number.isSafeInteger(value) && Number(value) >= least && Number(value) <= MAX_AMOUNT);
@@ -48,6 +49,7 @@ const USERS: Table = {name: 'app.users', id: 'user_id', columns: USER_COLUMNS};
 const ACCOUNTS: Table = {name: 'app.accounts', id: 'account_id', columns: ACCOUNT_COLUMNS, kept: '(owner_user_id = app.writer() OR app.super_writer())'};
 const CATEGORIES: Table = {name: 'app.categories', id: 'category_id', columns: CATEGORY_COLUMNS};
 const RATES: Table = {name: 'app.fx_rates', id: 'rate_id', columns: RATE_COLUMNS};
+const BUDGETS: Table = {name: 'app.budgets', id: 'budget_id', columns: BUDGET_COLUMNS};
 const TRANSACTIONS: Table = {name: 'app.transactions', id: 'transaction_id', columns: TRANSACTION_COLUMNS};
 
 const find = async (client: Client, table: Table, id: unknown): Promise<Values | undefined> =>
@@ -70,8 +72,13 @@ const bringBack = (table: Table, idField: string, column = 'archived_at'): Opera
 });
 const accountDetails = {name: text(60), accountType: oneOf('cash', 'bank', 'card', 'loan', 'other')};
 const categoryName = orNull(text(40));
-// The baht side of a rate is whole baht, but still counted in satang like every amount.
-const rateAmounts = {currencyAmount: integer(1), bahtAmount: must(value => Number.isSafeInteger(value) && Number(value) >= 100 && Number(value) <= MAX_AMOUNT && Number(value) % 100 === 0)};
+/** Empty for none. A screen that knows of no icons does not send it, and then the icon stays as it is. */
+const icon = optional(oneOf('', ...ICONS));
+/** Rates and budgets are in whole baht, but still counted in satang like every amount. */
+const wholeBaht = must(value => Number.isSafeInteger(value) && Number(value) >= 100 && Number(value) <= MAX_AMOUNT && Number(value) % 100 === 0);
+const rateAmounts = {currencyAmount: integer(1), bahtAmount: wholeBaht};
+/** Null for no budget from that month on. */
+const budgetAmount = orNull(wholeBaht);
 /** One day ahead of UTC covers every place where that day has already begun, as for a transaction. */
 const rateDay = must(value => isDate(value) && value <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
 const needsName = ({nameEn, nameTh}: Values) => {if ((nameEn ?? null) === null && (nameTh ?? null) === null) throw invalid('nameEn')};
@@ -224,23 +231,33 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
   'account.archive': putAway(ACCOUNTS, 'accountId'),
   'account.restore': bringBack(ACCOUNTS, 'accountId'),
   'category.create': {
-    fields: {categoryId: uuid, kind: oneOf('income', 'expense'), nameEn: optional(categoryName), nameTh: optional(categoryName)}, creates: true,
+    fields: {categoryId: uuid, kind: oneOf('income', 'expense'), nameEn: optional(categoryName), nameTh: optional(categoryName), icon}, creates: true,
     run: async ({client, user, data}) => {
       needsName(data);
-      return (await client.query(`INSERT INTO app.categories (category_id, kind, name_en, name_th, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $5) RETURNING ${CATEGORY_COLUMNS}`,
-        [data.categoryId, data.kind, data.nameEn, data.nameTh, user.userId])).rows[0];
+      return (await client.query(`INSERT INTO app.categories (category_id, kind, name_en, name_th, icon, created_by, updated_by) VALUES ($1, $2, $3, $4, coalesce($5, ''), $6, $6) RETURNING ${CATEGORY_COLUMNS}`,
+        [data.categoryId, data.kind, data.nameEn, data.nameTh, data.icon, user.userId])).rows[0];
     },
   },
   // Both names are always sent (null clears one), so leaving one out can never erase it by accident.
   'category.update': {
-    fields: {categoryId: uuid, nameEn: categoryName, nameTh: categoryName},
+    fields: {categoryId: uuid, nameEn: categoryName, nameTh: categoryName, icon},
     run: change => {
       needsName(change.data);
-      return update(change, CATEGORIES, change.data.categoryId, 'name_en = $3, name_th = $4, updated_by = $5', [change.data.nameEn, change.data.nameTh, change.user.userId]);
+      return update(change, CATEGORIES, change.data.categoryId, 'name_en = $3, name_th = $4, icon = coalesce($5, icon), updated_by = $6', [change.data.nameEn, change.data.nameTh, change.data.icon, change.user.userId]);
     },
   },
   'category.archive': putAway(CATEGORIES, 'categoryId'),
   'category.restore': bringBack(CATEGORIES, 'categoryId'),
+  // A budget is always the person's own. Its category and month are not sent with a change: they never change.
+  'budget.create': {
+    fields: {budgetId: uuid, categoryId: uuid, month, amount: budgetAmount}, creates: true,
+    run: async ({client, user, data}) => (await client.query(`INSERT INTO app.budgets (budget_id, owner_user_id, category_id, starts_on, amount) VALUES ($1, $2, $3, $4, $5) RETURNING ${BUDGET_COLUMNS}`,
+      [data.budgetId, user.userId, data.categoryId, `${data.month}-01`, data.amount])).rows[0],
+  },
+  'budget.update': {
+    fields: {budgetId: uuid, amount: budgetAmount},
+    run: change => update(change, BUDGETS, change.data.budgetId, 'amount = $3', [change.data.amount]),
+  },
   // Rates belong to everybody. The currency and the day are not sent with a correction: they never change.
   'rate.create': {
     fields: {rateId: uuid, currency, rateOn: rateDay, ...rateAmounts}, creates: true,
@@ -294,6 +311,12 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   accounts_pkey: () => invalid('accountId'),
   categories_pkey: () => invalid('categoryId'),
   accounts_currency_fkey: () => invalid('currency'),
+  categories_icon_check: () => invalid('icon'),
+  budgets_month_key: () => new Refusal(409, 'budget_exists', {field: 'month'}),
+  budgets_pkey: () => invalid('budgetId'),
+  budgets_category_fkey: () => invalid('categoryId'),
+  budgets_starts_on_check: () => invalid('month'),
+  budgets_amount_check: () => invalid('amount'),
   fx_rates_live_key: () => new Refusal(409, 'rate_exists', {field: 'rateOn'}),
   fx_rates_pkey: () => invalid('rateId'),
   fx_rates_currency_check: () => invalid('currency'),

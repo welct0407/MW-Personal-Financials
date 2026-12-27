@@ -1,7 +1,9 @@
-import {createContext, useContext} from 'react';
+import {createContext, type ReactNode, useContext} from 'react';
 import {type Amount, BAHT, type Marks, marksOf, SATANG, shownUnits, toAmount, writeAmount, writeShort} from './amount.ts';
 import type {Account, Category, Currency, Rate, Transaction} from './api.ts';
 import {type Language, useLanguage} from './language.tsx';
+import {localDay} from './months.ts';
+import type {TileProps} from './Icon.tsx';
 import {useSay} from './wording.ts';
 
 export const categoryName = ({nameEn, nameTh}: Category, language: Language): string => (language === 'th' ? nameTh ?? nameEn : nameEn ?? nameTh) ?? '';
@@ -17,7 +19,7 @@ export type Ledger = {userId: string; names: Record<string, string>; currencies:
 export const LedgerContext = createContext<Ledger>({userId: '', names: {}, currencies: [], accounts: [], categories: [], rates: null});
 
 /** What is seen, and what a screen reader says instead. */
-export function Spoken({text, spoken}: {text: string; spoken: string}) {
+export function Spoken({text, spoken}: {text: ReactNode; spoken: string}) {
   return <><span aria-hidden="true">{text}</span><span className="visually-hidden">{spoken}</span></>;
 }
 /** A minus sign as wide as the plus sign. */
@@ -26,7 +28,7 @@ export const isDebt = ({accountType}: Pick<Account, 'accountType'>): boolean => 
 
 export type Line = {currency: string; units: number; sign: '' | '+' | '-'};
 /** A transaction as one row: what it is, the small line under it, and its amounts. */
-export type Description = {title: string; spokenTitle?: string; details: string[]; lines: Line[]};
+export type Description = {icon: TileProps; title: string; spokenTitle?: string; details: string[]; lines: Line[]};
 
 export function useLedger() {
   const {language} = useLanguage(), say = useSay(), ledger = useContext(LedgerContext), {userId, names, currencies, accounts, categories} = ledger;
@@ -56,26 +58,27 @@ export function useLedger() {
     const [first] = entries, second = entries.find(entry => entry.lineNo === 2), account = accountOf(first.accountId), currency = account?.currency ?? '';
     const about = (...parts: (string | null | undefined)[]) => parts.filter((part): part is string => Boolean(part));
     const line = (units: number, code: string, sign?: Line['sign']): Line => ({currency: code, units, sign: sign ?? (units < 0 ? '-' : '+')});
-    if (kind === 'opening' || kind === 'adjustment') return {title: say(kind === 'opening' ? 'opening' : 'correction'), details: about(note, inAccount ? null : account?.name), lines: [line(first.amount, currency)]};
+    if (kind === 'opening' || kind === 'adjustment') return {icon: {row: kind === 'opening' ? 'opening' : 'correction'}, title: say(kind === 'opening' ? 'opening' : 'correction'), details: about(note, inAccount ? null : account?.name), lines: [line(first.amount, currency)]};
     if (kind !== 'transfer' || !second) {
       const sign = kind === 'expense' ? '-' : '+', lines = [line(originalAmount ?? 0, originalCurrency ?? currency, sign)], category = categories.find(item => item.categoryId === transaction.categoryId);
       if (originalCurrency !== currency) lines.push(line(first.amount, currency, sign));
-      return {title: category ? categoryName(category, language) : '', details: about(kind === 'refund' ? say('refundTag') : null, note, inAccount ? null : account?.name), lines};
+      return {icon: {category: category?.icon}, title: category ? categoryName(category, language) : '', details: about(kind === 'refund' ? say('refundTag') : null, note, inAccount ? null : account?.name), lines};
     }
+    const icon: TileProps = {row: 'transfer'};
     // Someone else sent it: the only line there is to see is the one in the person's own account.
     if (ownerUserId !== userId) {
       const name = nameOf(ownerUserId);
-      return {title: say(inAccount ? 'receivedTitle' : 'receivedFrom', {name}), details: about(say('transfer'), inAccount ? null : account?.name, note), lines: [line(second.amount, currency)]};
+      return {icon, title: say(inAccount ? 'receivedTitle' : 'receivedFrom', {name}), details: about(say('transfer'), inAccount ? null : account?.name, note), lines: [line(second.amount, currency)]};
     }
     const target = accountOf(second.accountId), toCurrency = target?.currency ?? second.currency ?? '', two = toCurrency !== currency;
     if (counterpartyUserId) {
       const values = {name: nameOf(counterpartyUserId), account: second.accountName ?? ''};
-      return {title: say(inAccount ? 'detailSent' : 'sentTo', values), details: about(say('transfer'), inAccount ? null : account?.name, note), lines: [line(first.amount, currency), ...(two ? [line(second.amount, toCurrency, '')] : [])]};
+      return {icon, title: say(inAccount ? 'detailSent' : 'sentTo', values), details: about(say('transfer'), inAccount ? null : account?.name, note), lines: [line(first.amount, currency), ...(two ? [line(second.amount, toCurrency, '')] : [])]};
     }
     const from = account?.name ?? '', to = target?.name ?? '';
-    if (inAccount) return inAccount === second.accountId ? {title: say('transferFrom', {account: from}), details: about(note), lines: [line(second.amount, toCurrency)]}
-      : {title: say('transferTo', {account: to}), details: about(note), lines: [line(first.amount, currency)]};
-    return {title: say('transferNames', {from, to}), spokenTitle: say('transferSpoken', {from, to}), details: about(say('transfer'), note), lines: [line(first.amount, currency, ''), ...(two ? [line(second.amount, toCurrency, '')] : [])]};
+    if (inAccount) return inAccount === second.accountId ? {icon, title: say('transferFrom', {account: from}), details: about(note), lines: [line(second.amount, toCurrency)]}
+      : {icon, title: say('transferTo', {account: to}), details: about(note), lines: [line(first.amount, currency)]};
+    return {icon, title: say('transferNames', {from, to}), spokenTitle: say('transferSpoken', {from, to}), details: about(say('transfer'), note), lines: [line(first.amount, currency, ''), ...(two ? [line(second.amount, toCurrency, '')] : [])]};
   }
   const signOf = ({units, currency, sign}: Line) => shownUnits(units, currency) ? sign : '';
   return {
@@ -85,6 +88,11 @@ export function useLedger() {
     signed: (units: number, code: string) => `${units < 0 ? MINUS : '+'}${exact(units, code)}`,
     /** Names the amount that the Save button named, or no amount where the two would not be the same. */
     savedText: (units: number, code: string) => code === BAHT && units % SATANG ? say('savedPlain') : say('saved', {amount: money(units, code)}),
+    /** Baht that can be below zero, such as after a refund. The two `bare` ones are without the currency. */
+    baht: (units: number) => {
+      const [seen, heard] = shownUnits(units, BAHT) < 0 ? [MINUS, `${say('spokenMinus')} `] : ['', ''], bare = digits(units, BAHT);
+      return {text: `${seen}${money(units, BAHT)}`, spoken: `${heard}${spoken(units, BAHT)}`, bare: `${seen}${bare}`, bareSpoken: `${heard}${bare}`};
+    },
     /** A balance in baht. A debt says so beside the balance itself, so here it has no sign. */
     about: (units: number, {accountType}: Pick<Account, 'accountType'>) => {
       const minus = shownUnits(units, BAHT) < 0 && !isDebt({accountType});
@@ -97,11 +105,6 @@ export function useLedger() {
   };
 }
 
-/** The date where the device is, as the API writes dates. */
-export function localDay(at = new Date(), daysLater = 0): string {
-  const day = new Date(at.getFullYear(), at.getMonth(), at.getDate() + daysLater);
-  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(part => String(part).padStart(2, '0')).join('-');
-}
 /** "24 Dec", or in Thai with the Buddhist year where the year differs from today's. */
 export function dayText(day: string, language: Language): string {
   const options: Intl.DateTimeFormatOptions = {day: 'numeric', month: 'short', timeZone: 'UTC', ...(day.slice(0, 4) !== localDay().slice(0, 4) && {year: 'numeric'})};

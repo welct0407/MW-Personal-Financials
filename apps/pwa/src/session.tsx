@@ -1,10 +1,10 @@
 import {createContext, useContext, useEffect, useRef, useState} from 'react';
-import {type Account, type Category, type Change, type Changed, type Command, type Currency, callApi, type Person, Problem, type Rate, type User, type Viewer} from './api.ts';
+import {type Account, type Category, type Change, type Changed, type Command, type Currency, callApi, type NetWorth, type Person, Problem, type Rate, type User, type Viewer} from './api.ts';
 import type {Translate} from './language.tsx';
 import type {Identity} from './sign-in.ts';
 import {words} from './wording.ts';
 
-export type Data = {user: User; people: Person[]; viewers: Viewer[]; currencies: Currency[]; accounts: Account[]; categories: Category[]; /** The person's own entries with an estimated amount. */ estimateCount: number};
+export type Data = {user: User; people: Person[]; viewers: Viewer[]; currencies: Currency[]; accounts: Account[]; categories: Category[]; /** The person's own entries with an estimated amount. */ estimateCount: number; netWorth: NetWorth};
 /** Hears of a record that was saved or found changed, or null when anything may have changed. */
 type Listener = (record: Changed | null) => void;
 export type Session = Data & {
@@ -40,7 +40,7 @@ function merge<T extends {version: number}>(known: T[], next: T[], id: (item: T)
 const accountId = (item: Account) => item.accountId, categoryId = (item: Category) => item.categoryId, rateId = (item: Rate) => item.rateId;
 /** The answer to a change has no balance, so the known one stays until the list is loaded again. */
 function withRecord(data: Data, record: Changed): Data {
-  if ('transactionId' in record || 'rateId' in record) return data;
+  if ('transactionId' in record || 'rateId' in record || 'budgetId' in record) return data;
   // A super user also changes accounts of others, which are not in this list.
   if ('accountId' in record) return record.ownerUserId !== data.user.userId ? data : {...data, accounts: merge(data.accounts, [{...data.accounts.find(item => item.accountId === record.accountId), ...record}], accountId)};
   if ('categoryId' in record) return {...data, categories: merge(data.categories, [record], categoryId)};
@@ -82,13 +82,13 @@ export function useSessionData(origin: string, identity: Identity, ended: () => 
     const turn = ++latest.current;
     loadedAt.current = Date.now();
     try {
-      const [session, {accounts, estimateCount}, {categories}] = await Promise.all([
-        call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts' | 'estimateCount'>>('/api/accounts'), call<Pick<Data, 'categories'>>('/api/categories')]);
+      const [session, {accounts, estimateCount, netWorth}, {categories}] = await Promise.all([
+        call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts' | 'estimateCount' | 'netWorth'>>('/api/accounts'), call<Pick<Data, 'categories'>>('/api/categories')]);
       if (turn !== latest.current) return;
       setOutdated(false);
       const counted = (item: Account): Account => {const now = accounts.find(each => each.accountId === item.accountId); return now ? {...item, balance: now.balance, bahtValue: now.bahtValue, rateOn: now.rateOn, lastUsedAt: now.lastUsedAt, hasOpening: now.hasOpening} : item};
-      setData(known => known ? {...session, estimateCount, user: newer(known.user, session.user), accounts: merge(known.accounts, accounts, accountId).map(counted), categories: merge(known.categories, categories, categoryId)}
-        : {...session, estimateCount, accounts, categories});
+      setData(known => known ? {...session, estimateCount, netWorth, user: newer(known.user, session.user), accounts: merge(known.accounts, accounts, accountId).map(counted), categories: merge(known.categories, categories, categoryId)}
+        : {...session, estimateCount, netWorth, accounts, categories});
     } catch {
       if (turn !== latest.current) return;
       if (afterSaving) setOutdated(true);
@@ -194,7 +194,7 @@ export const isDeleted = ({code, current}: Pick<Problem, 'code' | 'current'>): b
 export function problemText({unknown, code, field, current}: Problem, t: Translate): string {
   if (unknown) return t('No reply. Try again: it will not be saved twice.', 'ไม่ได้รับการตอบกลับ ลองอีกครั้งได้ ระบบจะไม่บันทึกซ้ำ');
   if (isDeleted({code, current})) return t('Deleted on another device.', 'รายการนี้ถูกลบจากอุปกรณ์อื่น');
-  if (code === 'version_conflict') return t('Changed on another device.', 'มีการแก้ไขจากอุปกรณ์อื่น');
+  if (code === 'version_conflict' || code === 'budget_exists') return t('Changed on another device.', 'มีการแก้ไขจากอุปกรณ์อื่น');
   if (code === 'rate_exists') return t(...words.rateTaken);
   if (code === 'name_taken') return t('Choose a name not already in use.', 'ชื่อนี้มีอยู่แล้ว โปรดใช้ชื่ออื่น');
   if (code === 'opening_exists') return t('This account already has an opening balance.', 'บัญชีนี้มียอดเริ่มต้นแล้ว');

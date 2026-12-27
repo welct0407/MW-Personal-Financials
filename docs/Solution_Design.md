@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1, B2 and B3 (rates and estimates) are complete. The DEV version is online since 26 December 2026 and holds B3 since 27 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1, B2 and B3 (rates and estimates) are complete. Batch B4 (budgets, net worth, category icons) is built and under review, tested on a temporary database only: V4 and B4 are not applied online. Owner approval, 27 December 2026: release B4 to DEV when it is finished, reviewed and the full GitHub run is green; PROD stays separate. The DEV version is online since 26 December 2026 and holds B3 since 27 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3 to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -15,6 +15,7 @@ Approved (26 December 2026): creating `main`, building batch B1 including the ve
 - **Transfers between people (26 December 2026).** A transfer can go from the sender's own account to an own account or the other person's. It is one transaction recorded on both sides, neither expense nor income. The other person's account is visible only after that person is chosen as the receiver. This replaces "an expense for the giver and an income for the receiver". Readings told to the owner: only the sender edits or deletes it, and the partner no longer sees or edits the owner's accounts.
 - **Currency.** Each user has a default currency that new transactions take. It can be changed at any time, for example on a trip.
 - **Totals.** Budgets, net worth and other totals are always in Thai baht.
+- **Category icons and budgets (27 December 2026).** Each category gets an icon of recognisable, reasonable size; the set of 40 and one colour for all were accepted the same day. Told to the owner, no objection: each person sets only their own budgets; unspent money is not carried over; an amount already planned for a later month stays; refunds count in the month they arrive; archived accounts count in net worth; a renamed starting category gets no icon until one is chosen.
 - **THB without decimals (26 December 2026).** Thai baht is shown without decimals everywhere. Recommendation, told to the owner and not objected to: satang can still be typed, are stored exactly, and show only where that amount is typed or edited (the field, its Save button, Correct Balance).
 - **Categories (26 December 2026).** One shared list; both people can add, rename, archive and restore (owner correction, same day, replacing an earlier reading that only the super user could). This replaces the recommendation "categories per person". The super user role gives one thing only: the read-only view.
 - **Version format.** Major.minor.patch; 1.0.0 is the first release. `package.json` `version` is the only source; `/health` and `build-version.json` report it (`build-version.json` also carries `build`, the content hash). Recommendation: patch for fixes, minor for features, major for a change that breaks existing data or use. Tags are `v1.0.0`.
@@ -82,10 +83,10 @@ Purpose and key columns only. Baht is a constant, so there is no settings table.
 | `currencies` | code, exponent |
 | `fx_rates` | currency, date, currency amount and whole-baht amount of one proportion, removed_at, version (V3, B3) |
 | `accounts` | name, type, owner (one person, never changes), currency (never changes; archive and add again), archived_at, version |
-| `categories` | name, kind, archived_at |
+| `categories` | name, kind, icon (V4), archived_at |
 | `transactions` | kind, occurred_on, category, original amount and currency and baht amount (the original, account and baht amounts live on the transaction and its entries), is_estimate, note, created by, version, voided_at |
 | `entries` | transaction, account, signed amount in account currency; one per income or expense, two per transfer |
-| `budgets` | category, effective month, baht amount; applies until replaced |
+| `budgets` | owner, expense category, starting month, whole-baht amount or none; applies until the person's next row for that category (V4, B4) |
 | `commands` | request id, user, operation, payload hash, result |
 | `audit_log` | Append-only record of changes |
 
@@ -98,7 +99,7 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 | B1 | Sign-in, allowed list, first schema (six tables), accounts, categories, user settings | A person not on the list is refused; account currency cannot change; migrations apply from empty |
 | B2 | Opening balances, income, expense, refund, transfer, adjustment, foreign-currency entries, balances; edit and void | Balance equals the sum of entries; a stale version is refused; a void changes the balance and leaves an audit row |
 | B3 | Rates table and screen, baht value of foreign accounts, list of estimates to confirm, THB shown without decimals | A rate is stored by date and a second live one for the same day is refused; an estimate leaves the list when confirmed; a stored rate beats an older own pair |
-| B4 | Budgets and net worth | A budget applies until replaced; past months do not move when a rate changes; net worth shows its rate date |
+| B4 | Budgets, spending, net worth, category icons, Overview | A budget applies until replaced and setting a month never touches a later one; past months do not move when a rate changes; net worth shows its oldest rate date and names accounts left out; the category screen lists exactly what its figure adds up |
 | B5 | Offline | An offline expense syncs once; a repeated request id returns the stored result; an archived account does not block a queued entry |
 
 ## User experience direction (Echo)
@@ -307,7 +308,7 @@ Archie's design for Byte, read against the code as built at 98f9a6e. Owner appro
 
 - No `fx_rates` table in B2 (it arrives in B3, below). Each transaction stores the actual amounts in every currency involved, so its rate is implied.
 - The app prefills a converted amount from the last transaction with the same currency pair; the first time, the person types it.
-- Later: B3 rates and estimates (built, see its section); B4 budgets and net worth; B5 offline.
+- Later: B3 rates and estimates (built, see its section); B4 budgets and net worth (built, see its section); B5 offline.
 
 ### `V2__transactions.sql`
 
@@ -364,7 +365,7 @@ Views (SELECT granted):
 ### Kinds and rules
 
 - **Opening:** one per account, editable and voidable, with a date the person chooses (default today); an ordinary dated entry.
-- **Refund:** its own kind with an expense category; B4 subtracts it from spending.
+- **Refund:** its own kind with an expense category; B4 subtracts it from spending, in the month of its own date.
 - **Transfer fee [R]:** no fee field; a fee is a separate expense.
 - **Adjustment ("Correct balance"):** create sends `targetBalance`; the API locks the account, stores the difference and refuses zero with 409 `no_change`.
 - **Card and loan accounts:** balances are stored naturally, so debt is negative. Screens show "Owed 1,200" for a negative balance and "In credit" for a positive one; the opening form asks for "Amount owed". Paying a card is a transfer into it.
@@ -402,7 +403,7 @@ Reads:
 
 - Memory: accounts with balances and categories stay in session data; the open list's pages are held only while that screen is open; nothing is stored on the device.
 - Refresh: after every successful save, reload accounts and the first page of the open list (command responses carry no balances). The return-to-app refresh covers the other person's changes. An open form learns of a change only at save: it shows "Changed on another device." with Load Latest, and the person saves again. If the record was deleted, only Cancel is left.
-- Accounts show their balance in their own currency; no baht total until B4. Account detail shows the person's own transactions, "Correct balance", and "Set opening balance" when none exists.
+- Accounts show their balance in their own currency; no baht total on Accounts; net worth is on Overview (B4). Account detail shows the person's own transactions, "Correct balance", and "Set opening balance" when none exists.
 - Add account offers an optional opening amount and date, as a second command; if it fails the account remains and the detail screen offers it again.
 - Add sheet: Expense, Income or Transfer, with a Refund switch on Expense. Entry currency starts as the person's default. If it equals the account's currency one amount field shows; otherwise an "Amount charged to account" field appears, prefilled from the hint and marked as an estimate until confirmed; a non-baht account adds a "Value in baht" field.
 - Delete shows an Undo toast, plus a "Show deleted" filter with Restore (`show=deleted`). A deleted transfer is listed for both people; the receiver sees it read-only, with no Restore. `show=estimates` lists estimates to confirm, for the sender only.
@@ -457,6 +458,49 @@ A suggestion that rounds to 0 is left empty. Currency to baht goes straight to w
 
 - V3 with the old API and website changes nothing they use. New API with the old website only adds fields. New website with the old API is not supported (`/api/rates` would answer 404).
 - Tests: V1 to V3 apply from empty and on V2 data; the live-date rule, limits, immutable currency and date, no DELETE, super-view refusal and audit rows; `account_values` for THB, rated, removed-rate, no-rate and negative balances; transactions and entries unchanged after any rate change; API and browser tests for the commands, the order of rules and the estimates list.
+
+## B4 build design (built, temporary database only)
+
+Archie's design, built by Byte; Echo's spec has the wording, English and Thai. V4 and B4 are **not applied online**. Release to DEV is approved for when B4 is finished, reviewed and the full GitHub run is green; order: database, then API, then website. V1 to V3 are not edited; everything is additive. **[R]** marks recommendations; those that change what people see were told to the owner without objection (see the decision above).
+
+### `V4__budgets_and_icons.sql`
+
+- Same owner-role guard; `SET LOCAL lock_timeout = '5s'` (adding a column needs a short lock on `categories`): if the lock is not free the whole migration is given up and can be repeated.
+- `app.budgets`: `budget_id` (uuid PK `budgets_pkey`), `owner_user_id`, `category_id`, `category_kind` (generated `'expense'`), `starts_on` (first day of a month, `>= '2000-01-01'`, `budgets_starts_on_check`), `amount` (null, or whole baht in satang 100 to 999999999900, `budgets_amount_check`), `version`, times.
+  - FK `(category_id, category_kind)` to categories, so an income category cannot have a budget. Unique `budgets_month_key (owner_user_id, category_id, starts_on)`. `guard_update` leaves only the amount changeable; `write_audit('budget_id')`.
+  - Row security: read `owner_user_id = app.person()` (the viewed person's in a super view); insert and update `owner_user_id = app.writer()`, which is null in a view and has no super exception, so nobody sets another person's budget. No DELETE.
+- `app.categories.icon text NOT NULL DEFAULT ''`, checked for form only (`categories_icon_check`, `^([a-z][a-z0-9-]{0,31})?$`); the exact list is in the API (`services/api/icons.ts`, 40 names), so a new icon needs no migration. Empty means none chosen and shows a neutral icon.
+- Starting categories get their icon in one statement: a category with `created_by IS NULL`, its V1 kind and sort order, and both V1 names unchanged gets the icon and version + 1 (so on a fresh database they are at version 2). A renamed one gets none. A person editing at that moment, or holding the old version, gets one `version_conflict` with `current` and loads the latest.
+
+### Rules
+
+- **Budget rows [R]:** a row applies from its month until the next row of that category. Setting a month changes the row that starts exactly there (`budget.update`), else adds one (`budget.create`); later rows stay and take over from their own month, earlier months are untouched, an earlier month can be set the same way. Ending a budget sets a null amount from that month. No carry-over, no overall budget; the total is the sum of categories.
+- **Spending:** for a person and a month by `occurred_on`: expenses minus refunds, baht amounts frozen at entry, own, not voided, estimates included. Not counted: openings, corrections, transfers (also to or from the partner), income. A refund counts in the month of its own date; a category can go below zero. A category with spending and no budget is listed so the total is complete. `estimateCount` says how many estimates the month includes.
+- **Net worth:** from `account_values`. Every own account counts, archived ones too. A baht account counts its exact balance, debt negative. A foreign account with balance zero counts 0; with a balance and no rate (or too large a value) it is named in `withoutRate` and left out. `rateOn` is the oldest rate date used. A rate dated tomorrow counts at once. The total is the exact sum rounded once; null if too large. No household total.
+- **Months:** the device says which month is "now" and sends it; the API only checks the range (`2000-01` to twelve months after the server's UTC date plus one day) and never decides the current month.
+- **Icons:** categories stay shared master data; both people may set or change an icon; a super view refuses it. `icon` is optional in both category commands: left out, the stored icon stays; `""` clears it.
+
+### API
+
+- `GET /api/budget?month=YYYY-MM` (also with `as`): `{month, categories:[{categoryId, budget, budgetId, version, from, until, spent, count}], totals:{budget, spent}, estimateCount}`; `budgetId` and `version` only when a row starts exactly in that month.
+- `GET /api/accounts` adds `netWorth: {total, rateOn, withoutRate: [accountId]}`. `GET /api/categories` adds `icon`. `GET /api/transactions` takes `categoryId` and `month` together (also with `as`) and returns exactly what the budget figure adds up for that category and month; one without the other, or with `show` or `accountId`, is 400.
+- Commands: `budget.create` (`{budgetId, categoryId, month, amount}`), `budget.update` (`{budgetId, amount}`, versioned), and optional `icon` on `category.create` and `category.update`. The owner is always the signed-in person.
+- Refusals: 409 `budget_exists` (field `month`); 400 `invalid_request` for an unknown or income category, a malformed or out-of-range month, an amount that is not whole baht, a used `budgetId` or an icon not in the list; 404 `not_found` for an unknown or the other person's budget; 409 `version_conflict` with `current`.
+
+### Screens (words as on the screens)
+
+- **Overview** (first tab): "Net Worth" card with its note and the oldest rate date, naming accounts "Not included" with an "Add {currency} Rate" button each; the month's summary card, one link to Budgets ("Budgets for {month}"), or "Set Budgets" when none exist; "Over or Close to Budget" (at most three); the "Estimates to Confirm" row when there are any. Each card fails by itself with Try Again; with no account only "Add an account to start."
+- **Budgets:** month switcher (device month first; 24 months back to 12 ahead), summary card with "Left" or "Over", a bar, "{spent} of {budget} spent" and "{amount} more without a budget"; groups "With a Budget" and "Without a Budget"; "Includes {count} estimates". A category row opens its own month screen: budget and its "from" and "until" months, "Set Budget" or "Edit Budget", "End Budget from {month}" with Undo, and the transactions behind the figure.
+- **Setting budgets:** one sheet for several categories ("Set Budgets" and "Edit Budgets"), "Applies from {month} until you change it. Earlier months stay the same.", "Leave empty for no budget.", whole baht only, one command per changed category, a partly saved sheet reports what went through. Budgets in a past month are allowed.
+- **Icons:** a tile (32 px, up to 44 with larger text) wherever a category is named: transaction rows, the entry form's choices, Categories, Budgets, Overview; neutral icons for transfer, opening balance and correction. The category form offers all 40 in five groups, one radio group; a chosen icon can be changed there but not cleared; one colour for all, so colour carries no meaning. The drawings are Lucide 1.96.0 (ISC licence) with some from Feather (MIT); both licence texts are published with the website (`apps/pwa/pwa/licences.txt`).
+- **Super view:** the other person's Overview, Accounts and Transactions, their Budgets and category screens, read only: no Set, Edit or End, no Add Rate, no estimates row.
+- Rounding: each amount once from its exact value; "left" in a row is the budget minus the shown spending; the summary uses the exact total and may differ by a baht from the rows.
+- Not yet tried on a real iPhone: the keypad on the first budget field, the month list, VoiceOver on the icon grid.
+
+### Compatibility and tests
+
+- V4 with the old API and website: the old API names its columns, so the new column is invisible; its category updates keep a stored icon; starting categories moving to version 2 cause one `version_conflict` on an open screen. New API with the old website only adds fields. New website with the old API is not supported.
+- Tests: V1 to V4 apply from empty and on V3 data; budget policies, limits, income category refused, super-view refusal, audit rows; icon list in the API equals the website's (a unit test); month figures and net worth examples; transactions behind a figure equal the budget figure; browser tests for Overview, setting, ending and undoing budgets, and icons.
 
 ## Login across the two apps
 

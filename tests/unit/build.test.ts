@@ -41,7 +41,9 @@ test('no page has code of its own, which the published policy would block', asyn
 test('the worker keeps every app file for offline use', async () => {
   const files = await output('dev');
   const worker = files.get('sw.js') ?? '';
-  for (const name of files.keys()) if (!['index.html', 'sw.js', 'build-version.json'].includes(name)) assert.ok(worker.includes(`/${name}`), name);
+  // The licence texts of the icons are published, but nobody needs them without a connection.
+  for (const [name, text] of [['Lucide', 'ISC License'], ['Cole Bemis', 'The MIT License']]) for (const part of [name, text]) assert.ok(files.get('licences.txt')?.includes(part), part);
+  for (const name of files.keys()) if (!['index.html', 'sw.js', 'build-version.json', 'licences.txt'].includes(name)) assert.ok(worker.includes(`/${name}`), name);
   assert.ok(worker.includes(buildOf(files)));
 });
 test('a change in index.html alone is a new build', async () => {

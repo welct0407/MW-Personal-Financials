@@ -1,13 +1,16 @@
+import {monthOf} from './months.ts';
 import type {Change, Transaction, TransactionPage} from './records.ts';
 
 /* The list of transactions as it is known here: the pages that were loaded, with the changes made since. */
 
-export type Filter = {accountId?: string; show?: 'deleted' | 'estimates'};
+/** A category and a month go together. They are about spending, so they leave out what the budgets of that month leave out. */
+export type Filter = {accountId?: string; show?: 'deleted' | 'estimates'; categoryId?: string; month?: string};
 /** `changed` are records saved or found changed after the pages were asked for, numbered in the order they came. */
 export type Loaded = {rows: Transaction[]; next: string | null; changed: {record: Transaction; at: number}[]};
 
-const belongs = ({voidedAt, isEstimate, entries}: Transaction, {accountId, show}: Filter): boolean =>
-  (voidedAt !== null) === (show === 'deleted') && (show !== 'estimates' || isEstimate) && (!accountId || entries.some(entry => entry.accountId === accountId));
+const belongs = ({voidedAt, isEstimate, entries, kind, categoryId: category, occurredOn}: Transaction, {accountId, show, categoryId, month}: Filter): boolean =>
+  (voidedAt !== null) === (show === 'deleted') && (show !== 'estimates' || isEstimate) && (!accountId || entries.some(entry => entry.accountId === accountId))
+  && (!categoryId || (category === categoryId && (kind === 'expense' || kind === 'refund'))) && (!month || monthOf(occurredOn) === month);
 /** The order of the API: by day, then by when it was entered, the newest first. */
 function compare(a: Transaction, b: Transaction): number {
   for (const [one, other] of [[a.occurredOn, b.occurredOn], [a.createdAt, b.createdAt], [a.transactionId, b.transactionId]]) if (one !== other) return one < other ? 1 : -1;

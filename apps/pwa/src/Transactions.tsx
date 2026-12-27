@@ -1,5 +1,5 @@
 import {type ReactNode, useState} from 'react';
-import type {Account, Transaction, TransactionPage} from './api.ts';
+import type {Account, BudgetMonth, Transaction, TransactionPage} from './api.ts';
 import {InfoSheet} from './dialogs.tsx';
 import {Group, SelectField, Trouble} from './fields.tsx';
 import type {Filter} from './ledger.ts';
@@ -12,7 +12,7 @@ import {useSay} from './wording.ts';
 
 /** Everything that opens over the person's own screens. */
 export type Sheets = {sheet: 'entry'; transaction?: Transaction; accountId?: string} | {sheet: 'balance'; mode: 'opening' | 'correction'; account: Account; transaction?: Transaction}
-  | {sheet: 'account'; account?: Account; hint?: string} | {sheet: 'received'; transaction: Transaction} | {sheet: 'rate'; currency: string};
+  | {sheet: 'account'; account?: Account; hint?: string} | {sheet: 'received'; transaction: Transaction} | {sheet: 'rate'; currency: string} | {sheet: 'budgets'; figures: BudgetMonth; only?: string};
 export type Open = (sheet: Sheets) => void;
 
 /** The person's own transactions. Whatever someone else recorded opens for reading only. */
@@ -40,13 +40,17 @@ function Restore({transaction}: {transaction: Transaction}) {
 
 /** The row that leads to the estimates, for the way back. */
 export const TO_CONFIRM = 'to-confirm';
+export function ToConfirm() {
+  const say = useSay(), {estimateCount} = useSession(), count = String(estimateCount);
+  return estimateCount > 0 && <Group><a className="row" href="#estimates" id={TO_CONFIRM}><span className="row-text"><Spoken text={say('toConfirm')} spoken={say('toConfirmSpoken', {count})}/></span><span className="row-value" aria-hidden="true">{count}</span><Icon name="next"/></a></Group>;
+}
 /** All transactions, or those of one account, or the deleted ones. */
 export function Transactions({open, add}: {open: Open; add: () => void}) {
-  const say = useSay(), {estimateCount} = useSession(), {accounts} = useLedger(), {language, t} = useLanguage(), count = String(estimateCount), [show, setShow] = useState('');
+  const say = useSay(), {accounts} = useLedger(), {language, t} = useLanguage(), [show, setShow] = useState('');
   const sorted = [...accounts].sort((a, b) => Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)) || a.name.localeCompare(b.name, language));
   const filter: Filter = show === 'deleted' ? {show} : show ? {accountId: show} : {};
   return <>
-    {estimateCount > 0 && !show && <Group><a className="row" href="#estimates" id={TO_CONFIRM}><span className="row-text"><Spoken text={say('toConfirm')} spoken={say('toConfirmSpoken', {count})}/></span><span className="row-value" aria-hidden="true">{count}</span><Icon name="next"/></a></Group>}
+    {!show && <ToConfirm/>}
     <Group><SelectField label={say('show')} value={show} change={setShow}
       options={[['', say('allAccounts')], ...sorted.map(account => [account.accountId, account.archivedAt ? `${account.name} · ${t('Archived', 'เก็บถาวร')}` : account.name] as const), ['deleted', say('deletedItems')]]}/></Group>
     <OwnTransactions key={show} filter={filter} open={open} empty={<div className="card empty-state"><h2>{say(show ? 'noneHere' : 'none')}</h2>{!show && <button className="primary-button" type="button" onClick={add}>{say('addTransaction')}</button>}</div>}/>

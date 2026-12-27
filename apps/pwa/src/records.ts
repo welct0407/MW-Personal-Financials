@@ -13,10 +13,15 @@ export const ACCOUNT_TYPES = ['cash', 'bank', 'card', 'loan', 'other'] as const;
  */
 export type Account = {accountId: string; name: string; accountType: (typeof ACCOUNT_TYPES)[number]; ownerUserId: string; currency: string; archivedAt: string | null; version: number;
   balance?: number; bahtValue?: number | null; rateOn?: string | null; lastUsedAt?: string | null; hasOpening?: boolean};
+/**
+ * What all the accounts come to in baht; null when that is too large to be exact. `rateOn` is the oldest day of a rate that
+ * counts, and `withoutRate` are the accounts that hold something of unknown value, which are left out.
+ */
+export type NetWorth = {total: number | null; rateOn: string | null; withoutRate: string[]};
 /** An account of someone else: enough to send money to. A super user also gets what a change needs. */
 export type OtherAccount = Pick<Account, 'accountId' | 'name' | 'accountType' | 'currency'> & Partial<Pick<Account, 'archivedAt' | 'version'>>;
 export type Kind = 'expense' | 'income';
-export type Category = {categoryId: string; kind: Kind; nameEn: string | null; nameTh: string | null; sortOrder: number; archivedAt: string | null; version: number; recentCount?: number};
+export type Category = {categoryId: string; kind: Kind; nameEn: string | null; nameTh: string | null; sortOrder: number; /** One of the names in category-icons.ts, or empty while none was chosen. */ icon: string; archivedAt: string | null; version: number; recentCount?: number};
 export type TransactionKind = 'opening' | 'expense' | 'refund' | 'income' | 'transfer' | 'adjustment';
 /** Signed, in the account's currency. The account has a name here when it is someone else's, so not in the list of accounts. */
 export type Entry = {lineNo: number; accountId: string; amount: number; accountName?: string; currency?: string};
@@ -32,6 +37,15 @@ export type Rate = {rateId: string; currency: string; rateOn: string; currencyAm
 /** The last exchange between two currencies, as two amounts. Asked for up to a day, it says whether money really changed hands so. */
 export type RateHint = {fromAmount: number; toAmount: number; occurredOn: string; isReal?: boolean};
 
+/** What someone means to spend in a category each month, from this month on. Without an amount there is no budget from then on. */
+export type Budget = {budgetId: string; categoryId: string; month: string; amount: number | null; version: number};
+/**
+ * A category in a month: its budget and since when, what was spent, and in how many entries. `budgetId` and `version` are
+ * there when the budget starts in this very month, `until` when another one follows.
+ */
+export type MonthCategory = {categoryId: string; budget: number | null; budgetId: string | null; version: number | null; from: string | null; until: string | null; spent: number; count: number};
+export type BudgetMonth = {month: string; categories: MonthCategory[]; totals: {budget: number; spent: number}; estimateCount: number};
+
 export type Change = {operation: string; data: Record<string, string | number | boolean | null>; expectedVersion?: number};
 export type Command = Change & {requestId: string};
-export type Changed = User | Account | Category | Transaction | Rate;
+export type Changed = User | Account | Category | Transaction | Rate | Budget;

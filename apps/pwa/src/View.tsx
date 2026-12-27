@@ -1,13 +1,17 @@
-import {useEffect, useRef, useState} from 'react';
-import {type Account, type Person, Problem, type TransactionPage} from './api.ts';
+import {type ReactNode, useEffect, useRef, useState} from 'react';
+import {type Account, type BudgetMonth, type NetWorth, type Person, Problem, type TransactionPage} from './api.ts';
 import {AccountLinks, Balance, BalanceCard} from './AccountList.tsx';
+import {Budgets, CategoryMonth, type LastOpen, type Reading, useMonth} from './Budgets.tsx';
 import {Group, Segments, SelectField, SwitchRow} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {type Ledger, LedgerContext} from './money.tsx';
-import type {ViewPlace} from './screens.ts';
+import {categoryName, type Ledger, LedgerContext} from './money.tsx';
+import {isShown, monthOf, monthText} from './months.ts';
+import {NetWorthCard, Overview} from './Overview.tsx';
+import {tabs, type ViewPlace} from './screens.ts';
 import {TransactionList} from './TransactionList.tsx';
 import {useTitleCollapsed} from './title.ts';
+import {useToday} from './today.ts';
 import {useSay} from './wording.ts';
 
 type ViewProps = {
@@ -25,9 +29,9 @@ type Viewed<T> = T & {viewing?: {userId: string}};
  * stands outside the session: nothing in here can save.
  */
 export function View({person, place, ledger, read, watch, exit, ended}: ViewProps) {
-  const {t} = useLanguage(), say = useSay(), {bar, title, collapsed} = useTitleCollapsed(), name = {name: person.displayName};
-  const [accounts, setAccounts] = useState<Account[] | null>(null), [failed, setFailed] = useState(false), [showArchived, setShowArchived] = useState(false), [only, setOnly] = useState('');
-  const heading = useRef<HTMLHeadingElement>(null), main = useRef<HTMLElement>(null), turn = useRef(0), open = useRef(true);
+  const {language, t} = useLanguage(), say = useSay(), {bar, title, collapsed} = useTitleCollapsed(), name = {name: person.displayName};
+  const [accounts, setAccounts] = useState<Account[] | null>(null), [worth, setWorth] = useState<NetWorth | null>(null), [failed, setFailed] = useState(false), [showArchived, setShowArchived] = useState(false), [only, setOnly] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null), main = useRef<HTMLElement>(null), turn = useRef(0), open = useRef(true), last: LastOpen = useRef(null);
   /** An answer about anyone else, or without a name on it, is no answer. */
   const ask = async <T,>(path: string, query = ''): Promise<T> => {
     try {
@@ -42,8 +46,8 @@ export function View({person, place, ledger, read, watch, exit, ended}: ViewProp
   const load = async () => {
     const mine = ++turn.current;
     try {
-      const answer = await ask<{accounts: Account[]}>('/api/accounts');
-      if (mine === turn.current) {setAccounts(answer.accounts); setFailed(false)}
+      const answer = await ask<{accounts: Account[]; netWorth: NetWorth}>('/api/accounts');
+      if (mine === turn.current) {setAccounts(answer.accounts); setWorth(answer.netWorth); setFailed(false)}
     } catch { if (mine === turn.current) setFailed(true); }
   };
   const latest = useRef({load, watch});
@@ -55,8 +59,10 @@ export function View({person, place, ledger, read, watch, exit, ended}: ViewProp
     return () => {open.current = false; turn.current++; stop()};
   }, []);
   const account = place.screen === 'account' ? accounts?.find(item => item.accountId === place.accountId && !item.archivedAt) : undefined;
-  const missing = place.screen === 'account' && accounts !== null && !account, screen = account ? 'account' : place.screen === 'transactions' ? 'transactions' : 'accounts';
-  useEffect(() => {if (missing) location.replace('#view')}, [missing]);
+  const today = useToday(), now = monthOf(today), month = place.month !== undefined && isShown(place.month, now) ? place.month : now, category = place.screen === 'budget' ? ledger.categories.find(item => item.categoryId === place.categoryId && item.kind === 'expense') : undefined;
+  const missing = place.screen === 'account' && accounts !== null && !account ? '#view/accounts' : (place.screen === 'budget' && !category) || (place.month !== undefined && place.month !== month) ? '#view/budgets' : null;
+  const screen = place.screen === 'account' && !account ? 'accounts' : place.screen === 'budget' && !category ? 'budgets' : place.screen;
+  useEffect(() => {if (missing) location.replace(missing)}, [missing]);
   const task = say('viewing', name);
   useEffect(() => {document.title = `${task} · ${__APP_NAME__}`}, [task]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when another screen opens
@@ -64,14 +70,16 @@ export function View({person, place, ledger, read, watch, exit, ended}: ViewProp
     scrollTo(0, 0);
     main.current?.scrollTo(0, 0);
     heading.current?.focus({preventScroll: true});
-  }, [screen, account?.accountId]);
+    if (category) last.current = {categoryId: category.categoryId, month}; else if (screen !== 'budgets' && screen !== 'overview') last.current = null;
+  }, [screen, account?.accountId, category?.categoryId]);
   const live = accounts?.filter(item => !item.archivedAt) ?? [], old = accounts?.filter(item => item.archivedAt) ?? [];
-  const label = account?.name ?? person.displayName, list = {ask: (query: string) => ask<TransactionPage>('/api/transactions', query), watch: (listener: (record: null) => void) => watch(() => listener(null))};
+  const [, , budgets] = tabs, label = account?.name ?? (category ? categoryName(category, language) : screen === 'budgets' ? t(...budgets.label) : person.displayName), list = {ask: (query: string) => ask<TransactionPage>('/api/transactions', query), watch: (listener: (record: null) => void) => watch(() => listener(null))};
   const none = (filtered: boolean) => <div className="card empty-state"><p>{filtered ? say('noneHere') : say('viewNoTransactions', name)}</p></div>;
+  const back = account ? '#view/accounts' : category ? `#view/budgets/${month}` : screen === 'budgets' ? '#view' : null, reading = {ask: (wanted: string) => ask<BudgetMonth>('/api/budget', `month=${wanted}`), watch: list.watch};
   return <LedgerContext value={{...ledger, accounts: accounts ?? []}}>
     <div className="app viewing" data-title-collapsed={collapsed ? '' : undefined}>
       <header className="topbar" ref={bar}>
-        {account && <a className="round-button" href="#view" aria-label={t('Back', 'กลับ')}><Icon name="back"/></a>}
+        {back && <a className="round-button" href={back} aria-label={t('Back', 'กลับ')}><Icon name="back"/></a>}
         <h1 ref={heading} tabIndex={-1}>{label}<span className="visually-hidden">, {say('viewingSpoken', name)}</span></h1>
         <div className="topbar-actions"/>
       </header>
@@ -79,9 +87,14 @@ export function View({person, place, ledger, read, watch, exit, ended}: ViewProp
       <main ref={main}>
         <div className="content">
           <p className="large-title" aria-hidden="true" ref={title}>{label}</p>
-          {!account && <Segments<'accounts' | 'transactions'> className="segments-kind" label={say('viewSwitch')} value={screen === 'transactions' ? 'transactions' : 'accounts'} options={[['accounts', say('accounts')], ['transactions', say('transactions')]]} change={next => {location.hash = next === 'accounts' ? '#view' : '#view/transactions'}}/>}
+          {!back && <Segments className="segments-kind" label={say('viewSwitch')} value={screen} options={[['overview', say('overviewTab')], ['accounts', say('accounts')], ['transactions', say('transactions')]]} change={next => {location.hash = next === 'overview' ? '#view' : `#view/${next}`}}/>}
           {failed && <div className="card notice" role="alert"><p>{say('viewFailed', name)}</p><button className="secondary-button" type="button" onClick={() => void load()}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
-          {!accounts && !failed && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
+          {!accounts && !failed && screen !== 'budgets' && !category && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
+          {screen === 'overview' && <ViewOverview month={now} reading={reading} last={last} worth={accounts && worth && (accounts.length ? <NetWorthCard worth={worth} today={today}/> : <div className="card empty-state"><p>{say('viewNoAccounts', name)}</p></div>)}/>}
+          {screen === 'budgets' && <Budgets month={month} now={now} reading={reading} last={last} address="#view/budget" choose={next => location.replace(`#view/budgets/${next}`)} none={say('viewNoBudgets', name)}/>}
+          {category && <CategoryMonth key={`${category.categoryId} ${month}`} categoryId={category.categoryId} month={month} reading={reading}>
+            <TransactionList {...list} filter={{categoryId: category.categoryId, month}} empty={<div className="card empty-state"><p>{say('noneInMonth', {month: monthText(month, language)})}</p></div>}/>
+          </CategoryMonth>}
           {accounts && screen === 'accounts' && <>
             {!live.length && <div className="card empty-state"><p>{say('viewNoAccounts', name)}</p></div>}
             <AccountLinks accounts={live} address="#view/account"/>
@@ -97,4 +110,7 @@ export function View({person, place, ledger, read, watch, exit, ended}: ViewProp
       </main>
     </div>
   </LedgerContext>;
+}
+function ViewOverview({month, reading, last, worth}: {month: string; reading: Reading; last: LastOpen; worth: ReactNode}) {
+  return <Overview worth={worth} month={month} state={useMonth(month, reading)} last={last} budgets="#view/budgets" category="#view/budget"/>;
 }

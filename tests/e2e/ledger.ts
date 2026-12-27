@@ -88,3 +88,11 @@ export const brokenAmounts = (page: Page, codes: string[] = []) => page.evaluate
   for (const [node, data] of swapped.reverse()) node.data = data;
   return {found: found > 0, broken};
 }, codes);
+
+/** Whether the page or the sheet in front is wider than the screen, and texts that end outside of what they stand in. */
+export const misfits = (page: Page) => page.evaluate(() => {
+  const front = document.querySelector('dialog:modal') ?? document.body;
+  const wide = [document.documentElement, front].some(node => node.scrollWidth > node.clientWidth);
+  const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .segments span, .save-wide, .note, .viewer p, label, .summary p, .summary button, .months select, .budget-row, .primary-button')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
+  return {wide, cut};
+});

@@ -1,3 +1,5 @@
+import {categoryIcons, rowIcons} from './category-icons.ts';
+
 const paths = {
   add: 'M12 5v14M5 12h14',
   back: 'M15 5l-7 7 7 7',
@@ -10,4 +12,16 @@ const paths = {
 /** Decoration only: the control around it carries the name. */
 export function Icon({name}: {name: keyof typeof paths}) {
   return <svg className={`icon icon-${name}`} viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]}/></svg>;
+}
+
+/** The icon chosen for a category, or what a row without a category is about. */
+export type TileProps = {category?: string; row?: keyof typeof rowIcons};
+const chosen = (name = ''): name is keyof typeof categoryIcons => Object.hasOwn(categoryIcons, name);
+/** The drawing alone. A category without an icon, or with one that this version does not know, has a plain one. */
+export function Drawing({category, row = 'none'}: TileProps) {
+  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={chosen(category) ? categoryIcons[category] : rowIcons[row]}/></svg>;
+}
+/** The drawing at the start of a row. The name is always beside it. */
+export function Tile(props: TileProps) {
+  return <span className={chosen(props.category) ? 'tile' : 'tile tile-plain'} aria-hidden="true"><Drawing {...props}/></span>;
 }

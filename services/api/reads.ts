@@ -1,10 +1,11 @@
 import type {Client} from '../lib/database.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
-import {isCurrency, isDate, isUuid} from './formats.ts';
+import {isCurrency, isDate, isMonth, isUuid} from './formats.ts';
 import type {User} from './people.ts';
 
 export const ACCOUNT_COLUMNS = 'account_id AS "accountId", name, account_type AS "accountType", owner_user_id AS "ownerUserId", currency, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
-export const CATEGORY_COLUMNS = 'category_id AS "categoryId", kind, name_en AS "nameEn", name_th AS "nameTh", sort_order AS "sortOrder", archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
+export const CATEGORY_COLUMNS = 'category_id AS "categoryId", kind, name_en AS "nameEn", name_th AS "nameTh", sort_order AS "sortOrder", icon, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
+export const BUDGET_COLUMNS = 'budget_id AS "budgetId", category_id AS "categoryId", to_char(starts_on, \'YYYY-MM\') AS month, amount, version, created_at AS "createdAt", updated_at AS "updatedAt"';
 export const RATE_COLUMNS = 'rate_id AS "rateId", currency, to_char(rate_on, \'YYYY-MM-DD\') AS "rateOn", currency_amount AS "currencyAmount", baht_amount AS "bahtAmount", removed_at AS "removedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
 // For use where the table is not renamed: the entries are looked up by its own name. Whoever receives a transfer gets only
 // the line in their own account, by row policy. Whoever sent it gets the other person's account by name, because their own
@@ -40,7 +41,7 @@ export const readSession: Read = async (client, user, query) => {
  * balance, whether there is an opening balance, and the last use, to offer the likely account first. Last use goes by when
  * the person entered something, so a back-dated entry counts as recent, and money sent by someone else does not count. The
  * value in baht goes by the latest rate, of the day in rateOn, and is null without one. With them comes how many of the
- * person's own entries still have an estimated amount.
+ * person's own entries still have an estimated amount, and what all the accounts come to.
  */
 export const readAccounts: Read = async (client, _user, query) => {
   only(query);
@@ -51,7 +52,48 @@ export const readAccounts: Read = async (client, _user, query) => {
       FROM app.entries e JOIN app.transactions t USING (transaction_id) WHERE t.voided_at IS NULL AND t.owner_user_id = app.person() GROUP BY e.account_id) used USING (account_id)
     ORDER BY lower(name), account_id`);
   const {rows: [{estimateCount}]} = await client.query(`SELECT count(*)::int AS "estimateCount" FROM app.transactions WHERE ${SHOW.get('estimates')}`);
-  return {accounts, estimateCount};
+  return {accounts, estimateCount, netWorth: netWorthOf(accounts)};
+};
+type Worth = {accountId: string; currency: string; balance: number; bahtValue: number | null; rateOn: string | null};
+/**
+ * What the accounts come to in baht, archived ones too, with what is owed taken off. `withoutRate` are those that hold
+ * something of unknown value, which are left out, and `rateOn` is the oldest day of a rate that counts. The sum is exact, and
+ * null when it is too large for the app.
+ */
+export function netWorthOf(accounts: readonly Worth[]) {
+  const foreign = accounts.filter(({currency, balance}) => currency !== 'THB' && balance !== 0), total = accounts.reduce((sum, {bahtValue}) => sum + BigInt(bahtValue ?? 0), 0n);
+  return {
+    total: Number.isSafeInteger(Number(total)) ? Number(total) : null,
+    rateOn: foreign.filter(({bahtValue}) => bahtValue !== null).map(({rateOn}) => rateOn).sort()[0] ?? null,
+    withoutRate: foreign.filter(({bahtValue}) => bahtValue === null).map(({accountId}) => accountId),
+  };
+}
+/** The person's own expenses and refunds. What counts in a month is decided here only, for the sum and for the list. */
+const SPENDING = "owner_user_id = app.person() AND voided_at IS NULL AND kind IN ('expense', 'refund')";
+const inMonth = (first: string) => `occurred_on >= ${first}::date AND occurred_on < (${first}::date + interval '1 month')::date`;
+/**
+ * A month of the person's own budgets and spending, by the date and the value in baht of each entry. Refunds take off, and
+ * transfers and income are neither. The one to change is named when it starts in this very month, even if it says that there
+ * is no budget; `until` is the month of the next one, which stays whatever is set now. So a category is listed for any of
+ * these, or for something spent in it.
+ */
+export const readBudget: Read = async (client, _user, query) => {
+  const {month} = only(query, 'month');
+  if (!isMonth(month)) throw invalid('month');
+  const {rows} = await client.query(`
+    WITH spending AS (
+      SELECT category_id, sum(CASE kind WHEN 'refund' THEN -baht_amount ELSE baht_amount END)::bigint AS spent, count(*)::int AS count, count(*) FILTER (WHERE is_estimate)::int AS estimates
+      FROM app.transactions WHERE ${SPENDING} AND ${inMonth('$1')} GROUP BY category_id
+    ), plan AS (
+      SELECT owner_user_id, category_id, max(starts_on) FILTER (WHERE starts_on <= $1::date) AS starts_on, min(starts_on) FILTER (WHERE starts_on > $1::date) AS next
+      FROM app.budgets WHERE owner_user_id = app.person() GROUP BY owner_user_id, category_id
+    )
+    SELECT category_id AS "categoryId", b.amount AS budget, CASE WHEN starts_on = $1::date THEN b.budget_id END AS "budgetId", CASE WHEN starts_on = $1::date THEN b.version END AS version,
+      CASE WHEN b.amount IS NOT NULL THEN to_char(starts_on, 'YYYY-MM') END AS from, to_char(next, 'YYYY-MM') AS until, coalesce(spent, 0) AS spent, coalesce(count, 0) AS count, coalesce(estimates, 0) AS estimates
+    FROM plan LEFT JOIN app.budgets b USING (owner_user_id, category_id, starts_on) FULL JOIN spending USING (category_id)
+    WHERE count > 0 OR b.amount IS NOT NULL OR starts_on = $1::date OR next IS NOT NULL ORDER BY category_id`, [`${month}-01`]);
+  const sum = (field: string) => rows.reduce((total, row) => total + (row[field] ?? 0), 0);
+  return {month, categories: rows.map(({estimates, ...category}) => category), totals: {budget: sum('budget'), spent: sum('spent')}, estimateCount: sum('estimates')};
 };
 /** What people wrote down as the rate of a day, the newest first for each currency. */
 export const readRates: Read = async (client, _user, query) => {
@@ -100,20 +142,27 @@ function fromCursor(cursor: string): Place {
 // Whoever received a transfer finds it among the deleted ones too, because their balance changed. Estimates are listed to
 // be corrected, so only for the person who entered them.
 const SHOW = new Map([[undefined, 'voided_at IS NULL'], ['deleted', 'voided_at IS NOT NULL'], ['estimates', 'voided_at IS NULL AND is_estimate AND owner_user_id = app.person()']]);
-/** Newest first, a page at a time. Each page starts after a row, not at a count, so rows added meanwhile shift nothing. */
+/**
+ * Newest first, a page at a time. Each page starts after a row, not at a count, so rows added meanwhile shift nothing.
+ * With a category and a month, the list is what readBudget adds up there. No screen narrows that down any further.
+ */
 export const readTransactions: Read = async (client, _user, query) => {
-  const {accountId, show, limit = '50', before} = only(query, 'accountId', 'show', 'limit', 'before');
+  const {accountId, show, categoryId, month, limit = '50', before} = only(query, 'accountId', 'show', 'categoryId', 'month', 'limit', 'before');
   if (accountId !== undefined && !isUuid(accountId)) throw invalid('accountId');
   const shown = SHOW.get(show);
   if (!shown) throw invalid('show');
+  const spending = categoryId !== undefined || month !== undefined;
+  if (spending && !isUuid(categoryId)) throw invalid('categoryId');
+  if (spending && !isMonth(month)) throw invalid('month');
+  if (spending && (accountId ?? show) !== undefined) throw invalid('query');
   if (!/^(?:[1-9]\d?|100)$/.test(limit)) throw invalid('limit');
   const size = Number(limit), [day, time, id] = before === undefined ? [null, null, null] : fromCursor(before);
   const {rows} = await client.query(`
     SELECT ${TRANSACTION_COLUMNS}, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS place FROM app.transactions
-    WHERE ${shown}
+    WHERE ${spending ? `${SPENDING} AND category_id = $6 AND ${inMonth('$7')}` : shown}
       AND ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM app.entries e WHERE e.transaction_id = transactions.transaction_id AND e.account_id = $1 AND e.owner_user_id = app.person()))
       AND ($2::date IS NULL OR (occurred_on, created_at, transaction_id) < ($2, $3::timestamptz, $4::uuid))
-    ORDER BY occurred_on DESC, created_at DESC, transaction_id DESC LIMIT $5`, [accountId, day, time, id, size + 1]);
+    ORDER BY occurred_on DESC, created_at DESC, transaction_id DESC LIMIT $5`, [accountId, day, time, id, size + 1, ...(spending ? [categoryId, `${month}-01`] : [])]);
   const page = rows.slice(0, size), last = page.at(-1);
   return {
     transactions: page.map(({place, ...transaction}) => transaction),

@@ -5,7 +5,7 @@ import {expect, test} from './people.ts';
 // All browser tests use the app behind the published policy (serve.ts) and fail when it blocks something (people.ts).
 test('every file comes with the published headers, and the policy blocks inline code', async ({page, request, blocked}) => {
   const [everywhere, assets] = hostingConfig(API_ORIGIN).headers;
-  for (const path of ['/', '/offline.html', '/sw.js', '/manifest.webmanifest']) {
+  for (const path of ['/', '/offline.html', '/sw.js', '/manifest.webmanifest', '/licences.txt']) {
     const answer = await request.get(path);
     expect(answer.status()).toBe(200);
     for (const [name, value] of Object.entries(everywhere.headers)) expect(answer.headers()[name.toLowerCase()], `${path} ${name}`).toBe(value);
@@ -17,6 +17,16 @@ test('every file comes with the published headers, and the policy blocks inline 
   await page.getByRole('button', {name: 'Inline'}).click();
   await expect(page).not.toHaveTitle('Ran');
   await expect.poll(() => blocked.splice(0).length).toBeGreaterThan(0);
+});
+
+test('the licences of the drawings open as text, also with the service worker, and take no room on the device', async ({page}) => {
+  await page.goto('/#accounts');
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  const answer = await page.goto('/licences.txt');
+  expect(answer?.headers()['content-type']).toContain('text/plain');
+  await expect(page.locator('body')).toContainText('ISC License');
+  await expect(page.locator('body')).toContainText('The MIT License');
+  expect(await page.evaluate(() => caches.match('/licences.txt').then(Boolean))).toBe(false);
 });
 
 test('without a connection and without the app in the cache, Try Again tries again', async ({page, context, browserName}) => {

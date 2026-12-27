@@ -4,7 +4,7 @@ The app is shown to its users as **MW Wallet**; the test version as **MW Wallet 
 
 A small PWA for two people to track accounts, income, expenses, transfers, budgets and net worth. It runs on iPhone, iPad and browser, and reuses the MW Credit App's cloud ecosystem as a separate app.
 
-**Status:** batches B1 (sign-in, accounts, categories, settings), B2 (opening balances, income, expense, refund, transfer, adjustment, foreign-currency entries, balances) and B3 (exchange rates, estimates to confirm, whole baht) are built. The DEV version is online at `dev-wallet.mw-credit.com` since 26 December 2026, with synthetic data only ([infrastructure/README.md](infrastructure/README.md)). PROD does not exist. See [docs/Solution_Design.md](docs/Solution_Design.md).
+**Status:** batches B1 (sign-in, accounts, categories, settings), B2 (opening balances, income, expense, refund, transfer, adjustment, foreign-currency entries, balances) and B3 (exchange rates, estimates to confirm, whole baht) are built. B4 (budgets, spending, net worth, category icons, Overview) is built and under review; it is not online yet. The DEV version is online at `dev-wallet.mw-credit.com` since 26 December 2026, with synthetic data only ([infrastructure/README.md](infrastructure/README.md)). PROD does not exist. See [docs/Solution_Design.md](docs/Solution_Design.md).
 
 **Who sees what:** each account belongs to one person and each person sees only their own transactions and balances. Categories are one shared list both people can edit. A transfer can go to the other person's account and is recorded on both sides; only the sender changes it. The owner has a super user role: a read-only view of the other person's data, and management of the other person's account details. There are no joint accounts.
 
@@ -31,7 +31,7 @@ A small PWA for two people to track accounts, income, expenses, transfers, budge
 | --- | --- |
 | `apps/pwa/` | React PWA source, service worker, icons |
 | `services/api/` | API handler and server; `services/lib/` shared helpers |
-| `database/` | Flyway migrations (V1 first schema, V2 transactions, V3 rates); see [database/README.md](database/README.md) |
+| `database/` | Flyway migrations (V1 first schema, V2 transactions, V3 rates, V4 budgets and icons); see [database/README.md](database/README.md) |
 | `tests/` | Unit and Playwright tests |
 | `docs/` | Design and records |
 | `Change Logs/` | Change notes |

@@ -8,7 +8,7 @@ import {invalid, Refusal} from '../lib/refusal.ts';
 import {parseCommand, runCommand} from './commands.ts';
 import {isUuid} from './formats.ts';
 import {signedInUser, type User} from './people.ts';
-import {otherPerson, type Read, readAccounts, readCategories, readOtherAccounts, readRateHint, readRates, readSession, readTransactions} from './reads.ts';
+import {otherPerson, type Read, readAccounts, readBudget, readCategories, readOtherAccounts, readRateHint, readRates, readSession, readTransactions} from './reads.ts';
 
 const METHODS = ['GET', 'POST'];
 const HEADERS = ['authorization', 'content-type'];
@@ -16,10 +16,10 @@ const MAX_BODY_BYTES = 16 * 1024;
 export type ApiOptions = {origins: readonly string[]; verify: Verify; database: Database};
 
 const READS = new Map<string, Read>(Object.entries({
-  '/api/session': readSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/other-accounts': readOtherAccounts,
+  '/api/session': readSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/budget': readBudget, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/other-accounts': readOtherAccounts,
 }));
 /** What a super user may open for another person, with ?as=<their id>. */
-const VIEWABLE = ['/api/accounts', '/api/categories', '/api/transactions', '/api/rates'];
+const VIEWABLE = ['/api/accounts', '/api/categories', '/api/transactions', '/api/budget', '/api/rates'];
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
   if (!/^application\/json\s*(?:;|$)/i.test(req.headers['content-type'] ?? '')) throw new Refusal(415, 'unsupported_media_type');

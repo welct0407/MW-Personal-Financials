@@ -4,7 +4,8 @@ import {type Amount, NO_AMOUNT} from './amount.ts';
 import {Sheet} from './dialogs.tsx';
 import {AmountField, cleanName, DayField, dayFits, Group, Segments, TextField, Trouble} from './fields.tsx';
 import {useLanguage} from './language.tsx';
-import {isDebt, localDay, useLedger} from './money.tsx';
+import {isDebt, useLedger} from './money.tsx';
+import {localDay} from './months.ts';
 import {isDeleted, problemText, useSaving} from './session.tsx';
 import {useSay} from './wording.ts';
 

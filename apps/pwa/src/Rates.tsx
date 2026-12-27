@@ -2,11 +2,12 @@ import {type ReactNode, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import type {Change, Rate} from './api.ts';
 import {type Amount, BAHT, NO_AMOUNT, SATANG} from './amount.ts';
-import {returnFocus, Sheet} from './dialogs.tsx';
+import {leaveControl, Sheet} from './dialogs.tsx';
 import {AmountField, DayField, dayFits, Group, SelectField, Trouble} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {dayText, localDay, Spoken, useLedger} from './money.tsx';
+import {dayText, Spoken, useLedger} from './money.tsx';
+import {localDay} from './months.ts';
 import {byCurrency, daysBetween, farFrom, isOld, rateOfDay, usualAmount} from './rates.ts';
 import {isDeleted, type Saving, useSaving, useSession} from './session.tsx';
 import {useSay, useSayParts} from './wording.ts';
@@ -54,7 +55,7 @@ function Removed({rate, restored}: {rate: Rate; restored: () => void}) {
   const {t} = useLanguage(), say = useSay(), saving = useSaving();
   return <div className="card notice">
     <p>{say('rateDeleted')}</p>
-    {!saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save({operation: 'rate.restore', data: {rateId: rate.rateId}, expectedVersion: rate.version}, () => {restored(); returnFocus()})}>{t('Undo', 'เลิกทำ')}</button>}
+    {!saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save({operation: 'rate.restore', data: {rateId: rate.rateId}, expectedVersion: rate.version}, () => leaveControl(restored))}>{t('Undo', 'เลิกทำ')}</button>}
     <Trouble saving={saving}/>
   </div>;
 }
