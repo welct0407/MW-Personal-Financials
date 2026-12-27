@@ -56,8 +56,10 @@ test('an estimate that was dealt with keeps its place, whatever became of it', (
   assert.deepEqual(listed.map(({place, record}) => [place.transactionId, record.version]), [['c', 2], ['b', 3], ['a', 1]]);
 });
 test('Undo says again what the estimate said, and nothing about who or when', () => {
-  const details = {occurredOn: '2026-01-05', note: 'x', isEstimate: true}, bought = make('a', 5, {...details, kind: 'expense', categoryId: 'food', originalCurrency: 'JPY', originalAmount: 1_000, bahtAmount: 23_550, entries: [{lineNo: 1, accountId: 'card', amount: -23_550}]});
-  assert.deepEqual(backTo(bought, 4), {operation: 'transaction.update', expectedVersion: 4, data: {transactionId: 'a', ...details, accountId: 'card', accountAmount: 23_550, categoryId: 'food', originalCurrency: 'JPY', originalAmount: 1_000, bahtAmount: 23_550}});
+  const details = {occurredOn: '2026-01-05', note: 'x', isEstimate: true}, bought = make('a', 5, {...details, kind: 'expense', categoryId: 'food', merchant: 'Shop', originalCurrency: 'JPY', originalAmount: 1_000, bahtAmount: 23_550, entries: [{lineNo: 1, accountId: 'card', amount: -23_550}]});
+  assert.deepEqual(backTo(bought, 4), {operation: 'transaction.update', expectedVersion: 4, data: {transactionId: 'a', ...details, accountId: 'card', accountAmount: 23_550, categoryId: 'food', originalCurrency: 'JPY', originalAmount: 1_000, bahtAmount: 23_550, merchant: 'Shop'}});
+  // Only an expense has a merchant.
+  assert.equal('merchant' in backTo({...bought, kind: 'income', merchant: null}, 4).data, false);
   const sent = make('b', 5, {...details, kind: 'transfer', entries: [{lineNo: 1, accountId: 'yen', amount: -1_000}, {lineNo: 2, accountId: 'bank', amount: 23_550}]});
   assert.deepEqual(backTo(sent, 2).data, {transactionId: 'b', ...details, accountId: 'yen', accountAmount: 1_000, toAccountId: 'bank', toAmount: 23_550});
   assert.deepEqual([confirming(bought), confirming(bought, false).data], [{operation: 'transaction.confirm', data: {transactionId: 'a', confirmed: true}, expectedVersion: 1}, {transactionId: 'a', confirmed: false}]);

@@ -24,7 +24,7 @@ export function RateText({rate: {currency, currencyAmount, bahtAmount}}: {rate: 
 const SHOWN = 3;
 /** Everybody's rates by currency. The trip's currency is on top, because it has the newest rate. */
 export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding: boolean) => void}) {
-  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), {rates: {list, failures, load}} = useSession(), {currencyName} = useLedger();
+  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), {send, rates: {list, failures, load}} = useSession(), {currencyName} = useLedger();
   const [editing, setEditing] = useState<Rate | null>(null), [all, setAll] = useState<string[]>([]), [removed, setRemoved] = useState<Rate | null>(null), [text, setText] = useState<ReactNode>(null);
   const groups = byCurrency(list ?? []), today = localDay(), offline = useContext(OfflineContext), failed = failures > 0, away = useAway(failures);
   const open = (rate: Rate) => flushSync(() => {setRemoved(null); setText(null); setEditing(rate)});
@@ -35,17 +35,18 @@ export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding:
       {removed && <Removed key={removed.rateId} rate={removed} restored={() => {setRemoved(null); setText(say('rateRestored'))}}/>}
       {text && <div className="card notice"><p>{text}</p></div>}
     </div>
-    <p className="note note-above">{say('ratesShared')}</p>
+    <p className="note note-above">{say(send ? 'ratesShared' : 'sharedOnly')}</p>
     {(offline || away) && !list && <OfflineHere/>}
     {failed && !away && <div className="card notice" role="alert"><p>{say('ratesFailed')}</p><button className="secondary-button" type="button" onClick={() => void load()}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
     {!list && !failed && !offline && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
-    {list && !groups.length && <div className="card empty-state"><h2>{say('noRates')}</h2><p>{say('noRatesNote')}</p><button className="primary-button" type="button" onClick={() => flushSync(() => setAdding(true))}>{say('addRate')}</button></div>}
+    {list && !groups.length && <div className="card empty-state"><h2>{say('noRates')}</h2>{send && <><p>{say('noRatesNote')}</p><button className="primary-button" type="button" onClick={() => flushSync(() => setAdding(true))}>{say('addRate')}</button></>}</div>}
     {groups.map(rates => {
       const [{currency}] = rates, shown = all.includes(currency) ? rates : rates.slice(0, SHOWN), count = String(rates.length);
       return <Group key={currency} title={`${currency} · ${currencyName(currency)}`} list>
-        {shown.map((rate, index) => <li key={rate.rateId}><button className="row" type="button" onClick={() => open(rate)}>
-          <span className="row-text"><span><RateText rate={rate}/></span><small>{!index && isOld(rate.rateOn, today) ? say('dateOld', {date: dayText(rate.rateOn, language), days: String(daysBetween(rate.rateOn, today))}) : dayText(rate.rateOn, language)}</small></span><Icon name="next"/>
-        </button></li>)}
+        {shown.map((rate, index) => {
+          const text = <span className="row-text"><span><RateText rate={rate}/></span><small>{!index && isOld(rate.rateOn, today) ? say('dateOld', {date: dayText(rate.rateOn, language), days: String(daysBetween(rate.rateOn, today))}) : dayText(rate.rateOn, language)}</small></span>;
+          return <li key={rate.rateId}>{send ? <button className="row" type="button" onClick={() => open(rate)}>{text}<Icon name="next"/></button> : <div className="row">{text}</div>}</li>;
+        })}
         {shown.length < rates.length && <li><button className="row row-action" type="button" onClick={() => setAll([...all, currency])}><Spoken text={say('showAllRates', {count})} spoken={say('showAllSpoken', {count, currency: currencyName(currency)})}/></button></li>}
       </Group>;
     })}
@@ -115,7 +116,7 @@ export function RateSheet({rate, currency: asked, close, saved, deleted}: RateSh
   };
   const latest = () => {const now = problem?.current as Rate | undefined; if (now) {const next = start(now); setBase(now); setFirst(next); setValues(next)}};
   const gone = base !== null && problem !== null && isDeleted(problem), ready = Boolean(foreign.units && bahtAmount && dayFits(date)), open = ready && settled || saving.busy, explained = note(draft, base ?? undefined);
-  return <Sheet title={say(base ? 'editRate' : 'addRate')} action={gone ? null : t('Save', 'บันทึก')} ready={open} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
+  return <Sheet shared title={say(base ? 'editRate' : 'addRate')} action={gone ? null : t('Save', 'บันทึก')} ready={open} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
     <Trouble saving={saving} loadLatest={base ? latest : undefined}/>
     <Group note={<>{base && <span>{say('rateFixed')}</span>}<span role="status">{explained}</span></>}>
       {base ? <div className="row"><span className="row-text">{say('rateCurrency')}</span><span className="row-value">{currency}</span></div>
@@ -124,7 +125,6 @@ export function RateSheet({rate, currency: asked, close, saved, deleted}: RateSh
       <AmountField label={say('rateBaht')} value={baht} currency={BAHT} exponent={exponent(BAHT)} whole first={!base} change={value => change({baht: value})}/>
       {base ? <div className="row"><span className="row-text">{say('date')}</span><span className="row-value">{dayText(date, language)}</span></div> : <DayField label={say('date')} value={date} change={value => change({date: value})}/>}
     </Group>
-    {!gone && <button className="primary-button save-wide" type="submit" disabled={!open} aria-busy={saving.busy}>{t('Save', 'บันทึก')}</button>}
     {base && !gone && deleted && <Group><button className="row row-action row-destructive" type="button" disabled={!settled || saving.busy} onClick={() => void saving.save({operation: 'rate.remove', data: {rateId: base.rateId}, expectedVersion: base.version}, record => {close(); deleted(record as Rate)})}>{say('deleteRate')}</button></Group>}
   </Sheet>;
 }

@@ -1,6 +1,7 @@
 import {randomInt, randomUUID} from 'node:crypto';
 import {expect, type Page, test as base} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
+import {API_ORIGIN, TEST_APP} from './addresses.ts';
 
 export type Person = {email: string; name: string; userId: string};
 /** A new person for every test, so tests and devices never share settings and can run side by side. */
@@ -16,6 +17,19 @@ export async function addPerson(language: 'en' | 'th' = 'en', {isSuper = false, 
 export async function setSuper({userId}: Person, isSuper: boolean): Promise<void> {
   const owner = await connectOwner();
   try { await owner.query('UPDATE app.users SET is_super = $2, version = version + 1 WHERE user_id = $1', [userId, isSuper]); } finally { await owner.end(); }
+}
+const asPerson = ({email}: Person) => ({Authorization: `Bearer synthetic:${email}`, 'Content-Type': 'application/json', Origin: TEST_APP});
+/** What the API answers a person. */
+export const read = async <T>(person: Person, path: string): Promise<T> => (await fetch(`${API_ORIGIN}${path}`, {headers: asPerson(person)})).json();
+/**
+ * One change as a person makes it at the API, for another one when `forWhom` is given. For what the app itself has no way to
+ * enter any more, such as a refund, or for what is there before a test begins.
+ */
+export async function command(person: Person, operation: string, data: object, {expectedVersion, forWhom}: {expectedVersion?: number; forWhom?: Person} = {}) {
+  const response = await fetch(`${API_ORIGIN}/api/commands${forWhom ? `?for=${forWhom.userId}` : ''}`, {method: 'POST', headers: asPerson(person), body: JSON.stringify({requestId: randomUUID(), operation, data, ...(expectedVersion !== undefined && {expectedVersion})})});
+  const answer = await response.json();
+  if (response.status !== 200) throw new Error(`${operation}: ${response.status} ${answer.code} ${answer.field ?? ''}`);
+  return answer.record;
 }
 /** A currency that no other test has a rate for: rates are everybody's, and there is one a day. */
 export async function addCurrency(exponent = 0): Promise<string> {

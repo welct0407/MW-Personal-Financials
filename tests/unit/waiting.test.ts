@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {Account, Category, Command, Rate, Transaction} from '../../apps/pwa/src/records.ts';
-import {beginTry, countPerson, type Device, deleteEntry, editEntry, forgetPerson, formRecord, hintFrom, type Kept, keepExpense, keepForm, keepPair, listWaiting, openEntry, type Pair, readForm, refuseTry, removeForm, restoreEntry, sendWaiting, settleTry, type Waiting, withPair, type Write} from '../../apps/pwa/src/waiting.ts';
+import {beginTry, countPerson, type Device, deleteEntry, editEntry, forgetPerson, formRecord, hintFrom, type Kept, keepEntry, keepForm, keepPair, listWaiting, openEntry, type Pair, readForm, refuseTry, removeForm, restoreEntry, sendWaiting, settleTry, type Waiting, withPair, type Write} from '../../apps/pwa/src/waiting.ts';
 
 /** The same as the database in the browser, in memory: what is decided on is a copy, and a change is done as a whole or not at all. */
 function memoryDevice(): Device & {kept: Kept} {
@@ -16,8 +16,12 @@ function memoryDevice(): Device & {kept: Kept} {
   };
   return device;
 }
+/** Everything about losing, doubling and mixing up holds for expenses, for income, and for both in one list. */
+const KINDS: [name: string, kindOf: (id: string) => 'expense' | 'income'][] = [['expenses', () => 'expense'], ['income', () => 'income'], ['both', id => id.charCodeAt(0) % 2 ? 'expense' : 'income']];
+let kindOf = KINDS[0][1];
+const each = (title: string, run: () => Promise<void>) => {for (const [name, of] of KINDS) test(`${title} (${name})`, () => {kindOf = of; return run()})};
 const labels = {account: 'Card', currency: 'THB', nameEn: 'Food', nameTh: null, icon: 'food'};
-const data = (id: string, more: object = {}): Waiting['data'] => ({transactionId: id, kind: 'expense', occurredOn: '2026-12-24', accountId: 'a1', note: null, categoryId: 'c1', originalCurrency: 'THB', originalAmount: 18_000, accountAmount: 18_000, bahtAmount: 18_000, isEstimate: false, ...more});
+const data = (id: string, more: object = {}): Waiting['data'] => ({transactionId: id, kind: kindOf(id), occurredOn: '2026-12-24', accountId: 'a1', note: null, categoryId: 'c1', originalCurrency: 'THB', originalAmount: 18_000, accountAmount: 18_000, bahtAmount: 18_000, isEstimate: false, ...more});
 const typed = (id: string, more: object = {}) => ({transactionId: id, requestId: `r-${id}`, data: data(id, more), labels});
 const only = async (device: Device, id: string, uid = 'alex') => (await listWaiting(device, uid)).entries.find(entry => entry.transactionId === id);
 const must = async (device: Device, id: string) => {const entry = await only(device, id); assert.ok(entry); return entry};
@@ -25,13 +29,13 @@ const date = {code: 'invalid_request', field: 'occurredOn'};
 /** One entry in each state. */
 async function three() {
   const device = memoryDevice();
-  for (const id of ['w', 'm', 'r']) await keepExpense(device, 'alex', typed(id), 'waiting');
+  for (const id of ['w', 'm', 'r']) await keepEntry(device, 'alex', typed(id), 'waiting');
   await beginTry(device, 'alex', 'm');
   await refuseTry(device, (await beginTry(device, 'alex', 'r')) as Waiting, date);
   return device;
 }
 
-test('an entry goes from waiting to maybe with a try, and from there only by an answer', async () => {
+each('an entry goes from waiting to maybe with a try, and from there only by an answer', async () => {
   const device = await three(), states = async () => (await listWaiting(device, 'alex')).entries.map(({transactionId, state}) => transactionId + state).join(' ');
   assert.equal(await states(), 'wwaiting mmaybe rrefused');
   // Another try of one that may have been sent is the same request. A refused one is not tried.
@@ -45,7 +49,7 @@ test('an entry goes from waiting to maybe with a try, and from there only by an 
   await settleTry(device, await must(device, 'm'));
   assert.equal(await states(), 'wwaiting rrefused');
 });
-test('one that may have been sent cannot be opened, edited or deleted', async () => {
+each('one that may have been sent cannot be opened, edited or deleted', async () => {
   const device = await three(), entry = await must(device, 'm'), before = structuredClone(device.kept);
   for (const outcome of [await openEntry(device, 'alex', 'm'), await editEntry(device, entry, {data: data('m', {note: 'x'}), labels}), await deleteEntry(device, entry)]) assert.deepEqual([outcome.done, 'why' in outcome && outcome.why], [null, 'locked']);
   // Nor does Undo bring back one that was never deleted by a person.
@@ -54,7 +58,7 @@ test('one that may have been sent cannot be opened, edited or deleted', async ()
   assert.equal(await only(device, 'm'), undefined);
   assert.deepEqual(device.kept.waiting, before.waiting.filter(({transactionId}) => transactionId !== 'm'));
 });
-test('an edit keeps the request id while nothing was sent, and is a new request after a refusal. The transaction stays the same one', async () => {
+each('an edit keeps the request id while nothing was sent, and is a new request after a refusal. The transaction stays the same one', async () => {
   const device = await three();
   for (const [id, keeps] of [['w', true], ['r', false]] as const) {
     const outcome = await editEntry(device, await must(device, id), {data: data('another', {note: 'Tea'}), labels}), entry = await must(device, id);
@@ -62,7 +66,7 @@ test('an edit keeps the request id while nothing was sent, and is a new request 
     assert.deepEqual([entry.state, entry.problem, entry.data.note, entry.data.transactionId, entry.requestId === `r-${id}`], ['waiting', null, 'Tea', id, keeps]);
   }
 });
-test('of two changes to one entry one wins, and the other is told what became of it', async () => {
+each('of two changes to one entry one wins, and the other is told what became of it', async () => {
   const device = await three(), before = await must(device, 'w'), edit = (note: string) => editEntry(device, before, {data: data('w', {note}), labels});
   const [one, two] = await Promise.all([edit('One'), edit('Two')]);
   assert.ok(one.done);
@@ -73,7 +77,7 @@ test('of two changes to one entry one wins, and the other is told what became of
   const gone = await editEntry(device, now, {data: data('w', {note: 'Later'}), labels});
   assert.deepEqual(['why' in gone && gone.why, await only(device, 'w')], ['gone', undefined]);
 });
-test('a deleted entry comes back as it was, once', async () => {
+each('a deleted entry comes back as it was, once', async () => {
   const device = await three(), entry = await must(device, 'w'), outcome = await deleteEntry(device, entry);
   assert.deepEqual([outcome.done, await only(device, 'w')], [entry, undefined]);
   await restoreEntry(device, entry);
@@ -91,17 +95,17 @@ async function send(device: Device, {answer = record, uid = 'alex', token = asyn
 }
 async function several(...ids: string[]) {
   const device = memoryDevice();
-  for (const id of ids) await keepExpense(device, 'alex', typed(id), 'waiting');
+  for (const id of ids) await keepEntry(device, 'alex', typed(id), 'waiting');
   return device;
 }
 
-test('a run sends in the order typed, one after the other, exactly what was kept', async () => {
+each('a run sends in the order typed, one after the other, exactly what was kept', async () => {
   const device = await several('b', 'a', 'c'), run = await send(device);
   assert.deepEqual([run.ids, run.saved, run.refused, run.stopped, run.shown], [['b', 'a', 'c'], ['b', 'a', 'c'], 0, false, ['b', 'a', 'c', null]]);
   assert.deepEqual(run.sent[0], {requestId: 'r-b', operation: 'transaction.create', data: data('b')});
   assert.deepEqual(device.kept.waiting, []);
 });
-test('each answer has its consequence', async () => {
+each('each answer has its consequence', async () => {
   for (const status of [400, 404, 409, 413, 415]) {
     const device = await several('a', 'b'), run = await send(device, {answer: command => command.data.transactionId === 'a' ? {status, code: 'no', field: 'occurredOn'} : record(command)});
     assert.deepEqual([run.refused, run.saved, run.stopped], [1, ['b'], false], String(status));
@@ -118,26 +122,26 @@ test('each answer has its consequence', async () => {
     assert.deepEqual([again.sent[0].requestId, again.saved], ['r-a', ['a', 'b']]);
   }
 });
-test('without a token nothing has left the device, so nothing is locked', async () => {
+each('without a token nothing has left the device, so nothing is locked', async () => {
   const device = await several('a'), run = await send(device, {token: async () => {throw new Error('offline')}});
   assert.deepEqual([run.sent, run.stopped, (await must(device, 'a')).state], [[], true, 'waiting']);
 });
-test('the entry is written down as tried before the request leaves', async () => {
+each('the entry is written down as tried before the request leaves', async () => {
   const device = await several('a');
   let state = '';
   await send(device, {answer: command => {state = device.kept.waiting[0].state; return record(command)}});
   assert.equal(state, 'maybe');
 });
-test('one that is open in this tab is left out, also when it was opened a moment ago', async () => {
+each('one that is open in this tab is left out, also when it was opened a moment ago', async () => {
   const device = await several('a', 'b');
   assert.deepEqual([(await send(device, {held: id => id === 'a'})).ids, (await must(device, 'a')).state], [['b'], 'waiting']);
   // Opened while the token was on its way.
   let open = false;
   assert.deepEqual([(await send(device, {held: () => open, token: async () => {open = true; return 'token'}})).sent, (await must(device, 'a')).state], [[], 'waiting']);
 });
-test("nothing of another person, and nothing a newer version wrote, is shown or sent, and nothing of it is lost", async () => {
+each("nothing of another person, and nothing a newer version wrote, is shown or sent, and nothing of it is lost", async () => {
   const device = await several('a');
-  await keepExpense(device, 'sam', typed('s'), 'waiting');
+  await keepEntry(device, 'sam', typed('s'), 'waiting');
   const later = {...await must(device, 'a'), transactionId: 'new', schema: 2};
   device.kept.waiting.push(later);
   const {entries, newer} = await listWaiting(device, 'alex');
@@ -163,7 +167,7 @@ test('the form data has exactly what the form needs, whatever else is known', ()
     accounts: [{accountId: 'a1', name: 'Card', accountType: 'card', currency: 'THB', lastUsedAt: '2026-12-24T10:00:00Z'}],
     categories: [{categoryId: 'Food', nameEn: 'Food', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2}],
     currencies: [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย'}],
-    rates: [{currency: 'JPY', rateOn: '2026-12-20', currencyAmount: 1_000, bahtAmount: 23_500}], pairs: []});
+    rates: [{currency: 'JPY', rateOn: '2026-12-20', currencyAmount: 1_000, bahtAmount: 23_500}], pairs: [], defaultAccountId: null, incomeCategories: [{categoryId: 'Salary', nameEn: 'Salary', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2}]});
 });
 const pair = (from: string, to: string, occurredOn: string, more: Partial<Pair> = {}): Pair => ({from, to, fromAmount: 1_000, toAmount: 23_000, occurredOn, ...more});
 test('form data is replaced by each load, but keeps the pairs, and the rates when they could not be loaded', async () => {
@@ -193,18 +197,18 @@ test('at most twenty pairs are kept, the last ones asked about, each with its la
 });
 test('a hint comes from the pairs and from what waits, up to the day, in either direction, a real one first', async () => {
   const device = memoryDevice(), hint = async (from: string, to: string, on: string, pairs: Pair[] = []) => {const found = hintFrom(pairs, (await listWaiting(device, 'alex')).entries, from, to, on); return found && [found.fromAmount, found.toAmount, found.occurredOn, found.isReal]};
-  await keepExpense(device, 'alex', typed('a', {originalCurrency: 'JPY', originalAmount: 1_200, accountAmount: 28_200, isEstimate: true}), 'waiting');
+  await keepEntry(device, 'alex', typed('a', {originalCurrency: 'JPY', originalAmount: 1_200, accountAmount: 28_200, isEstimate: true}), 'waiting');
   assert.deepEqual([await hint('JPY', 'THB', '2026-12-24'), await hint('THB', 'JPY', '2026-12-25'), await hint('JPY', 'THB', '2026-12-23')], [[1_200, 28_200, '2026-12-24', false], [28_200, 1_200, '2026-12-24', false], null]);
   assert.deepEqual(await hint('JPY', 'THB', '2026-12-24', [pair('JPY', 'THB', '2026-12-02', {isReal: true})]), [1_000, 23_000, '2026-12-02', true]);
-  await keepExpense(device, 'alex', {...typed('b', {originalCurrency: 'USD', originalAmount: 500, accountAmount: 700, bahtAmount: 17_000}), labels: {...labels, currency: 'EUR'}}, 'waiting');
+  await keepEntry(device, 'alex', {...typed('b', {originalCurrency: 'USD', originalAmount: 500, accountAmount: 700, bahtAmount: 17_000}), labels: {...labels, currency: 'EUR'}}, 'waiting');
   assert.deepEqual([await hint('USD', 'EUR', '2026-12-24'), await hint('EUR', 'THB', '2026-12-24')], [[500, 700, '2026-12-24', true], [700, 17_000, '2026-12-24', false]]);
 });
 test('signing out takes what the person was asked about, and nothing that came or went out since', async () => {
   const device = await three();
   await keepForm(device, 'alex', source);
-  await keepExpense(device, 'sam', typed('s'), 'waiting');
+  await keepEntry(device, 'sam', typed('s'), 'waiting');
   const counted = await countPerson(device, 'alex');
-  await keepExpense(device, 'alex', typed('late'), 'waiting');
+  await keepEntry(device, 'alex', typed('late'), 'waiting');
   assert.equal(await forgetPerson(device, 'alex', counted), false);
   assert.deepEqual([(await countPerson(device, 'alex')).length, device.kept.form !== null], [4, true]);
   const again = await countPerson(device, 'alex');

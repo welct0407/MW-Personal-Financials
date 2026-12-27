@@ -1,5 +1,6 @@
 import {API_ORIGIN} from './addresses.ts';
 import {connectOwner} from '../db/connections.ts';
+import {goTo} from './ledger.ts';
 import {addPerson, expect, signIn, test, unique} from './people.ts';
 import type {Page} from '@playwright/test';
 
@@ -12,7 +13,7 @@ async function open(page: Page, email: string, screen = '') {
   await signIn(page, email);
   await expect(page.getByRole('navigation')).toBeVisible();
 }
-const addButton = (page: Page) => page.getByRole('main').getByRole('button', {name: 'Add Account'});
+const addButton = (page: Page) => page.getByRole('button', {name: 'Add Account', exact: true}).first();
 /** From the list of accounts to the sheet with an account's details. */
 async function edit(page: Page, name: string) {
   await row(page, name).getByRole('link').click();
@@ -34,7 +35,7 @@ test('accounts, categories and settings are kept', async ({page, person}) => {
   const wallet = unique('Wallet'), purse = unique('Purse'), pets = unique('Pets');
   await open(page, person.email, 'accounts');
   // Add: the name has the focus, and the person's currency is filled in.
-  await addButton(page).click();
+  await page.getByRole('main').getByRole('button', {name: 'Add Account'}).click();
   await expect(sheet(page).getByLabel('Name', {exact: true})).toBeFocused();
   await expect(sheet(page).getByRole('button', {name: 'Save', exact: true})).toBeDisabled();
   await expect(sheet(page).getByLabel('Currency')).toHaveValue('THB');
@@ -69,9 +70,10 @@ test('accounts, categories and settings are kept', async ({page, person}) => {
     await expect(row(page, purse).getByRole('link')).toBeVisible();
   }
   // Settings and categories.
-  await page.getByRole('link', {name: 'Settings'}).click();
+  await goTo(page, 'Settings');
   await expect(title(page)).toHaveText('Settings');
-  await expect(title(page)).toBeFocused();
+  // On the title, or still on the link of the sidebar that led here.
+  await expect(page.locator('h1:focus, nav a[aria-current]:focus')).toHaveCount(1);
   await page.getByLabel('Default Currency').selectOption('EUR');
   await expect(page.getByLabel('Default Currency')).toBeEnabled();
   await page.getByRole('link', {name: 'Categories'}).click();
@@ -90,7 +92,7 @@ test('accounts, categories and settings are kept', async ({page, person}) => {
   await expect(title(page)).toHaveText('การตั้งค่า');
   await expect(page.locator('html')).toHaveAttribute('lang', 'th');
   await expect(page.getByLabel('สกุลเงินเริ่มต้น')).toHaveValue('EUR');
-  await page.getByRole('link', {name: 'บัญชี'}).click();
+  await page.goto('/#accounts');
   await expect(row(page, purse)).toContainText('JPY');
 });
 
@@ -144,7 +146,7 @@ test('nothing personal stays on the device, and signing out clears the screen', 
   expect(kept.cached.filter(url => url.startsWith(API_ORIGIN))).toEqual([]);
   // The test sign-in's own entry stands in for Google's.
   expect({local: kept.local, session: kept.session, databases: kept.databases}).toEqual({local: {'test-sign-in': person.email}, session: {}, databases: ['mw-wallet']});
-  await page.getByRole('link', {name: 'Settings'}).click();
+  await goTo(page, 'Settings');
   await page.getByRole('button', {name: 'Sign Out'}).click();
   await expect(sheet(page).getByRole('button', {name: 'Cancel'})).toBeFocused();
   await sheet(page).getByRole('button', {name: 'Sign Out'}).click();
@@ -275,7 +277,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     await save(page);
     await expect(sheet(page)).toHaveCount(0);
 
-    await page.getByRole('link', {name: 'Settings'}).click();
+    await goTo(page, 'Settings');
     let lost = true;
     await page.route('**/api/commands', route => lost ? route.abort('connectionreset') : route.continue());
     const currency = page.getByLabel('Default Currency');
@@ -302,7 +304,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
       const asked = page.waitForRequest('**/api/commands');
       await currency.selectOption(code);
       await asked;
-      await page.getByRole('link', {name: 'Budgets'}).click();
+      await goTo(page, 'Budgets');
       await expect(title(page)).toHaveText('Budgets');
       await expect(notice).toHaveCount(0);
       gate.resolve();
@@ -314,13 +316,13 @@ test.describe('with a broken connection or a change elsewhere', () => {
     answer = 'saved';
     await again.click();
     await expect(notice).toHaveCount(0);
-    await page.getByRole('link', {name: 'Settings'}).click();
+    await goTo(page, 'Settings');
     await expect(currency).toHaveValue('USD');
     // A refusal has nothing to try again, and goes once it has been read.
     answer = 'refused';
     await chooseAndLeave('EUR');
     await expect(again).toHaveCount(0);
-    await page.getByRole('link', {name: 'Settings'}).click();
+    await goTo(page, 'Settings');
     await expect(currency).toHaveValue('USD');
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
@@ -348,7 +350,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     await page.getByRole('button', {name: 'Try Again'}).click();
     await expect(title(page)).toHaveText('Overview');
     answer = {status: 401, code: 'session_invalid'};
-    await page.getByRole('link', {name: 'Settings'}).click();
+    await goTo(page, 'Settings');
     await page.getByLabel('Default Currency').selectOption('USD');
     await expect(page.getByRole('status').filter({hasText: 'Your sign-in has ended.'})).toBeVisible();
     await expect(page.locator('body')).not.toContainText(person.name);
@@ -378,13 +380,14 @@ test.describe('on a device in Thai', () => {
 });
 
 for (const language of ['en', 'th'] as const) {
-  test(`navigation labels fit with room to spare, also at twice the text size (${language})`, async ({page}) => {
+  test(`the labels of the navigation and of the buttons over it fit with room to spare, also at twice the text size (${language})`, async ({page}) => {
     await open(page, (await addPerson(language)).email);
     for (const size of ['', '212.5%']) for (const [width, height] of [[320, 690], [375, 750], [390, 760], [402, 790], [440, 850], [820, 1106], [1180, 746], [1440, 900]]) {
       await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
       await page.setViewportSize({width, height});
+      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(width > 1050 ? 5 : 3);
       // With room to spare, because the font of a real iPhone has other widths.
-      const tight = await page.locator('nav a > span').evaluateAll(labels => labels.map(label => {
+      const tight = await page.locator('nav :is(a, button) > span, .adder > span').evaluateAll(labels => labels.map(label => {
         const range = document.createRange();
         range.selectNodeContents(label);
         const {left, right} = (label.parentElement as HTMLElement).getBoundingClientRect(), text = range.getBoundingClientRect();
@@ -412,7 +415,7 @@ for (const language of ['en', 'th'] as const) {
     await page.locator('dialog [type=submit]').click();
     await expect(page.locator('dialog')).toHaveCount(0);
     await small('accounts');
-    await page.locator('.add-button').click();
+    await page.locator('.adder').first().click();
     await small('entry sheet');
     await page.keyboard.press('Escape');
     await page.getByRole('listitem').filter({hasText: name}).getByRole('link').click();
@@ -424,3 +427,18 @@ for (const language of ['en', 'th'] as const) {
     }
   });
 }
+
+test('an address that changes while the app is being drawn is followed', async ({page, person}) => {
+  // The moment before the app listens for the next one. Nothing says that it changed.
+  await page.addInitScript(() => {
+    const listen = window.addEventListener.bind(window);
+    let early = true;
+    window.addEventListener = (type: string, ...rest: [EventListenerOrEventListenerObject]) => {
+      if (type === 'hashchange' && early) {early = false; history.replaceState(null, '', '#settings')}
+      listen(type, ...rest);
+    };
+  });
+  await page.goto('/#transactions');
+  await signIn(page, person.email);
+  await expect(title(page)).toHaveText('Settings');
+});

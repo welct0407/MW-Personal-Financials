@@ -1,12 +1,20 @@
 import {type FormEvent, type ReactNode, type RefObject, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {flushSync} from 'react-dom';
+import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {OfflineContext} from './offline.tsx';
+import {SessionContext} from './session.tsx';
 import {useSay} from './wording.ts';
 
-// Safari does not focus a tapped button, so the control that opened a dialog is remembered here.
-let tapped: HTMLElement | null = null;
-addEventListener('click', event => {tapped = event.target instanceof Element ? event.target.closest<HTMLElement>('button, a') : null}, true);
+// Safari does not focus a tapped button, so the control that opened a dialog is remembered here, and where and when it was tapped.
+let tapped: HTMLElement | null = null, tap = {x: 0, y: 0, at: Number.NEGATIVE_INFINITY};
+addEventListener('click', event => {
+  tapped = event.target instanceof Element ? event.target.closest<HTMLElement>('button, a') : null;
+  // From the keyboard it has no place.
+  if (event.detail) tap = {x: event.clientX, y: event.clientY, at: event.timeStamp};
+}, true);
+/** A second tap this soon after the first, and this close to it, is the same double tap. */
+const TWICE_MS = 500, TWICE_PX = 24;
 
 /** Focus goes back to the control that opened a dialog or, when that has gone, to the title of what is now in front. */
 export function returnFocus(opener: HTMLElement | null = null) {
@@ -48,6 +56,15 @@ function useModal(dismiss: () => void, first: string): RefObject<HTMLDialogEleme
       target?.focus({preventScroll: true});
       if (target instanceof HTMLInputElement && target.dataset.first === 'all') target.select();
     };
+    // The second half of a double tap was meant for the button, not for what has just opened over it: it would take the focus
+    // away from the first field, or choose something there.
+    const opening = tap, again = (event: MouseEvent | TouchEvent) => {
+      const place = 'touches' in event ? event.touches[0] : event;
+      if (!place || (event.type === 'click' && !event.detail) || event.timeStamp - opening.at > TWICE_MS || Math.hypot(place.clientX - opening.x, place.clientY - opening.y) > TWICE_PX) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    for (const type of ['touchstart', 'mousedown', 'click'] as const) node.addEventListener(type, again, {capture: true, passive: false});
     const cancel = (event: Event) => {event.preventDefault(); latest.current()};
     // Browsers let a second Escape close a dialog whatever the page says. Then it opens again, and the choice is asked for.
     const closed = () => {show(); latest.current()};
@@ -56,6 +73,7 @@ function useModal(dismiss: () => void, first: string): RefObject<HTMLDialogEleme
     node.addEventListener('cancel', cancel);
     node.addEventListener('close', closed);
     return () => {
+      for (const type of ['touchstart', 'mousedown', 'click'] as const) node.removeEventListener(type, again, {capture: true});
       node.removeEventListener('cancel', cancel);
       node.removeEventListener('close', closed);
       node.close();
@@ -107,13 +125,26 @@ function useSwipeDown(dialog: RefObject<HTMLDialogElement | null>, dismiss: () =
   }, [dialog]);
 }
 
-/** The form in front, if there is one, and whether it would lose something by going away. */
-let front: {leave: () => void; stays: boolean} | null = null;
+/** The forms that are open, and the windows over them, the one in front last. `stays`: it would lose something, or uncover the form behind it, by going away. */
+let fronts: {leave: () => void; stays: boolean}[] = [];
+/** From now until it closes this is what Back is about. */
+function useFront(leave: () => void, stays: boolean) {
+  const own = useRef({leave, stays: false});
+  own.current.leave = leave;
+  own.current.stays = stays;
+  // With the drawing, not after it: a form that is no longer to be seen must not hold up the next step.
+  useLayoutEffect(() => {
+    const {current} = own;
+    fronts.push(current);
+    return () => {fronts = fronts.filter(item => item !== current)};
+  }, []);
+}
 /**
- * Back while a form with changes is open: the address goes back to what it was, and the form asks, as Cancel does. True
- * when it stays. An unchanged form goes with its screen.
+ * Back while a form with changes is open: the address goes back to what it was, and the form asks, as Cancel does. A window
+ * over a form closes, and the form stays. True when the screen stays. An unchanged form goes with it.
  */
 export function staysInForm({oldURL}: HashChangeEvent): boolean {
+  const front = fronts.at(-1);
   if (!front?.stays) return false;
   history.pushState(null, '', oldURL);
   front.leave();
@@ -121,31 +152,25 @@ export function staysInForm({oldURL}: HashChangeEvent): boolean {
 }
 /** Goes somewhere because the app has to, not because the person went Back: a form that is still in front does not hold it up. */
 export function mustGo(address: string, {replace = true} = {}) {
-  front = null;
+  fronts = [];
   if (replace) location.replace(address); else location.hash = address;
 }
 
-type SheetProps = {title: string; action: string | null; describedBy?: string; ready: boolean; busy: boolean; changed: boolean; /** It can also save on this device. */ keeps?: boolean; close: () => void; submit: () => void; children: ReactNode};
+type SheetProps = {title: string; action: string | null; /** What the saving button is called when that says more than it shows. */ spoken?: string; describedBy?: string; ready: boolean; busy: boolean; changed: boolean; /** It can also save on this device. */ keeps?: boolean; /** What it changes belongs to everybody, not to the person whose app this is. */ shared?: boolean; close: () => void; submit: () => void; children: ReactNode};
 /**
  * A form over the screen: Cancel on the left, the saving button on the right. `[data-first]` inside gets the focus, or
- * else the title. Without an `action` there is only Cancel. Leaving with changes asks first. While a change is being sent the sheet stays.
+ * else the title. Without an `action` there is only Cancel. Leaving with changes asks first. While a change is being sent the
+ * sheet stays. In the other person's app it says whose records it is about, and when that has ended only Cancel is left.
  */
-export function Sheet({title, action, describedBy, ready, busy, changed, keeps, close, submit, children}: SheetProps) {
-  const {t} = useLanguage(), say = useSay(), offline = useContext(OfflineContext);
+export function Sheet({title, action, spoken, describedBy, ready: complete, busy, changed: typed, keeps, shared, close, submit, children}: SheetProps) {
+  const {t} = useLanguage(), say = useSay(), offline = useContext(OfflineContext), other = useContext(SessionContext)?.other, over = other?.over, name = {name: other?.person.displayName ?? ''};
+  const theirs = Boolean(other?.control) && !shared, ready = complete && !(theirs && offline && !busy), changed = typed && !over, saves = spoken ?? action ?? '';
   const [asking, setAsking] = useState(false);
-  const titleId = useId();
+  const titleId = useId(), offlineId = useId();
   const leave = () => {if (!busy) {if (changed) setAsking(true); else close()}};
   const dialog = useModal(leave, '[data-first]');
   useSwipeDown(dialog, leave);
-  const own = useRef({leave, stays: false});
-  own.current.leave = leave;
-  own.current.stays = changed || busy;
-  // With the drawing, not after it: a form that is no longer to be seen must not hold up the next step.
-  useLayoutEffect(() => {
-    const {current} = own;
-    front = current;
-    return () => {if (front === current) front = null};
-  }, []);
+  useFront(leave, changed || busy);
   const send = (event: FormEvent) => {event.preventDefault(); if (ready && !busy) submit()};
   return <>
     <dialog className="sheet" ref={dialog} aria-labelledby={titleId}>
@@ -153,34 +178,54 @@ export function Sheet({title, action, describedBy, ready, busy, changed, keeps, 
         <div className="sheet-bar">
           <button className="sheet-cancel" type="button" disabled={busy} onClick={leave}>{t('Cancel', 'ยกเลิก')}</button>
           <h2 id={titleId} tabIndex={-1}>{title}</h2>
-          {action && <button className="primary-button" type="submit" disabled={!ready} aria-busy={busy} aria-describedby={describedBy}>{busy && <span className="spinner" aria-hidden="true"/>}{action}</button>}
+          {action && !over && <button className="primary-button" type="submit" disabled={!ready} aria-label={theirs ? say('saveFor', {action: saves, ...name}) : spoken} aria-busy={busy} aria-describedby={[describedBy, offline && (keeps || theirs) && offlineId].filter(Boolean).join(' ') || undefined}>{busy && <span className="spinner" aria-hidden="true"/>}{action}</button>}
         </div>
-        <div className="sheet-body"><div role="status">{offline && !keeps && <p className="note note-above">{say('formOffline')}</p>}</div>{children}</div>
+        {theirs && <p className="for-person"><Icon name="edit"/><span>{say('controlForm', name)}</span></p>}
+        <div className="sheet-body">
+          {over && <div className="trouble" role="alert"><p>{say(over, name)}</p></div>}
+          <div role="status">{offline && !over && <p className="note note-above" id={offlineId}>{theirs ? say('controlOffline', name) : say(keeps ? 'savesHere' : 'formOffline')}</p>}</div>
+          <div inert={Boolean(over)}>{children}</div>
+        </div>
       </form>
     </dialog>
     {asking && <ActionSheet title={t('Your changes are not saved.', 'การแก้ไขยังไม่ได้บันทึก')} action={t('Discard Changes', 'ละทิ้งการแก้ไข')} cancel={t('Keep Editing', 'แก้ไขต่อ')} close={() => setAsking(false)} choose={close}/>}
   </>;
 }
 
-/** Something to read over the screen, with nothing to save. */
-export function InfoSheet({title, closeLabel, close, children}: {title: string; closeLabel: string; close: () => void; children: ReactNode}) {
-  const titleId = useId(), dialog = useModal(close, 'h2');
+/** Something to choose from over a form, which stays as it is behind it. A tap chooses and closes; every way out closes only this. */
+export function ChoiceWindow({title, close, children}: {title: string; close: () => void; children: ReactNode}) {
+  const {t} = useLanguage(), titleId = useId(), dialog = useModal(close, '[data-first]');
+  useSwipeDown(dialog, close);
+  useFront(close, true);
+  return <dialog className="sheet" ref={dialog} aria-labelledby={titleId}>
+    <div className="sheet-bar"><button className="sheet-cancel" type="button" onClick={close}>{t('Cancel', 'ยกเลิก')}</button><h2 id={titleId} tabIndex={-1}>{title}</h2></div>
+    <div className="sheet-body">{children}</div>
+  </dialog>;
+}
+
+/** Something to read over the screen, with nothing to save. Where the other person's app is only looked at, it can be left from here. */
+export function InfoSheet({title, close, children}: {title: string; close: () => void; children: ReactNode}) {
+  const say = useSay(), other = useContext(SessionContext)?.other, titleId = useId(), dialog = useModal(close, 'h2');
   useSwipeDown(dialog, close);
   return <dialog className="sheet" ref={dialog} aria-labelledby={titleId}>
-    <div className="sheet-bar"><button className="sheet-cancel" type="button" onClick={close}>{closeLabel}</button><h2 id={titleId} tabIndex={-1}>{title}</h2></div>
+    <div className="sheet-bar"><button className="sheet-cancel" type="button" onClick={close}>{say('close')}</button><h2 id={titleId} tabIndex={-1}>{title}</h2>{other && !other.control && <button className="adder view-exit" type="button" aria-label={say('exitView', {name: other.person.displayName})} onClick={other.exit}>{say('exit')}</button>}</div>
     <div className="sheet-body">{children}</div>
   </dialog>;
 }
 
 type ActionSheetProps = {title: string; action: string; cancel: string; close: () => void; choose: () => void};
-/** Confirms one choice that loses something. Cancel has the focus, so Return never does harm by accident. */
-export function ActionSheet({title, action, cancel, close, choose}: ActionSheetProps) {
+/** Confirms one choice that loses something. */
+export const ActionSheet = ({action, choose, ...rest}: ActionSheetProps) => <ChoiceSheet {...rest} choices={[{text: action, loses: true, choose}]}/>;
+
+export type Choice = {text: string; /** What it means, under it. */ note?: string; /** Something is lost by it. */ loses?: boolean; choose: () => void};
+/** A few choices about what was tapped. Cancel has the focus, so Return never chooses by accident. */
+export function ChoiceSheet({title, choices, cancel, close}: {title: string; choices: readonly Choice[]; cancel: string; close: () => void}) {
   const dialog = useModal(close, '.action-sheet-cancel'), titleId = useId();
   // biome-ignore lint/a11y/useKeyWithClickEvents: a tap outside the buttons cancels; with the keyboard, Escape and Cancel do
   return <dialog className="action-sheet" ref={dialog} aria-labelledby={titleId} onClick={event => {if (event.target === event.currentTarget) close()}}>
     <div className="action-sheet-group">
       <p id={titleId}>{title}</p>
-      <button className="action-sheet-destructive" type="button" onClick={() => {close(); choose()}}>{action}</button>
+      {choices.map(({text, note, loses, choose}) => <button key={text} className={loses ? 'action-sheet-destructive' : undefined} type="button" onClick={() => {close(); choose()}}>{text}{note && <small>{note}</small>}</button>)}
     </div>
     <div className="action-sheet-group"><button className="action-sheet-cancel" type="button" onClick={close}>{cancel}</button></div>
   </dialog>;

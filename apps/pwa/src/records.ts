@@ -1,6 +1,6 @@
 /* What the API sends and takes. */
 
-export type User = {userId: string; displayName: string; email: string; defaultCurrency: string; language: 'en' | 'th'; isSuper: boolean; version: number};
+export type User = {userId: string; displayName: string; email: string; defaultCurrency: string; /** Where new entries start. Null without one, and while it is archived. */ defaultAccountId: string | null; language: 'en' | 'th'; isSuper: boolean; version: number};
 /** Someone else on the list, and whether the signed-in person may look at what they entered. */
 export type Person = {userId: string; displayName: string; canView: boolean};
 /** Someone who may look at what the signed-in person entered. */
@@ -22,6 +22,11 @@ export type NetWorth = {total: number | null; rateOn: string | null; withoutRate
 export type OtherAccount = Pick<Account, 'accountId' | 'name' | 'accountType' | 'currency'> & Partial<Pick<Account, 'archivedAt' | 'version'>>;
 export type Kind = 'expense' | 'income';
 export type Category = {categoryId: string; kind: Kind; nameEn: string | null; nameTh: string | null; sortOrder: number; /** One of the names in category-icons.ts, or empty while none was chosen. */ icon: string; archivedAt: string | null; version: number; recentCount?: number};
+/** How a person sorted the categories. Those that are not in it come after it. */
+export type Order = Record<Kind, string[]>;
+export type CategoryOrder = {kind: Kind; categoryIds: string[]; version: number};
+/** A name the person wrote on expenses before, with how often in the last twelve months. */
+export type Merchant = {name: string; lastOn: string; count: number; categories: {categoryId: string; count: number}[]};
 export type TransactionKind = 'opening' | 'expense' | 'refund' | 'income' | 'transfer' | 'adjustment';
 /** Signed, in the account's currency. The account has a name here when it is someone else's, so not in the list of accounts. */
 export type Entry = {lineNo: number; accountId: string; amount: number; accountName?: string; currency?: string};
@@ -30,7 +35,8 @@ export type Entry = {lineNo: number; accountId: string; amount: number; accountN
  * transfer went to, who gets it without the sender's own line.
  */
 export type Transaction = {transactionId: string; kind: TransactionKind; ownerUserId: string; counterpartyUserId: string | null; occurredOn: string; categoryId: string | null; originalCurrency: string | null; originalAmount: number | null; bahtAmount: number | null;
-  isEstimate: boolean; note: string | null; voidedAt: string | null; version: number; createdAt: string; entries: Entry[]};
+  isEstimate: boolean; merchant: string | null; /** Can have several lines. */ note: string | null; voidedAt: string | null; version: number; createdAt: string; entries: Entry[];
+  /** Someone else who entered it, or made its last change. Null when that was its owner, and for the receiver of a transfer. */ enteredBy: string | null; changedBy: string | null};
 export type TransactionPage = {transactions: Transaction[]; nextCursor: string | null};
 /** What someone wrote down as the rate of a day: two amounts of the same value, the second in whole baht. Both people share it. */
 export type Rate = {rateId: string; currency: string; rateOn: string; currencyAmount: number; bahtAmount: number; removedAt: string | null; version: number};
@@ -38,14 +44,14 @@ export type Rate = {rateId: string; currency: string; rateOn: string; currencyAm
 export type RateHint = {fromAmount: number; toAmount: number; occurredOn: string; isReal?: boolean};
 
 /** What someone means to spend in a category each month, from this month on. Without an amount there is no budget from then on. */
-export type Budget = {budgetId: string; categoryId: string; month: string; amount: number | null; version: number};
+export type Budget = {budgetId: string; categoryId: string; month: string; amount: number | null; version: number; changedBy: string | null};
 /**
  * A category in a month: its budget and since when, what was spent, and in how many entries. `budgetId` and `version` are
  * there when the budget starts in this very month, `until` when another one follows.
  */
-export type MonthCategory = {categoryId: string; budget: number | null; budgetId: string | null; version: number | null; from: string | null; until: string | null; spent: number; count: number};
+export type MonthCategory = {categoryId: string; budget: number | null; budgetId: string | null; version: number | null; from: string | null; until: string | null; spent: number; count: number; /** Someone else who set this budget. */ changedBy: string | null};
 export type BudgetMonth = {month: string; categories: MonthCategory[]; totals: {budget: number; spent: number}; estimateCount: number};
 
-export type Change = {operation: string; data: Record<string, string | number | boolean | null>; expectedVersion?: number};
+export type Change = {operation: string; data: Record<string, string | number | boolean | null | string[]>; expectedVersion?: number};
 export type Command = Change & {requestId: string};
-export type Changed = User | Account | Category | Transaction | Rate | Budget;
+export type Changed = User | Account | Category | Transaction | Rate | Budget | CategoryOrder;

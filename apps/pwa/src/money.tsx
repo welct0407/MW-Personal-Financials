@@ -1,6 +1,7 @@
 import {createContext, type ReactNode, useContext} from 'react';
 import {type Amount, BAHT, type Marks, marksOf, SATANG, shownUnits, toAmount, writeAmount, writeShort} from './amount.ts';
-import type {Account, Category, Currency, Rate, Transaction} from './api.ts';
+import type {Account, Category, Currency, Order, Rate, Transaction} from './api.ts';
+import {inOrder, NO_ORDER} from './choices.ts';
 import {type Language, useLanguage} from './language.tsx';
 import {localDay} from './months.ts';
 import type {TileProps} from './Icon.tsx';
@@ -15,8 +16,18 @@ export const marks: Marks = marksOf(new Intl.NumberFormat(undefined, {numberingS
  * Whose accounts and transactions are shown, the signed-in person's or in a view the other's, and what they are read with.
  * The rates are everybody's; null when they could not be loaded.
  */
-export type Ledger = {userId: string; names: Record<string, string>; currencies: Currency[]; accounts: Account[]; categories: Category[]; rates: Rate[] | null};
-export const LedgerContext = createContext<Ledger>({userId: '', names: {}, currencies: [], accounts: [], categories: [], rates: null});
+export type Ledger = {userId: string; names: Record<string, string>; currencies: Currency[]; accounts: Account[]; categories: Category[]; order: Order; /** Null without one, or while it is archived. */ defaultAccountId: string | null; rates: Rate[] | null};
+export const LedgerContext = createContext<Ledger>({userId: '', names: {}, currencies: [], accounts: [], categories: [], order: NO_ORDER, defaultAccountId: null, rates: null});
+
+/** What the default account is while it can be used. */
+export const openDefault = (id: string | null, accounts: readonly Account[]): string | null => accounts.some(({accountId, archivedAt}) => accountId === id && !archivedAt) ? id : null;
+/** The categories of this person's own order, wherever they stand below each other. */
+export function useCategories(): Category[] {
+  const {language} = useLanguage(), {categories, order} = useContext(LedgerContext);
+  return inOrder(categories, order, (a, b) => categoryName(a, language).localeCompare(categoryName(b, language), language));
+}
+/** A note in a list is its first line. */
+const firstLine = (note: string | null): string | null => {const [line, more] = note?.split('\n') ?? []; return line ? more === undefined ? line : `${line}…` : null};
 
 /** What is seen, and what a screen reader says instead. */
 export function Spoken({text, spoken}: {text: ReactNode; spoken: string}) {
@@ -54,15 +65,15 @@ export function useLedger() {
   }
   /** `inAccount`: the row stands in the list of this account, so a transfer is told from its side. */
   function describe(transaction: Transaction, inAccount?: string): Description {
-    const {kind, note, entries, originalAmount, originalCurrency, ownerUserId, counterpartyUserId} = transaction;
-    const [first] = entries, second = entries.find(entry => entry.lineNo === 2), account = accountOf(first.accountId), currency = account?.currency ?? '';
+    const {kind, merchant, entries, originalAmount, originalCurrency, ownerUserId, counterpartyUserId} = transaction;
+    const [first] = entries, second = entries.find(entry => entry.lineNo === 2), account = accountOf(first.accountId), currency = account?.currency ?? '', note = firstLine(transaction.note);
     const about = (...parts: (string | null | undefined)[]) => parts.filter((part): part is string => Boolean(part));
     const line = (units: number, code: string, sign?: Line['sign']): Line => ({currency: code, units, sign: sign ?? (units < 0 ? '-' : '+')});
     if (kind === 'opening' || kind === 'adjustment') return {icon: {row: kind === 'opening' ? 'opening' : 'correction'}, title: say(kind === 'opening' ? 'opening' : 'correction'), details: about(note, inAccount ? null : account?.name), lines: [line(first.amount, currency)]};
     if (kind !== 'transfer' || !second) {
       const sign = kind === 'expense' ? '-' : '+', lines = [line(originalAmount ?? 0, originalCurrency ?? currency, sign)], category = categories.find(item => item.categoryId === transaction.categoryId);
       if (originalCurrency !== currency) lines.push(line(first.amount, currency, sign));
-      return {icon: {category: category?.icon}, title: category ? categoryName(category, language) : '', details: about(kind === 'refund' ? say('refundTag') : null, note, inAccount ? null : account?.name), lines};
+      return {icon: {category: category?.icon}, title: category ? categoryName(category, language) : '', details: about(kind === 'refund' ? say('refundTag') : null, merchant, note, inAccount ? null : account?.name), lines};
     }
     const icon: TileProps = {row: 'transfer'};
     // Someone else sent it: the only line there is to see is the one in the person's own account.
@@ -80,9 +91,14 @@ export function useLedger() {
       : {icon, title: say('transferTo', {account: to}), details: about(note), lines: [line(first.amount, currency)]};
     return {icon, title: say('transferNames', {from, to}), spokenTitle: say('transferSpoken', {from, to}), details: about(say('transfer'), note), lines: [line(first.amount, currency, ''), ...(two ? [line(second.amount, toCurrency, '')] : [])]};
   }
+  /** Who else entered a record or changed it last. Nothing about what its owner did, and one name once. */
+  const history = ({enteredBy = null, changedBy}: {enteredBy?: string | null; changedBy: string | null}): string | null => {
+    const parts = [enteredBy && say('addedBy', {name: nameOf(enteredBy)}), changedBy && changedBy !== enteredBy && say('changedBy', {name: nameOf(changedBy)})].filter(Boolean);
+    return parts.length ? parts.join(' · ') : null;
+  };
   const signOf = ({units, currency, sign}: Line) => shownUnits(units, currency) ? sign : '';
   return {
-    ...ledger, exponent, currencyName, money, spoken, exact, accountOf, nameOf, balance, describe,
+    ...ledger, exponent, currencyName, money, spoken, exact, accountOf, nameOf, balance, describe, history,
     /** What a field starts with. Baht has no ".00" there. */
     toField: (units: number, code: string): Amount => toAmount(units, exponent(code), marks, code === BAHT),
     signed: (units: number, code: string) => `${units < 0 ? MINUS : '+'}${exact(units, code)}`,

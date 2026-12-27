@@ -12,13 +12,13 @@ import {Workspace} from './Workspace.tsx';
 
 type Phase = 'starting' | 'unavailable' | 'signed_out' | 'sign_out_failed';
 
-/** How long someone who may type an expense waits for the first load, how long the device may take to say what it keeps, and how long signing out may take. */
+/** How long someone who may type an entry waits for the first load, how long the device may take to say what it keeps, and how long signing out may take. */
 const OPEN_AFTER_MS = 5_000, READ_WITHIN_MS = 2_000, SIGN_OUT_WITHIN_MS = 8_000;
 const later = <T,>(ms: number, value: T) => new Promise<T>(resolve => {setTimeout(() => resolve(value), ms)});
 
 /**
  * The person as the device knows them, for as long as the sign-in has not said who is there. On an iPhone that can take
- * minutes when requests hang. It opens the expense form and nothing else: without a token nothing can be asked or sent.
+ * minutes when requests hang. It opens the forms for expenses and income and nothing else: without a token nothing can be asked or sent.
  */
 const asKnown = new Map<string, Identity>();
 function knownPerson(id: string): Identity {
@@ -31,7 +31,7 @@ export function App() {
   const update = usePwaUpdate();
   const [phase, setPhase] = useState<Phase>('starting'), [identity, setIdentity] = useState<Identity | null>(null), [ended, setEnded] = useState<'plain' | 'waiting' | null>(null);
   const [language, setLanguage] = useState<Language>(deviceLanguage);
-  // What the device keeps for the expense form, read once. Undefined until then.
+  // What the device keeps for the forms, read once. Undefined until then.
   const [form, setForm] = useState<FormRecord | null | undefined>(undefined), [hurry, setHurry] = useState(false), online = useOnline();
   const signIn = useRef<SignIn>(null), leaving = useRef(0);
   useEffect(() => {
@@ -179,7 +179,7 @@ function SignedIn({origin, identity, form, hurry, signOut, setLanguage, update}:
     return () => setLanguage(deviceLanguage);
   }, [language, setLanguage]);
   const card = update && <UpdateCard update={update} waits={entries.length > 0}/>;
-  if (current.state === 'ready') return <SessionContext value={{...current.session, signOut: () => signOut('asked')}}><Workspace update={card}/></SessionContext>;
+  if (current.state === 'ready') return <SessionContext value={{...current.session, signOut: () => signOut('asked')}}><Workspace call={current.call} update={card}/></SessionContext>;
   if (current.state === 'loading') return <Connecting update={card}/>;
   if (current.state === 'offline') return <First text={say('firstLoad')} retry={current.reload} update={card}/>;
   if (current.state === 'unavailable') return <Outage retry={current.reload} update={card}/>;

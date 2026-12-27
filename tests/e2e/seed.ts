@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {connectOwner} from '../db/connections.ts';
-import type {Person} from './people.ts';
+import {command, type Person, read} from './people.ts';
 
 /** The month where the test runs, as the app in the browser sees it, or one some months later. */
 export function month(later = 0): string {
@@ -8,14 +8,15 @@ export function month(later = 0): string {
   return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}`;
 }
 export const monthName = (value: string, short = false) => new Intl.DateTimeFormat('en-GB', {month: short ? 'short' : 'long', year: 'numeric', timeZone: 'UTC'}).format(new Date(`${value}-01T00:00:00Z`));
-const FOOD = 'Food & dining';
+const localToday = () => `${month()}-${String(new Date().getDate()).padStart(2, '0')}`, FOOD = 'Food & dining';
 
 /** Puts a person's things in place at the database, for tests that are about something else. Amounts are in smallest units. */
-export async function seed<T>({userId}: Person, use: (at: Awaited<ReturnType<typeof steps>>) => Promise<T>): Promise<T> {
+export async function seed<T>(person: Person, use: (at: Awaited<ReturnType<typeof steps>>) => Promise<T>): Promise<T> {
   const owner = await connectOwner();
-  try { return await use(await steps(owner, userId)); } finally { await owner.end(); }
+  try { return await use(await steps(owner, person)); } finally { await owner.end(); }
 }
-async function steps(owner: Awaited<ReturnType<typeof connectOwner>>, userId: string) {
+async function steps(owner: Awaited<ReturnType<typeof connectOwner>>, person: Person) {
+  const {userId} = person;
   const idOf = async (name: string): Promise<string> => (await owner.query('SELECT category_id AS id FROM app.categories WHERE name_en = $1', [name])).rows[0].id;
   const record = async (kind: string, day: string, account: string, amount: number, details: {categoryId?: string; currency?: string; original?: number; baht?: number; estimate?: boolean; note?: string} = {}) => {
     const id = randomUUID(), {categoryId = null, currency = null, original = null, baht = null, estimate = false, note = null} = details;
@@ -37,17 +38,24 @@ async function steps(owner: Awaited<ReturnType<typeof connectOwner>>, userId: st
       if (opening) await record('opening', '2020-01-01', id, opening);
       return id;
     },
+    /** The account with this name. */
+    named: async (name: string): Promise<string> => (await owner.query('SELECT account_id AS id FROM app.accounts WHERE name = $1 AND owner_user_id = $2', [name, userId])).rows[0].id,
     /** An expense in baht or, below zero, a refund. */
     spend: async (account: string, amount: number, day: string, {category = FOOD, note, estimate}: {category?: string; note?: string; estimate?: boolean} = {}) =>
       record(amount < 0 ? 'refund' : 'expense', day, account, -amount, {categoryId: await idOf(category), currency: estimate ? 'JPY' : 'THB', original: Math.abs(amount), baht: Math.abs(amount), estimate, note}),
+    /** Money that came back, entered at the API: the app only shows, changes and deletes what there is. */
+    refund: async (account: string, amount: number, {day = localToday(), category = FOOD, note = null}: {day?: string; category?: string; note?: string | null} = {}) =>
+      command(person, 'transaction.create', {transactionId: randomUUID(), kind: 'refund', occurredOn: day, accountId: account, note, categoryId: await idOf(category), originalCurrency: 'THB', originalAmount: amount, accountAmount: amount, bahtAmount: amount, isEstimate: false}),
+    /** The account that is chosen for new entries. */
+    prefer: async (account: string | null) => command(person, 'settings.update', {defaultAccountId: account}, {expectedVersion: (await read<{user: {version: number}}>(person, '/api/session')).user.version}),
     budget: async (from: string, amount: number | null, category = FOOD) => {
       await owner.query('INSERT INTO app.budgets (budget_id, owner_user_id, category_id, starts_on, amount) VALUES ($1, $2, $3, $4, $5)', [randomUUID(), userId, await idOf(category), `${from}-01`, amount]);
     },
     rate: async (currency: string, day: string, amount: number, baht: number) => {
       await owner.query('INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $6)', [randomUUID(), currency, day, amount, baht, userId]);
     },
-    /** The person's expenses as they are stored, in the order they came: "2026-12-24 1200 JPY 28200 Ramen". */
-    expenses: async (): Promise<string[]> => (await owner.query("SELECT concat_ws(' ', to_char(occurred_on, 'YYYY-MM-DD'), original_amount, original_currency, baht_amount, note) AS text FROM app.transactions WHERE owner_user_id = $1 AND kind = 'expense' ORDER BY created_at, transaction_id", [userId])).rows.map(({text}) => text),
+    /** The person's expenses and income as they are stored, in the order they came: "2026-12-24 1200 JPY 28200 Ramen", income with its name before it. */
+    entries: async (): Promise<string[]> => (await owner.query("SELECT concat_ws(' ', CASE kind WHEN 'income' THEN kind END, to_char(occurred_on, 'YYYY-MM-DD'), original_amount, original_currency, baht_amount, note) AS text FROM app.transactions WHERE owner_user_id = $1 AND kind IN ('expense', 'income') ORDER BY created_at, transaction_id", [userId])).rows.map(({text}) => text),
     /** What is stored of the person's budgets: "2026-12 800000" by category, the latest change last. */
     budgets: async (): Promise<Record<string, string[]>> => Object.fromEntries((await owner.query(`SELECT c.name_en AS name, array_agg(to_char(b.starts_on, 'YYYY-MM') || ' ' || coalesce(b.amount::text, 'none') ORDER BY b.starts_on) AS rows
       FROM app.budgets b JOIN app.categories c USING (category_id) WHERE b.owner_user_id = $1 GROUP BY 1`, [userId])).rows.map(({name, rows}) => [name, rows])),

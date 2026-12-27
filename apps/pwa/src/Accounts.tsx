@@ -1,48 +1,63 @@
-import {type ReactNode, useState} from 'react';
+import {type ReactNode, useContext, useState} from 'react';
 import {ACCOUNT_TYPES, type Account, type Command, type OtherAccount, type Person, Problem} from './api.ts';
 import {AccountLinks, BalanceCard, TYPES} from './AccountList.tsx';
 import {type Amount, BAHT, NO_AMOUNT, settleAmount, shownUnits} from './amount.ts';
 import {ArchivedGroup, archiving} from './archive.tsx';
 import {type Sign, SignChoice, signOf, withSign} from './BalanceSheet.tsx';
 import {ActionSheet, Sheet} from './dialogs.tsx';
-import {AmountField, cleanName, DayField, dayFits, Group, SelectField, SwitchRow, TextField, Trouble} from './fields.tsx';
+import {AmountField, DayField, dayFits, Group, SelectField, Shut, SwitchRow, TextField, Trouble} from './fields.tsx';
 import {type Open, OwnTransactions} from './Transactions.tsx';
 import {useLanguage} from './language.tsx';
 import {isDebt, marks, useLedger} from './money.tsx';
+import {OfflineContext} from './offline.tsx';
 import {localDay} from './months.ts';
 import {isOld} from './rates.ts';
-import {problemText, useSaving, useSession} from './session.tsx';
+import {problemText, useSaving, useSession, useTo} from './session.tsx';
+import {cleanName} from './typed.ts';
 import {useSay} from './wording.ts';
 
 /** The person's own accounts. A row opens the account. */
-export function Accounts({open}: {open: Open}) {
-  const {t} = useLanguage(), {balance} = useLedger();
-  const {accounts} = useSession();
+export function Accounts({open, tell}: {open: Open; tell: (text: string) => void}) {
+  const {t} = useLanguage(), say = useSay(), to = useTo(), {balance, defaultAccountId} = useLedger();
+  const {accounts, send, other} = useSession();
   const [showArchived, setShowArchived] = useState(false);
   const live = accounts.filter(account => !account.archivedAt), old = accounts.filter(account => account.archivedAt);
   return <>
     {!live.length && <div className="card empty-state">
       <h2>{t('No Accounts', 'ยังไม่มีบัญชี')}</h2>
-      <p>{t('Add your bank accounts, cash and cards.', 'เพิ่มบัญชีธนาคาร เงินสด และบัตรของคุณ')}</p>
-      <button className="primary-button" type="button" onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button>
+      <p>{other ? say('viewNoAccounts', {name: other.person.displayName}) : t('Add your bank accounts, cash and cards.', 'เพิ่มบัญชีธนาคาร เงินสด และบัตรของคุณ')}</p>
+      {send && <button className="primary-button" type="button" onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button>}
     </div>}
-    <AccountLinks accounts={live} address="#account"/>
-    {live.length > 0 && <Group><button className="row row-action" type="button" onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button></Group>}
+    {live.length > 1 && <DefaultAccount accounts={live} tell={tell}/>}
+    <AccountLinks accounts={live} address={to('account')} marked={live.length > 1 ? defaultAccountId : null}/>
     {old.length > 0 && <Group><SwitchRow label={t('Show Archived', 'แสดงบัญชีที่เก็บถาวร')} on={showArchived} change={setShowArchived}/></Group>}
     {showArchived && old.length > 0 && <ArchivedGroup items={old} text={account => ({name: account.name, detail: <span className="figure">{[balance(account).text, balance(account).word].filter(Boolean).join(' · ')}</span>})}/>}
   </>;
 }
 
+/** Where new entries start. It is saved at once, and what is saved shows again when that fails. Without a connection, or for reading, it is a plain fact. */
+function DefaultAccount({accounts, tell}: {accounts: Account[]; tell: (text: string) => void}) {
+  const say = useSay(), {user, send} = useSession(), {defaultAccountId} = useLedger(), offline = useContext(OfflineContext), saving = useSaving(), {pending, busy, problem} = saving, saved = defaultAccountId ?? '';
+  const nameOf = (id: string) => accounts.find(item => item.accountId === id)?.name ?? say('noDefault'), value = busy && pending ? String(pending.data.defaultAccountId ?? '') : saved;
+  const choose = (id: string) => void saving.save({operation: 'settings.update', data: {defaultAccountId: id || null}, expectedVersion: user.version}, () => tell(id ? say('defaultSaved', {account: nameOf(id)}) : say('defaultRemoved')));
+  if (!send || (offline && !pending && !problem)) return <Group><Shut label={say('defaultAccount')} value={nameOf(saved)}/></Group>;
+  return <>
+    {problem && <div className="card"><Trouble saving={saving} loadLatest={() => {}}/></div>}
+    <Group note={say(value ? 'defaultNote' : 'noDefaultNote')}>
+      <SelectField label={say('defaultAccount')} value={value} disabled={Boolean(pending) && !busy} options={[['', say('noDefault')], ...[...accounts].sort((a, b) => a.name.localeCompare(b.name)).map(item => [item.accountId, item.name] as const)]} change={id => {if (!pending && id !== saved) choose(id)}}/>
+    </Group>
+  </>;
+}
 /** One account: its balance, what can be done about that, and what went in and out. */
 export function AccountDetail({account, open}: {account: Account; open: Open}) {
-  const say = useSay(), {currency, rateOn} = account, needsRate = rateOn === null ? currency !== BAHT : rateOn !== undefined && isOld(rateOn, localDay());
+  const say = useSay(), {send} = useSession(), {currency, rateOn} = account, needsRate = rateOn === null ? currency !== BAHT : rateOn !== undefined && isOld(rateOn, localDay());
   return <>
     <BalanceCard account={account}/>
-    <Group>
+    {send && <Group>
       {!account.hasOpening && <button className="row row-action" type="button" onClick={() => open({sheet: 'balance', mode: 'opening', account})}>{say('setOpening')}</button>}
       <button className="row row-action" type="button" onClick={() => open({sheet: 'balance', mode: 'correction', account})}>{say('correctBalance')}</button>
       {needsRate && <button className="row row-action" type="button" onClick={() => open({sheet: 'rate', currency})}>{say('addRateToday')}</button>}
-    </Group>
+    </Group>}
     <OwnTransactions key={account.accountId} filter={{accountId: account.accountId}} inAccount={account.accountId} open={open} empty={<div className="card empty-state"><h2>{say('none')}</h2></div>}/>
   </>;
 }
@@ -80,7 +95,7 @@ export function AccountSheet({account, owner, hint, close, archived, opened}: Ac
     const amount = withSign(openingUnits, signOf(opening.sign, values)), command = {requestId: crypto.randomUUID(), operation: 'transaction.create', data: {transactionId: crypto.randomUUID(), kind: 'opening', occurredOn: opening.date, accountId: newId, note: null, accountAmount: amount}};
     const result = {accountId: newId, amount: openingUnits, currency: values.currency};
     setSendingOpening(true);
-    const failed = await send(command).then(() => null, error => error instanceof Problem ? error : new Problem(0, 'no_answer'));
+    const failed = await send?.(command).then(() => null, error => error instanceof Problem ? error : new Problem(0, 'no_answer'));
     close();
     tell({...result, saved: !failed, command: failed?.unknown ? command : null});
   };

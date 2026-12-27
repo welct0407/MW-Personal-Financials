@@ -5,14 +5,12 @@ import {type Label, useLanguage} from './language.tsx';
    "12.50 USD"; screen readers hear the name of the currency. {rate} is always two amounts, "1,000 JPY = 235 THB". */
 export const words = {
   // Add and edit sheet
-  addTransaction: ['Add Transaction', 'เพิ่มรายการ'], // name of the "+" button
-  addExpense: ['Add Expense', 'เพิ่มรายจ่าย'], addIncome: ['Add Income', 'เพิ่มรายรับ'], addTransfer: ['Add Transfer', 'เพิ่มการโอน'],
+  addExpense: ['Add Expense', 'เพิ่มรายจ่าย'], addIncome: ['Add Income', 'เพิ่มรายรับ'],
   editExpense: ['Edit Expense', 'แก้ไขรายจ่าย'], editRefund: ['Edit Refund', 'แก้ไขเงินคืน'], editIncome: ['Edit Income', 'แก้ไขรายรับ'],
   editTransfer: ['Edit Transfer', 'แก้ไขการโอน'], editOpening: ['Edit Opening Balance', 'แก้ไขยอดเริ่มต้น'], editCorrection: ['Edit Correction', 'แก้ไขการปรับยอด'],
-  kind: ['Kind', 'ประเภท'], expense: ['Expense', 'รายจ่าย'], income: ['Income', 'รายรับ'], transfer: ['Transfer', 'โอน'],
+  expense: ['Expense', 'รายจ่าย'], income: ['Income', 'รายรับ'], transfer: ['Transfer', 'โอน'],
   amount: ['Amount', 'จำนวนเงิน'], currency: ['Currency of This Amount', 'สกุลเงินของจำนวนนี้'],
   category: ['Category', 'หมวดหมู่'], more: ['More', 'เพิ่มเติม'], account: ['Account', 'บัญชี'], date: ['Date', 'วันที่'], note: ['Note', 'บันทึกช่วยจำ'],
-  refund: ['Refund', 'ได้เงินคืน'], refundNote: ['Money back for something bought.', 'เงินที่ได้คืนจากของที่ซื้อ'],
   saveAmount: ['Save {amount}', 'บันทึก {amount}'], saveRefund: ['Save Refund {amount}', 'บันทึกเงินคืน {amount}'],
   from: ['From', 'จาก'], amountSent: ['Amount Sent', 'จำนวนที่โอนออก'], amountReceived: ['Amount Received', 'จำนวนที่ได้รับ'],
   noAccounts: ['Add an account first.', 'เพิ่มบัญชีก่อน'], oneAccount: ['A transfer needs two accounts.', 'การโอนต้องมีสองบัญชี'],
@@ -20,7 +18,7 @@ export const words = {
   // Another currency
   charged: ['Charged to {account}', 'ตัดจาก {account}'], paidInto: ['Paid Into {account}', 'เข้า {account}'], // paidInto: income and refund
   estimate: ['Estimate', 'ยอดประมาณ'],
-  estimateOn: ['Based on your last {currency} entry. Correct it when the bank shows the real amount.', 'คิดจากรายการ {currency} ครั้งล่าสุด แก้ไขได้เมื่อธนาคารแสดงยอดจริง'],
+  estimateOn: ['Based on the last {currency} entry. Correct it when the bank shows the real amount.', 'คิดจากรายการ {currency} ครั้งล่าสุด แก้ไขได้เมื่อธนาคารแสดงยอดจริง'],
   firstTime: ['First time with {currency}. Enter the amount your bank shows, or your best guess.', 'ใช้ {currency} เป็นครั้งแรก กรอกยอดที่ธนาคารแสดง หรือประมาณเอง'],
   bahtValue: ['Value in Baht', 'มูลค่าเป็นบาท'], bahtNote: ['Used only for totals in baht.', 'ใช้สำหรับยอดรวมเป็นบาทเท่านั้น'],
   // Transactions
@@ -50,14 +48,14 @@ export const words = {
   archiveWithBalance: ['{account} still has {amount}.', '{account} ยังมียอด {amount}'], archiveWithDebt: ['{account} still owes {amount}.', '{account} ยังมียอดหนี้ {amount}'],
   // Transfer to another person: recorded for both, changed by the sender only
   transferToWho: ['Transfer To', 'โอนให้'], you: ['You', 'ตัวเอง'], toAccount: ['To Account', 'เข้าบัญชี'],
-  transferShared: ['{name} will see this transfer, with its amount, date and note, but not your account. It changes {name}’s balance too.', '{name} จะเห็นการโอนนี้พร้อมจำนวนเงิน วันที่ และบันทึกช่วยจำ แต่ไม่เห็นบัญชีของคุณ ยอดของ {name} จะเปลี่ยนด้วย'],
+  transferShared: ['The transfer shows {name} its amount, date and note, but not the account it comes from. It changes {name}’s balance too.', 'การโอนนี้แสดงจำนวนเงิน วันที่ และบันทึกช่วยจำให้ {name} เห็น แต่ไม่แสดงบัญชีต้นทาง ยอดของ {name} จะเปลี่ยนด้วย'],
   theirAccountsFailed: ['Unable to load {name}’s accounts.', 'โหลดบัญชีของ {name} ไม่ได้'], theirAccountsNone: ['{name} has no accounts yet.', '{name} ยังไม่มีบัญชี'],
   theirAccountGone: ['This account is no longer available. Choose another.', 'บัญชีนี้ใช้ไม่ได้แล้ว เลือกบัญชีอื่น'],
   theyReceive: ['{name} Receives', '{name} ได้รับ'],
   sentTo: ['To {name} · {account}', 'โอนให้ {name} · {account}'], receivedFrom: ['From {name}', 'รับโอนจาก {name}'],
   detailSent: ['Transfer to {name} · {account}', 'โอนให้ {name} · {account}'], receivedTitle: ['Transfer from {name}', 'รับโอนจาก {name}'],
   yourAccount: ['Your Account', 'บัญชีของคุณ'], close: ['Close', 'ปิด'],
-  receivedReason: ['{name} recorded this transfer. Only {name} can change or delete it.', '{name} เป็นผู้บันทึกการโอนนี้ มีเพียง {name} ที่แก้ไขหรือลบได้'],
+  receivedReason: ['This transfer is in {name}’s records. It cannot be changed here.', 'การโอนนี้อยู่ในรายการของ {name} แก้ไขที่นี่ไม่ได้'],
   changesShared: ['Changes apply to {name} too.', 'การแก้ไขมีผลกับ {name} ด้วย'],
   deleteShared: ['This also deletes the transfer for {name}.', 'การโอนนี้จะถูกลบออกจากรายการของ {name} ด้วย'], deleteBoth: ['Delete for Both', 'ลบให้ทั้งสองคน'], deletedBoth: ['Transfer deleted for you and {name}', 'ลบการโอนให้คุณและ {name} แล้ว'],
   // Managing another person's accounts (super user only)
@@ -66,17 +64,17 @@ export const words = {
   addAccountFor: ['Add Account for {name}', 'เพิ่มบัญชีให้ {name}'], archiveTheirs: ['Archive {name}’s account “{account}”?', 'เก็บบัญชี “{account}” ของ {name} ถาวรใช่ไหม'],
   manageEnded: ['You can no longer manage {name}’s accounts.', 'คุณจัดการบัญชีของ {name} ไม่ได้แล้ว'],
   // Categories: one shared list, changed by both people
+  sharedOnly: ['Shared list.', 'รายการนี้ใช้ร่วมกัน'], // in place of the next one, and of `ratesShared`, where nothing can be changed
   categoriesShared: ['Shared list. Changes apply to everyone.', 'รายการนี้ใช้ร่วมกัน การแก้ไขมีผลกับทุกคน'],
   // Viewing another person (super user only). The language is the viewer's.
-  viewGroup: ['Other People', 'ข้อมูลของผู้อื่น'], viewPerson: ['View {name}’s Accounts', 'ดูบัญชีของ {name}'], viewNote: ['You can look, but not change anything.', 'ดูได้อย่างเดียว แก้ไขไม่ได้'],
+  viewGroup: ['Other People', 'ข้อมูลของผู้อื่น'],
   viewing: ['Viewing {name}', 'กำลังดูของ {name}'], readOnly: ['Read only', 'ดูได้อย่างเดียว'], viewingSpoken: ['Viewing {name}, read only', 'กำลังดูของ {name} ดูได้อย่างเดียว'],
-  exit: ['Exit', 'ออก'], exitSpoken: ['Exit {name}’s accounts', 'ออกจากบัญชีของ {name}'],
-  accounts: ['Accounts', 'บัญชี'], transactions: ['Transactions', 'รายการ'], viewSwitch: ['Screen', 'หน้าจอ'],
+  exit: ['Exit', 'ออก'],
+  accounts: ['Accounts', 'บัญชี'], transactions: ['Transactions', 'รายการ'],
   viewNoAccounts: ['{name} has no accounts yet.', '{name} ยังไม่มีบัญชี'], viewNoTransactions: ['{name} has no transactions yet.', '{name} ยังไม่มีรายการ'],
-  viewFailed: ['Unable to load {name}’s accounts.', 'โหลดบัญชีของ {name} ไม่ได้'],
-  viewEnded: ['You can no longer view {name}’s accounts.', 'คุณดูบัญชีของ {name} ไม่ได้แล้ว'],
+  viewFailed: ['Unable to load {name}’s wallet.', 'โหลดข้อมูลของ {name} ไม่ได้'],
   // In the Settings of the person who can be viewed, one row for each viewer
-  viewedBy: ['{name} can view your transactions and balances, and manage your account list. Only you can change your transactions.', '{name} ดูรายการและยอดของคุณ และจัดการรายชื่อบัญชีของคุณได้ มีเพียงคุณที่แก้ไขรายการของคุณได้'],
+  viewedBy: ['{name} can view your transactions and balances, and manage your account list.', '{name} ดูรายการและยอดของคุณ และจัดการรายชื่อบัญชีของคุณได้'],
   // Added while building
   choose: ['Choose', 'เลือก'], unclear: ['This amount is unclear. Type it again.', 'จำนวนเงินไม่ชัดเจน พิมพ์ใหม่อีกครั้ง'],
   balancesOutdated: ['Balances could not be updated.', 'อัปเดตยอดคงเหลือไม่ได้'], cancel: ['Cancel', 'ยกเลิก'], archive: ['Archive', 'เก็บถาวร'],
@@ -114,7 +112,7 @@ export const words = {
   estimateRate: ['Estimated with {rate} from {date}. Correct it when the bank shows the real amount.', 'ประมาณจาก {rate} วันที่ {date} แก้ไขได้เมื่อธนาคารแสดงยอดจริง'],
   estimateSaved: ['This amount is an estimate. Correct it when the bank shows the real amount.', 'จำนวนนี้เป็นยอดประมาณ แก้ไขได้เมื่อธนาคารแสดงยอดจริง'], // a saved estimate that is opened again
   estimateOld: ['Old rate: {rate} from {date}, {days} days earlier.', 'อัตราเก่า: {rate} วันที่ {date} ก่อนหน้า {days} วัน'],
-  estimateOldOwn: ['Old amount: from your {currency} entry on {date}, {days} days earlier.', 'ยอดเก่า: จากรายการ {currency} วันที่ {date} ก่อนหน้า {days} วัน'], // the prefill came from the person’s own last exchange
+  estimateOldOwn: ['Old amount: from a {currency} entry on {date}, {days} days earlier.', 'ยอดเก่า: จากรายการ {currency} วันที่ {date} ก่อนหน้า {days} วัน'], // the prefill came from the person’s own last exchange
   estimateTwo: ['Estimated with {rate} from {date} and {rate2} from {date2}.', 'ประมาณจาก {rate} วันที่ {date} และ {rate2} วันที่ {date2}'], // neither currency is baht
   noRate: ['No rate for {currency} yet. Enter the amount your bank shows, or add a rate.', 'ยังไม่มีอัตราของ {currency} กรอกยอดที่ธนาคารแสดง หรือเพิ่มอัตรา'], // replaces firstTime
   bahtRate: ['In baht with {rate} from {date}. Used only for totals in baht.', 'คิดเป็นบาทจาก {rate} วันที่ {date} ใช้สำหรับยอดรวมเป็นบาทเท่านั้น'], // replaces bahtNote when a rate filled it
@@ -127,13 +125,13 @@ export const words = {
 
   // Estimates to confirm. `estimates` exists: it is the title too.
   toConfirm: ['Estimates to Confirm', 'ยอดประมาณที่รอยืนยัน'], toConfirmSpoken: ['Estimates to confirm, {count}', 'ยอดประมาณที่รอยืนยัน {count} รายการ'],
-  estimatesNote: ['Compare with your statement. Tap a row to enter the real amount.', 'เทียบกับใบแจ้งยอด แตะรายการเพื่อกรอกยอดจริง'],
+  estimatesNote: ['Compare with the bank statement. Tap a row to enter the real amount.', 'เทียบกับใบแจ้งยอดธนาคาร แตะรายการเพื่อกรอกยอดจริง'],
   confirm: ['Confirm', 'ยืนยัน'], confirmSpoken: ['Confirm {title}, {amount}', 'ยืนยัน {title} {amount}'],
   confirmed: ['Confirmed', 'ยืนยันแล้ว'], undoSpoken: ['Undo confirming {title}', 'เลิกทำการยืนยัน {title}'], // the button shows the existing Undo
   confirmedLeft: ['Confirmed. {count} left.', 'ยืนยันแล้ว เหลือ {count} รายการ'], allConfirmed: ['All amounts are confirmed.', 'ยืนยันครบทุกรายการแล้ว'],
-  noEstimates: ['No Estimates', 'ไม่มียอดประมาณ'], noEstimatesNote: ['Amounts worked out with a rate appear here until you confirm them.', 'จำนวนเงินที่คิดจากอัตราจะอยู่ที่นี่จนกว่าคุณจะยืนยัน'],
+  noEstimates: ['No Estimates', 'ไม่มียอดประมาณ'], noEstimatesNote: ['Amounts worked out with a rate appear here until they are confirmed.', 'จำนวนเงินที่คิดจากอัตราจะอยู่ที่นี่จนกว่าจะยืนยัน'],
   // In the read-only sheet of a received transfer, after receivedReason, while it is an estimate
-  receivedEstimate: ['The amount is an estimate until {name} confirms it.', 'จำนวนเงินเป็นยอดประมาณจนกว่า {name} จะยืนยัน'],
+  receivedEstimate: ['The amount is an estimate until it is confirmed.', 'จำนวนเงินเป็นยอดประมาณจนกว่าจะยืนยัน'],
 
   // ---------- Overview ----------
   // {month} is "December 2026", and "Dec 2026" or "Nov" where there is little room.
@@ -167,7 +165,7 @@ export const words = {
   budgetSpokenOver: ['{spent} of {budget} spent, {over} over budget', 'ใช้ไป {spent} จาก {budget} เกินงบ {over}'],
   archivedTag: ['Archived', 'เก็บถาวร'],
   setBudgets: ['Set Budgets', 'ตั้งงบประมาณ'], editBudgets: ['Edit Budgets', 'แก้ไขงบประมาณ'],
-  noBudgets: ['No Budgets', 'ยังไม่มีงบประมาณ'], noBudgetsNote: ['Set what you want to spend each month in the categories you choose.', 'ตั้งจำนวนที่อยากใช้ต่อเดือนในหมวดหมู่ที่คุณเลือก'],
+  noBudgets: ['No Budgets', 'ยังไม่มีงบประมาณ'], noBudgetsNote: ['Set an amount to spend each month, by category.', 'ตั้งจำนวนที่จะใช้ต่อเดือนตามหมวดหมู่'],
   nothingSpent: ['Nothing spent in {month}.', 'ไม่มีรายจ่ายในเดือน {month}'],
   budgetsFailed: ['Unable to load budgets.', 'โหลดงบประมาณไม่ได้'],
 
@@ -193,16 +191,15 @@ export const words = {
   icon: ['Icon', 'ไอคอน'], noIcon: ['Not Chosen', 'ยังไม่ได้เลือก'],
 
   // ---------- Viewing another person ----------
-  overviewTab: ['Overview', 'ภาพรวม'],
   viewNoBudgets: ['{name} has no budgets for this month.', 'เดือนนี้ {name} ไม่มีงบประมาณ'],
 
   // ---------- Without a connection ----------
   offline: ['Offline', 'ออฟไลน์'], // the pill in the top bar, on every screen
-  offlineSpoken: ['Offline. You can still add expenses.', 'ออฟไลน์ ยังเพิ่มรายจ่ายได้'], // announced once when it appears; also the pill's spoken text
+  offlineSpoken: ['Offline. You can still add expenses and income.', 'ออฟไลน์ ยังเพิ่มรายจ่ายและรายรับได้'], // announced once when it appears; also the pill's spoken text
   onlineSpoken: ['Online again', 'กลับมาออนไลน์แล้ว'], // announced only, nothing to see. Not when `sentOne` or `sentMany` follows.
   offlineTitle: ['You’re Offline', 'คุณออฟไลน์อยู่'], // one card for each tab that has nothing to show
-  offlineOverview: ['Net worth and budgets appear when you are online. You can add expenses now.', 'มูลค่าสุทธิและงบประมาณจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายได้'],
-  offlineTransactions: ['Earlier transactions appear when you are online. You can add expenses now.', 'รายการก่อนหน้าจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายได้'],
+  offlineOverview: ['Net worth and budgets appear when you are online. You can add expenses and income now.', 'มูลค่าสุทธิและงบประมาณจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและรายรับได้'],
+  offlineTransactions: ['Earlier transactions appear when you are online. You can add expenses and income now.', 'รายการก่อนหน้าจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและรายรับได้'],
   offlineBudgets: ['Budgets appear when you are online.', 'งบประมาณจะแสดงเมื่อออนไลน์'],
   offlineAccounts: ['Accounts and balances appear when you are online.', 'บัญชีและยอดคงเหลือจะแสดงเมื่อออนไลน์'],
   offlineHere: ['This appears when you are online.', 'ส่วนนี้จะแสดงเมื่อออนไลน์'], // any other part that cannot load: another month, Show More, Categories, Rates
@@ -210,11 +207,11 @@ export const words = {
   figuresFrom: ['Figures from {time}.', 'ตัวเลขเมื่อ {time}'], // the connection dropped with figures on screen. {time} "14:32", or "24 Dec, 14:32" when not today
   noAccountOffline: ['Add an account first. That needs a connection.', 'เพิ่มบัญชีก่อน ต้องเชื่อมต่ออินเทอร์เน็ต'],
   firstTitle: ['Connect to Get Started', 'เชื่อมต่อเพื่อเริ่มใช้งาน'], // new device or signed out
-  firstText: ['Sign in once with a connection. After that you can add expenses offline.', 'ลงชื่อเข้าใช้ครั้งแรกขณะมีอินเทอร์เน็ต หลังจากนั้นเพิ่มรายจ่ายแบบออฟไลน์ได้'],
-  firstLoad: ['Open the app once with a connection. After that you can add expenses offline.', 'เปิดแอปครั้งแรกขณะมีอินเทอร์เน็ต หลังจากนั้นเพิ่มรายจ่ายแบบออฟไลน์ได้'], // signed in, but nothing is stored here
+  firstText: ['Sign in once with a connection. After that you can add expenses and income offline.', 'ลงชื่อเข้าใช้ครั้งแรกขณะมีอินเทอร์เน็ต หลังจากนั้นเพิ่มรายจ่ายและรายรับแบบออฟไลน์ได้'],
+  firstLoad: ['Open the app once with a connection. After that you can add expenses and income offline.', 'เปิดแอปครั้งแรกขณะมีอินเทอร์เน็ต หลังจากนั้นเพิ่มรายจ่ายและรายรับแบบออฟไลน์ได้'], // signed in, but nothing is stored here
 
   // ---------- Adding an expense ----------
-  savesHere: ['Offline: saved on this device, sent when you are online.', 'ออฟไลน์: บันทึกไว้ในอุปกรณ์นี้ และส่งเมื่อออนไลน์'], // under the wide Save button, before saving
+  savesHere: ['Offline: saved on this device, sent when you are online.', 'ออฟไลน์: บันทึกไว้ในอุปกรณ์นี้ และส่งเมื่อออนไลน์'], // the first line of the form, before saving
   savedHere: ['{amount} saved on this device. Waiting to send.', 'บันทึก {amount} ไว้ในอุปกรณ์นี้แล้ว รอส่ง'],
   savedHerePlain: ['Saved on this device. Waiting to send.', 'บันทึกไว้ในอุปกรณ์นี้แล้ว รอส่ง'], // where `savedPlain` is used today
   noRateOffline: ['No rate for {currency} on this device. Enter your best guess.', 'ไม่มีอัตราของ {currency} ในอุปกรณ์นี้ กรอกยอดโดยประมาณ'],
@@ -225,35 +222,96 @@ export const words = {
   waiting: ['Waiting to Send', 'รอส่ง'], // group on Transactions, row on Overview
   waitingSpoken: ['Waiting to send, {count}', 'รอส่ง {count} รายการ'],
   waitingNote: ['Not in your figures yet. Sent while the app is open and online.', 'ยังไม่รวมในตัวเลข ส่งเมื่อเปิดแอปและออนไลน์'],
-  notCountedOne: ['1 expense waiting to send is not included.', 'ยังไม่รวมรายจ่ายที่รอส่ง 1 รายการ'],
-  notCounted: ['{count} expenses waiting to send are not included.', 'ยังไม่รวมรายจ่ายที่รอส่ง {count} รายการ'], // Overview, Budgets, Accounts, one account
+  notCountedOne: ['1 entry waiting to send is not included.', 'ยังไม่รวม 1 รายการที่รอส่ง'],
+  notCounted: ['{count} entries waiting to send are not included.', 'ยังไม่รวม {count} รายการที่รอส่ง'], // Overview, Budgets, Accounts, one account
   sending: ['Sending', 'กำลังส่ง'], // small word at the right of a row
   noReplyYet: ['Checking if this was sent. It cannot be changed yet.', 'กำลังตรวจสอบว่าส่งแล้วหรือยัง ยังแก้ไขไม่ได้'],
   sendNow: ['Send Now', 'ส่งเลย'],
-  sentOne: ['1 expense sent', 'ส่งรายจ่าย 1 รายการแล้ว'], sentMany: ['{count} expenses sent', 'ส่งรายจ่าย {count} รายการแล้ว'],
-  deleteExpense: ['Delete Expense', 'ลบรายจ่าย'], waitingDeleted: ['Expense deleted', 'ลบรายจ่ายแล้ว'], waitingRestored: ['Expense restored', 'กู้คืนรายจ่ายแล้ว'],
+  sentOne: ['1 entry sent', 'ส่ง 1 รายการแล้ว'], sentMany: ['{count} entries sent', 'ส่ง {count} รายการแล้ว'],
+  deleteExpense: ['Delete Expense', 'ลบรายจ่าย'], waitingDeleted: ['Entry deleted', 'ลบรายการแล้ว'], waitingRestored: ['Entry restored', 'กู้คืนรายการแล้ว'],
   alreadySent: ['Already sent. Open it in Transactions to change it.', 'ส่งแล้ว เปิดในหน้ารายการเพื่อแก้ไข'], // it was sent while its sheet was open
 
   noReplyKept: ['No reply yet. {amount} is kept on this device.', 'ยังไม่ได้รับการตอบกลับ เก็บ {amount} ไว้ในอุปกรณ์นี้แล้ว'], // saved online, but no answer came
-  waitingNewer: ['Update the app to see expenses waiting on this device.', 'อัปเดตแอปเพื่อดูรายจ่ายที่รออยู่ในอุปกรณ์นี้'], // storage written by a newer version
+  waitingNewer: ['Update the app to see entries waiting on this device.', 'อัปเดตแอปเพื่อดูรายการที่รออยู่ในอุปกรณ์นี้'], // storage written by a newer version
 
   // ---------- Not accepted ----------
-  refusedOne: ['1 expense was not accepted', 'มีรายจ่าย 1 รายการที่ส่งไม่ผ่าน'], refusedMany: ['{count} expenses were not accepted', 'มีรายจ่าย {count} รายการที่ส่งไม่ผ่าน'],
+  refusedOne: ['1 entry was not accepted', 'มี 1 รายการที่ส่งไม่ผ่าน'], refusedMany: ['{count} entries were not accepted', 'มี {count} รายการที่ส่งไม่ผ่าน'],
   check: ['Check', 'ตรวจสอบ'], // button beside it, leads to Transactions
   refusedDate: ['Not accepted: check the date.', 'ส่งไม่ผ่าน: ตรวจสอบวันที่'],
   refusedOther: ['Not accepted. Check the details and save again, or delete it.', 'ส่งไม่ผ่าน ตรวจสอบรายละเอียดแล้วบันทึกอีกครั้ง หรือลบ'],
 
   // ---------- Signing out, sign-in ended, access withdrawn, new version ----------
-  leaveOne: ['1 expense is waiting on this device. Signing out deletes it.', 'มีรายจ่าย 1 รายการรออยู่ในอุปกรณ์นี้ หากออกจากระบบ รายการนี้จะถูกลบ'],
-  leaveMany: ['{count} expenses are waiting on this device. Signing out deletes them.', 'มีรายจ่าย {count} รายการรออยู่ในอุปกรณ์นี้ หากออกจากระบบ รายการเหล่านี้จะถูกลบ'],
+  leaveOne: ['1 entry is waiting on this device. Signing out deletes it.', 'มี 1 รายการรออยู่ในอุปกรณ์นี้ หากออกจากระบบ รายการนี้จะถูกลบ'],
+  leaveMany: ['{count} entries are waiting on this device. Signing out deletes them.', 'มี {count} รายการรออยู่ในอุปกรณ์นี้ หากออกจากระบบ รายการเหล่านี้จะถูกลบ'],
   leaveOffline: ['Signing in again needs a connection.', 'การลงชื่อเข้าใช้อีกครั้งต้องใช้อินเทอร์เน็ต'], // second sentence of the question while offline, also with nothing waiting
   deleteAndLeave: ['Delete and Sign Out', 'ลบและออกจากระบบ'],
-  endedWaiting: ['Your sign-in has ended. Expenses waiting on this device are kept. Sign in again to send them.', 'การลงชื่อเข้าใช้สิ้นสุดแล้ว รายจ่ายที่รอส่งยังอยู่ในอุปกรณ์นี้ ลงชื่อเข้าใช้อีกครั้งเพื่อส่ง'],
-  noAccessOne: ['1 expense is waiting on this device. It stays here until you sign out.', 'มีรายจ่าย 1 รายการรออยู่ในอุปกรณ์นี้ และจะอยู่จนกว่าจะออกจากระบบ'],
-  noAccessMany: ['{count} expenses are waiting on this device. They stay here until you sign out.', 'มีรายจ่าย {count} รายการรออยู่ในอุปกรณ์นี้ และจะอยู่จนกว่าจะออกจากระบบ'],
-  updateKeeps: ['Expenses waiting to send are kept.', 'รายจ่ายที่รอส่งจะยังอยู่'], // under "A new version is ready.", only when some are waiting
+  endedWaiting: ['Your sign-in has ended. Entries waiting on this device are kept. Sign in again to send them.', 'การลงชื่อเข้าใช้สิ้นสุดแล้ว รายการที่รอส่งยังอยู่ในอุปกรณ์นี้ ลงชื่อเข้าใช้อีกครั้งเพื่อส่ง'],
+  noAccessOne: ['1 entry is waiting on this device. It stays here until you sign out.', 'มี 1 รายการรออยู่ในอุปกรณ์นี้ และจะอยู่จนกว่าจะออกจากระบบ'],
+  noAccessMany: ['{count} entries are waiting on this device. They stay here until you sign out.', 'มี {count} รายการรออยู่ในอุปกรณ์นี้ และจะอยู่จนกว่าจะออกจากระบบ'],
+  updateKeeps: ['Entries waiting to send are kept.', 'รายการที่รอส่งจะยังอยู่'], // under "A new version is ready.", only when some are waiting
   // Signing out stops when the device does not let go of them.
-  notRemoved: ['Could not delete the expenses on this device. You are still signed in. Try again.', 'ลบรายจ่ายในอุปกรณ์นี้ไม่ได้ คุณยังลงชื่อเข้าใช้อยู่ ลองอีกครั้ง'],
+  notRemoved: ['Could not delete the entries on this device. You are still signed in. Try again.', 'ลบรายการในอุปกรณ์นี้ไม่ได้ คุณยังลงชื่อเข้าใช้อยู่ ลองอีกครั้ง'],
+
+  // ---------- Bottom bar and More ----------
+  // The tab and the title of its screen: `more`. The row for a transfer: `transfer`. Both exist.
+  addGroup: ['Add', 'เพิ่ม'], // spoken name of the two buttons together
+  addGroupFor: ['Add for {name}', 'เพิ่มให้ {name}'], // the same with full control
+  // Labels under the buttons: `expense` and `income`. Spoken names: `addExpense` and `addIncome`.
+  transferOffline: ['Transfers can be added when you are online.', 'เพิ่มการโอนได้เมื่อออนไลน์'], // note on More, offline
+
+  // ---------- Default account ----------
+  defaultAccount: ['Default Account', 'บัญชีเริ่มต้น'], // first row on Accounts, and spoken with the mark
+  defaultMark: ['Default', 'ค่าเริ่มต้น'], // the mark in the list
+  noDefault: ['None', 'ไม่มี'],
+  defaultNote: ['Chosen for new entries.', 'เลือกไว้ให้สำหรับรายการใหม่'],
+  noDefaultNote: ['Without one, new entries use the last account.', 'หากไม่มี รายการใหม่จะใช้บัญชีล่าสุด'],
+  defaultSaved: ['Default account: {account}', 'บัญชีเริ่มต้น: {account}'], defaultRemoved: ['No default account', 'ไม่มีบัญชีเริ่มต้น'],
+  defaultArchived: ['It was the default. Choose another if you like.', 'บัญชีนี้เคยเป็นบัญชีเริ่มต้น เลือกบัญชีอื่นได้'], // second sentence after archiving it
+
+  // ---------- Expense form ----------
+  chooseCategory: ['Choose Category', 'เลือกหมวดหมู่'], // title of the window
+  moreCategories: ['More categories', 'หมวดหมู่เพิ่มเติม'], moreChosen: ['{category}, more categories', '{category}, หมวดหมู่เพิ่มเติม'], // spoken names of the chip
+  merchant: ['Merchant', 'ร้านค้า'],
+  selectMerchant: ['Select', 'เลือก'], // on the row, right of "Merchant"
+  merchantTitle: ['Select Merchant', 'เลือกร้านค้า'],
+  merchantField: ['Search or add', 'ค้นหาหรือเพิ่ม'], // hint in the field; its name is `merchant`
+  merchantsFor: ['Often for {category}', 'ใช้บ่อยสำหรับ{category}'], merchantsOften: ['Often Used', 'ใช้บ่อย'],
+  merchantAdd: ['Add “{name}”', 'เพิ่ม “{name}”'],
+  merchantNone: ['No Merchant', 'ไม่ระบุร้านค้า'], // takes it away; only when one is chosen
+  merchantEmpty: ['No merchants yet. Type a name to add one.', 'ยังไม่มีร้านค้า พิมพ์ชื่อเพื่อเพิ่ม'],
+  merchantFound: ['{count} merchants', 'ร้านค้า {count} แห่ง'], merchantFoundOne: ['1 merchant', 'ร้านค้า 1 แห่ง'], merchantFoundNone: ['No match', 'ไม่พบร้านค้า'], // spoken while typing
+
+  // ---------- Order of the categories ----------
+  editList: ['Edit', 'แก้ไข'], editOrder: ['Edit order', 'แก้ไขลำดับ'], // the button, and its spoken name
+  doneOrder: ['Done', 'เสร็จสิ้น'],
+  orderOwn: ['Each person has their own order.', 'แต่ละคนมีลำดับของตนเอง'], // after `categoriesShared`
+  orderSplit: ['The first 5 show on the form. The rest are under More.', '5 รายการแรกแสดงในแบบฟอร์ม ที่เหลืออยู่ในเพิ่มเติม'],
+  moveName: ['Move {category}', 'ย้าย {category}'], movedTo: ['{category}, {place} of {count}', '{category} ลำดับที่ {place} จาก {count}'], // the handle, and what is said after a move
+  moveTop: ['Move to Top', 'ย้ายไปบนสุด'], moveUp: ['Move Up', 'เลื่อนขึ้น'], moveDown: ['Move Down', 'เลื่อนลง'], moveBottom: ['Move to Bottom', 'ย้ายไปล่างสุด'],
+  orderFailed: ['Order not saved.', 'ยังไม่ได้บันทึกลำดับ'], // with Try Again
+
+  // ---------- The other person's app ----------
+  // {name} is that person. `yourAccount` becomes `account` there.
+  openWallet: ['Open {name}’s Wallet', 'เปิดข้อมูลของ {name}'], // row on More, and the title of the choice.
+  chooseRead: ['Read Only', 'ดูอย่างเดียว'], chooseReadNote: ['See everything, change nothing.', 'ดูได้ทั้งหมด แต่แก้ไขไม่ได้'],
+  chooseControl: ['Full Control', 'ควบคุมทั้งหมด'], chooseControlNote: ['Add, change and delete {name}’s records.', 'เพิ่ม แก้ไข และลบรายการของ {name} ได้'],
+  control: ['Full control: {name}', 'ควบคุมทั้งหมด: {name}'], controlNote: ['You are changing their records', 'คุณกำลังแก้ไขรายการของคนนี้'], // strip
+  controlOn: ['Full control. Changes go into {name}’s records.', 'ควบคุมทั้งหมด การแก้ไขจะบันทึกในรายการของ {name}'], // spoken once when it starts
+  controlForm: ['For {name}, in their records', 'สำหรับ {name} บันทึกในรายการของคนนี้'], // band in every form
+  saveFor: ['{action} for {name}', '{action} สำหรับ {name}'], // spoken name of Save: "Save 420 THB for …"
+  doneFor: ['For {name}: {message}', 'สำหรับ {name}: {message}'], // around every message after a change of that person's own records
+  controlOffline: ['You’re offline. Nothing can be saved for {name}.', 'คุณออฟไลน์อยู่ บันทึกให้ {name} ไม่ได้'], // message, and first line of a form
+  deletedForBoth: ['Transfer deleted for both', 'ลบการโอนของทั้งสองคนแล้ว'], // instead of `deletedBoth`
+  exitView: ['Exit {name}’s wallet', 'ออกจากข้อมูลของ {name}'], // spoken name of the Exit button
+  backToOwn: ['Back in your own wallet', 'กลับมาที่ข้อมูลของคุณแล้ว'], // spoken once after Exit
+  viewLoading: ['Loading {name}’s wallet', 'กำลังโหลดข้อมูลของ {name}'],
+  walletEnded: ['You can no longer open {name}’s wallet.', 'คุณเปิดข้อมูลของ {name} ไม่ได้แล้ว'],
+  saveUnknown: ['This may have been saved. Check {name}’s transactions.', 'รายการนี้อาจบันทึกแล้ว โปรดตรวจสอบรายการของ {name}'], // no answer to a save, and then the right was gone
+  controlEnded: ['Not saved. You can no longer open {name}’s wallet.', 'ยังไม่ได้บันทึก คุณเปิดข้อมูลของ {name} ไม่ได้แล้ว'], // a save was refused because the right is gone
+  detailExpense: ['Expense', 'รายจ่าย'], detailIncome: ['Income', 'รายรับ'], detailTransfer: ['Transfer', 'โอน'], detailRefund: ['Refund', 'เงินคืน'], // titles of the details
+
+  // History of a record. {name} is the one who did it, and never the record's owner.
+  addedBy: ['Added by {name}', 'เพิ่มโดย {name}'], changedBy: ['Changed by {name}', 'แก้ไขโดย {name}'], deletedBy: ['Deleted by {name}', 'ลบโดย {name}'],
 } satisfies Record<string, Label>;
 
 export type Word = keyof typeof words;

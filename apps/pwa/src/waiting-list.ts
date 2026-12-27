@@ -1,11 +1,11 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {device} from './device.ts';
-import {countPerson, DeviceProblem, deleteEntry, editEntry, forgetPerson, keepExpense, listWaiting, type Outcome, openEntry, removeForm, restoreEntry, type Typed, type Waiting} from './waiting.ts';
+import {countPerson, DeviceProblem, deleteEntry, editEntry, forgetPerson, keepEntry, listWaiting, type Outcome, openEntry, removeForm, restoreEntry, type Typed, type Waiting} from './waiting.ts';
 
 /** What one tab tells the others: that the list changed, that something was saved, or that an entry was deleted. */
 type News = 'changed' | 'saved' | {deleted: string};
 export type WaitingList = {
-  /** The person's expenses that are still on this device, in the order they were typed. */
+  /** The person's entries that are still on this device, in the order they were typed. */
   entries: Waiting[];
   /** Some were written by a newer version of the app, so they are not shown here. */
   newer: boolean;
@@ -29,7 +29,7 @@ export type WaitingList = {
 };
 const CHANNEL = 'mw-wallet';
 
-/** The person's waiting expenses, as the device has them now. `saved`: another tab has sent some. */
+/** The person's waiting entries, as the device has them now. `saved`: another tab has sent some. */
 export function useWaitingList(uid: string, saved: () => void): WaitingList {
   const [{entries, newer}, setList] = useState<{entries: Waiting[]; newer: boolean}>({entries: [], newer: false}), inHand = useRef(new Set<string>()), deleted = useRef(new Set<string>()), channel = useRef<BroadcastChannel | null>(null), heard = useRef(saved);
   heard.current = saved;
@@ -63,7 +63,7 @@ export function useWaitingList(uid: string, saved: () => void): WaitingList {
     return {
       look, tell, release, held: (transactionId: string) => inHand.current.has(transactionId), wasDeleted: (transactionId: string) => deleted.current.has(transactionId),
       keep: async (typed: Typed, state: 'waiting' | 'maybe') => {
-        await keepExpense(device, uid, typed, state);
+        await keepEntry(device, uid, typed, state);
         // Where the browser has a say in what it clears away first, this asks to be left alone.
         void navigator.storage?.persist?.().catch(() => {});
         tell('changed');

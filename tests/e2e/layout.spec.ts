@@ -1,24 +1,44 @@
-import {expect, signIn, test} from './people.ts';
+import {goTo} from './ledger.ts';
+import {addPerson, expect, signIn, test} from './people.ts';
+import {month, seed} from './seed.ts';
 
-test('the four screens open from the main navigation', async ({page, person}) => {
+test('every screen opens from the main navigation, and what is not in it from More', async ({page, person}) => {
+  const heading = page.getByRole('heading', {level: 1}), nav = page.getByRole('navigation'), narrow = page.viewportSize()?.width as number <= 1050;
   await page.goto('/');
   await signIn(page, person.email);
-  await expect(page.getByRole('heading', {level: 1})).toHaveText('Overview');
-  for (const name of ['Transactions', 'Budgets', 'Accounts', 'Overview']) {
-    await page.getByRole('navigation').getByRole('link', {name}).click();
-    await expect(page.getByRole('heading', {level: 1})).toHaveText(name);
-    await expect(page.getByRole('link', {name})).toHaveAttribute('aria-current', 'page');
+  await expect(heading).toHaveText('Overview');
+  for (const name of narrow ? ['Transactions', 'More', 'Overview'] : ['Transactions', 'Budgets', 'Accounts', 'Settings', 'Overview']) {
+    await nav.getByRole('link', {name}).click();
+    await expect(heading).toHaveText(name);
+    await expect(nav.getByRole('link', {name})).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveTitle(`${name} · MW Wallet TEST`);
+  }
+  await expect(nav.getByRole('link')).toHaveText(narrow ? ['Overview', 'Transactions', 'More'] : ['Overview', 'Transactions', 'Budgets', 'Accounts', 'Settings']);
+  if (narrow) for (const name of ['Budgets', 'Accounts', 'Settings']) {
+    await goTo(page, name as 'Budgets');
+    await expect(heading).toHaveText(name);
+    await expect(page).toHaveTitle(`${name} · MW Wallet TEST`);
+    // They are under More, and Back leads there.
+    await expect(nav.getByRole('link', {name: 'More'})).toHaveAttribute('aria-current', 'true');
+    await page.getByRole('link', {name: 'Back'}).click();
+    await expect(heading).toHaveText('More');
+  } else {
+    await page.goto('/#more');
+    await expect(heading).toHaveText('Overview');
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('phones and an upright iPad have a floating tab bar, wider screens a sidebar', async ({page, person}) => {
+test('phones and an upright iPad have the buttons over a floating tab bar, wider screens a sidebar', async ({page, person}) => {
   const nav = page.getByRole('navigation');
   await page.setViewportSize({width: 440, height: 850});
   await page.goto('/');
   await signIn(page, person.email);
-  expect(await nav.boundingBox()).toMatchObject({x: 12, width: 416 - 70, height: 62, y: 850 - 12 - 62});
+  const [expense, income] = ['Add Expense', 'Add Income'].map(name => page.getByRole('button', {name}));
+  // Two rows: what is added above, where one goes below.
+  expect(await nav.boundingBox()).toMatchObject({x: 12, width: 416, height: 56, y: 850 - 12 - 56});
+  expect(await expense.boundingBox()).toMatchObject({x: 12, width: 205, height: 48, y: 850 - 12 - 56 - 6 - 48});
+  expect(await income.boundingBox()).toMatchObject({x: 12 + 205 + 6, width: 205, height: 48});
   // The highlight is as far from the left end on the first tab as from the right end on the last one.
   await page.emulateMedia({reducedMotion: 'reduce'});
   const gap = (end: 'left' | 'right') => nav.evaluate((bar, side) => {
@@ -28,13 +48,26 @@ test('phones and an upright iPad have a floating tab bar, wider screens a sideba
     return side === 'left' ? start : bar.getBoundingClientRect().width - start - outer;
   }, end);
   const first = await gap('left');
-  await nav.getByRole('link', {name: 'Accounts'}).click();
-  await expect(nav.getByRole('link', {name: 'Accounts'})).toHaveAttribute('aria-current', 'page');
+  await nav.getByRole('link', {name: 'More'}).click();
+  await expect(nav.getByRole('link', {name: 'More'})).toHaveAttribute('aria-current', 'page');
   await expect.poll(() => gap('right')).toBeCloseTo(first, 1);
   await page.setViewportSize({width: 820, height: 1106});
-  expect(await nav.boundingBox()).toMatchObject({x: 130, width: 560, height: 62, y: 1106 - 16 - 62});
+  expect(await nav.boundingBox()).toMatchObject({x: 130, width: 560, height: 56, y: 1106 - 16 - 56});
+  expect(await expense.boundingBox()).toMatchObject({x: 130, width: 277, height: 48, y: 1106 - 16 - 56 - 6 - 48});
   await page.setViewportSize({width: 1180, height: 746});
-  expect(await nav.boundingBox()).toMatchObject({x: 10, y: 70, width: 232, height: 746 - 70 - 10});
+  expect(await nav.boundingBox()).toMatchObject({x: 10, width: 232});
+  // Beside a wide screen they are at the top of the sidebar, one above the other.
+  const [upper, lower, bar] = await Promise.all([expense, income, nav].map(async item => await item.boundingBox() as {x: number; y: number; width: number; height: number}));
+  expect([upper, lower].map(({x, width}) => ({x, width}))).toEqual([{x: 10, width: 232}, {x: 10, width: 232}]);
+  expect(upper.y).toBeGreaterThanOrEqual(60);
+  expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height);
+  expect(bar.y).toBeGreaterThanOrEqual(lower.y + lower.height);
+  expect(bar.y + bar.height).toBeCloseTo(746 - 10, 0);
+  // An iPhone on its side has one row: the tabs on the left, the buttons on the right.
+  await page.setViewportSize({width: 844, height: 390});
+  const [low, high] = [await nav.boundingBox(), await expense.boundingBox()] as {x: number; y: number; width: number}[];
+  expect(Math.abs(low.y - high.y)).toBeLessThanOrEqual(1);
+  expect(high.x).toBeGreaterThanOrEqual(low.x + low.width);
 });
 
 test('the bar title appears when the large title scrolls under the bar', async ({page, person}) => {
@@ -51,4 +84,74 @@ test('the bar title appears when the large title scrolls under the bar', async (
   await expect(large).toHaveCSS('opacity', '0');
   await page.evaluate(() => scrollTo(0, 0));
   await expect(heading).toHaveCSS('opacity', '0');
+});
+
+for (const language of ['en', 'th'] as const) test(`at the end of every screen nothing is behind the buttons and tabs, and no title in the bar is cut (${language})`, async ({page}) => {
+  test.slow();
+  const person = await addPerson(language), main = page.getByRole('main');
+  await seed(person, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Cash'); for (let turn = 0; turn < 12; turn++) await at.spend(bank, 10_000, `${month()}-01`); await at.budget(month(), 50_000)});
+  await page.goto('/');
+  await signIn(page, person.email);
+  await expect(main.locator('.summary')).toHaveCount(2);
+  for (const [width, height, size] of [[320, 568, '212.5%'], [375, 667, ''], [844, 390, ''], [820, 1106, '212.5%'], [1180, 746, '212.5%']] as const) {
+    await page.setViewportSize({width, height});
+    await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
+    for (const screen of ['overview', 'transactions', 'more', 'budgets', 'accounts', 'settings', 'categories', 'rates', 'estimates']) {
+      if (screen === 'more' && width > 1050) continue;
+      await page.evaluate(to => {location.hash = to}, screen);
+      await expect(page.locator('.connecting, [aria-busy=true]')).toHaveCount(0);
+      await expect(main.locator('.content > :not(.large-title, [role=status])').first()).toBeVisible();
+      const look = () => page.evaluate(async () => {
+        const main = document.querySelector('main') as HTMLElement;
+        for (const node of [document.documentElement, main]) node.scrollTop = node.scrollHeight;
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const last = [...main.querySelectorAll('.content > *')].filter(node => node.checkVisibility() && node.getBoundingClientRect().height > 1).at(-1)?.getBoundingClientRect().bottom ?? 0;
+        const bars = getComputedStyle(main).overflowY === 'auto' ? [] : [...document.querySelectorAll('nav, .adders')].map(bar => bar.getBoundingClientRect().top), name = document.querySelector('.topbar h1') as HTMLElement;
+        return {behind: last > Math.min(innerHeight, ...bars), cut: name.scrollWidth > name.clientWidth + 1};
+      });
+      // What is still loading makes a screen longer.
+      await expect.poll(look, `${screen}, ${width} px, text ${size || '100%'}`).toEqual({behind: false, cut: false});
+    }
+  }
+});
+
+for (const language of ['en', 'th'] as const) test(`the names of the tabs stay whole and apart on a small phone in a wide font (${language})`, async ({page}) => {
+  const person = await addPerson(language);
+  await page.goto('/');
+  await signIn(page, person.email);
+  await expect(page.locator('nav a').first()).toBeVisible();
+  await page.evaluate(() => {document.documentElement.style.fontFamily = '"DejaVu Sans"'});
+  for (const width of [320, 375]) for (const size of ['', '212.5%']) {
+    await page.setViewportSize({width, height: 667});
+    await expect(page.locator('nav a')).toHaveCount(3);
+    await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
+    const found = await page.evaluate(() => {
+      const bar = (document.querySelector('nav') as HTMLElement).getBoundingClientRect(), names = [...document.querySelectorAll('nav a > span')].map(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return {lines: new Set([...range.getClientRects()].map(({top}) => Math.round(top))).size, left: range.getBoundingClientRect().left, right: range.getBoundingClientRect().right};
+      });
+      return {lines: names.map(({lines}) => lines), apart: names.every(({left, right}, at) => left >= (names[at - 1]?.right ?? bar.left) + 2 && right <= bar.right - 2)};
+    });
+    expect(found, `${width} px, text ${size || '100%'}`).toEqual({lines: [1, 1, 1], apart: true});
+  }
+});
+
+test('budgets and estimates keep the tab they were opened from, accounts are always under More', async ({page, person}) => {
+  let bank = '';
+  await seed(person, async at => {bank = await at.account('Bank', {opening: 1_000_000}); await at.spend(bank, 5_000, `${month()}-01`, {note: 'Guess', estimate: true}); await at.budget(month(), 50_000)});
+  await page.setViewportSize({width: 440, height: 850});
+  await page.goto('/');
+  await signIn(page, person.email);
+  await expect(page.locator('.summary')).toHaveCount(2);
+  const tab = page.locator('nav a[aria-current]'), to = (hash: string) => page.evaluate(next => {location.hash = next}, hash), category = await seed(person, at => at.idOf('Food & dining'));
+  for (const [screen, fromOverview, otherwise] of [['budgets', 'Overview', 'More'], [`budget/${category}/${month()}`, 'Overview', 'More'], ['estimates', 'Overview', 'Transactions'], ['accounts', 'More', 'More'], [`account/${bank}`, 'More', 'More'], ['settings', 'More', 'More']]) {
+    for (const [from, lit] of [['overview', fromOverview], ['transactions', otherwise], ['more', otherwise]]) {
+      await to(from);
+      await expect(tab).toHaveText(from === 'overview' ? 'Overview' : from === 'more' ? 'More' : 'Transactions');
+      await to(screen);
+      await expect(page.getByRole('link', {name: 'Back'})).toBeVisible();
+      await expect(tab, `${screen} from ${from}`).toHaveText(lit);
+    }
+  }
 });

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B5 (B5: adding an expense without a connection) are complete. The DEV version is online since 26 December 2026 and holds B5 since 27 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B5 (B5: adding an expense without a connection) are complete. Batch B6 (default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control) is built and in review. The DEV version is online since 26 December 2026 and holds B5 since 27 December 2026 (database V4), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, and B4 with V4, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -48,9 +48,9 @@ Later: statement import, slip reading, investments, AI chat, a read-only link to
 
 ## Who sees what
 
-Owner decision, 26 December 2026. Each person enters and sees only their own transactions and entries, and the balances of their own accounts. Every account belongs to one person; each person lists and edits only their own accounts. The super user can also manage the other person's account list (no balances), apart from the read-only view. A transfer to the other person shows that person's live accounts (name, type, currency, no balance) only after they are chosen as receiver; both people see the transfer. Categories are one shared list that both people can edit. A super user (the owner) can view the other person's data read-only on a separate screen and cannot change it. Only people on the allowed list can sign in. Each change records who made it. Balances, and later budgets and net worth, are per person.
+Owner decision, 26 December 2026. Each person enters and sees only their own transactions and entries, and the balances of their own accounts. Every account belongs to one person; each person lists and edits only their own accounts. The super user can also manage the other person's account list (no balances), apart from the read-only view. A transfer to the other person shows that person's live accounts (name, type, currency, no balance) only after they are chosen as receiver; both people see the transfer. Categories are one shared list that both people can edit. A super user (the owner) can view the other person's data read-only on a separate screen and, from B6, can open the other person's app read only or with full control (see "Acting for another person"). Only people on the allowed list can sign in. Each change records who made it. Balances, and later budgets and net worth, are per person.
 
-Each person's Settings carries the notice "{name} can view your transactions and balances, and manage your account list. Only you can change your transactions." (in the final rules of the 26 December transfer decision; the owner has not expressly confirmed the wording).
+Each person's Settings carries the notice "{name} can view your transactions and balances, and manage your account list." From B6 the sentence "Only you can change your transactions." is gone, because the super user can change them in full control. By the owner's decision of 27 December 2026 nothing else is added to Settings; the mark is on the transactions (see "Acting for another person").
 
 ## Currency
 
@@ -71,7 +71,7 @@ Recommendations from Archie unless marked as an owner decision above.
 - Edits carry an expected version. Deletes are voids.
 - An append-only audit table is written by trigger.
 - Every command has a client request id. The same id and payload returns the stored result; the same id with a different payload is refused.
-- Only adding an expense works without a connection (B5). Archived accounts leave the pickers but do not block a queued entry.
+- Adding an expense or an income works without a connection (expense B5, income B6). Archived accounts leave the pickers but do not block a queued entry.
 
 ## Tables
 
@@ -79,16 +79,17 @@ Purpose and key columns only. Baht is a constant, so there is no settings table.
 
 | Table | Purpose and key columns |
 | --- | --- |
-| `users` | Allowed list: Google identity, default_currency, active |
+| `users` | Allowed list: Google identity, default_currency, active, default_account_id (V5, B6) |
 | `currencies` | code, exponent |
 | `fx_rates` | currency, date, currency amount and whole-baht amount of one proportion, removed_at, version (V3, B3) |
 | `accounts` | name, type, owner (one person, never changes), currency (never changes; archive and add again), archived_at, version |
 | `categories` | name, kind, icon (V4), archived_at |
+| `category_orders` | owner, kind, ordered category ids, version: each person's own order of the categories (V5, B6) |
 | `transactions` | kind, occurred_on, category, original amount and currency and baht amount (the original, account and baht amounts live on the transaction and its entries), is_estimate, note, created by, version, voided_at |
 | `entries` | transaction, account, signed amount in account currency; one per income or expense, two per transfer |
-| `budgets` | owner, expense category, starting month, whole-baht amount or none; applies until the person's next row for that category (V4, B4) |
+| `budgets` | owner, expense category, starting month, whole-baht amount or none; applies until the person's next row for that category; updated_by (V5, B6) (V4, B4) |
 | `commands` | request id, user, operation, payload hash, result |
-| `audit_log` | Append-only record of changes |
+| `audit_log` | Append-only record of changes; for_user_id names the person acted for (V5, B6) |
 
 SQL owns keys, checks, entry counts and signs, currency immutability, audit and the balance view. The API owns sign-in, validation, idempotency, version checks, rate lookup, and budget and net worth queries.
 
@@ -150,12 +151,12 @@ On `commands`, `transactions` and `entries` per person (a transfer also shows to
 
 - Storage: `users.is_super boolean NOT NULL DEFAULT false`. The API role has no grant on the column and `guard_update` refuses a change unless `current_user` is the owner role. It is set by hand with the people-entry command, never by the API.
 - Viewing: GET `/api/accounts` (balances only), `/api/categories` and `/api/transactions` accept `?as=<userId>`. `isSuper` is re-read from the database on every request; without it the answer is 404 `not_found`. The read runs read-only with `app.view_user_id` set, SQL checks `is_super` again, and the response echoes `viewing: {userId, displayName}` with only that person's rows.
-- Writes: `POST /api/commands` never accepts a person. During a view, the read-only transaction and the write policies both refuse writes.
+- Writes: `POST /api/commands` never accepted a person up to B5. From B6 it accepts exactly one query, `for`, from a super user (see "Acting for another person"). During a view, the read-only transaction and the write policies still both refuse writes.
 
 ### Session, settings and disclosure
 
 - `/api/session`: adds `user.isSuper`; `people` lists the other active people by name, as transfer targets, each with `canView` (true only for a super user); adds `viewers: [{displayName}]`, the active super users other than the caller.
-- Disclosure: each person's Settings shows a permanent row, "{name} can view your transactions and balances, and manage your account list. Only you can change your transactions." Individual views are not written to the database; the API request log records viewer and target ids, with no data.
+- Disclosure: each person's Settings shows a permanent row, "{name} can view your transactions and balances, and manage your account list." (B6 removed the sentence "Only you can change your transactions."). Individual views are not written to the database; the API request log records viewer and target ids, with no data.
 - Default currency and language stay per person; a view uses the viewer's language. Budgets and net worth later are per person, in baht, with the same owner column and policies. There is no household total.
 - Client memory: a view is a separate in-memory state, never merged into the session's own data. It shows a permanent banner, "Viewing <name>, read only", with Exit, and has no add, edit or delete controls. Exit, sign-out and reload drop it. A response whose `viewing.userId` does not match the current target is discarded.
 - Screens: no Owner field when adding an account (the owner is the signed-in person); the other person's accounts appear only as transfer targets after choosing that person, and for the super user under "Manage Sam's Accounts" without balances; the disclosure row in Settings; for the super user a "View <name>" row that opens the read-only view.
@@ -365,7 +366,7 @@ Views (SELECT granted):
 ### Kinds and rules
 
 - **Opening:** one per account, editable and voidable, with a date the person chooses (default today); an ordinary dated entry.
-- **Refund:** its own kind with an expense category; B4 subtracts it from spending, in the month of its own date.
+- **Refund:** from B6 the app can no longer add one; refunds saved before stay refunds and can be edited and deleted, and the API still accepts the kind. It is its own kind with an expense category; B4 subtracts it from spending, in the month of its own date.
 - **Transfer fee [R]:** no fee field; a fee is a separate expense.
 - **Adjustment ("Correct balance"):** create sends `targetBalance`; the API locks the account, stores the difference and refuses zero with 409 `no_change`.
 - **Card and loan accounts:** balances are stored naturally, so debt is negative. Screens show "Owed 1,200" for a negative balance and "In credit" for a positive one; the opening form asks for "Amount owed". Paying a card is a transfer into it.
@@ -561,7 +562,7 @@ Why: before this, the app waited for the sign-in to check the token over the net
 
 ### Choices told to the owner without objection
 
-- Only adding an expense is offline: no income, transfer, edit of a saved entry, rate, budget or master data.
+- B5 decision, changed by B6 (income is offline too, owner, 27 December 2026): only adding an expense was offline: no income, transfer, edit of a saved entry, rate, budget or master data.
 - Unsent expenses stay when the sign-in has ended or access was withdrawn; the app never deletes them by itself.
 - Signing out with unsent expenses names how many and offers "Delete and Sign Out" or Cancel. When connected, a send is tried first, for at most 8 seconds. Signing out itself waits at most 8 seconds before saying it failed.
 - Another person on the device never sees the earlier person's expenses; they wait hidden until that person signs in again.
@@ -585,6 +586,79 @@ A "Waiting to Send" group on Transactions with a count and each entry's state (w
 ### Tests
 
 Unit: every state move and forbidden move, compare-and-set, each answer of the table, the same request id on every try, another person's records never sent, exactly the fields listed in the form data, removal on each event. API (unchanged behaviour, pinned): repeat saves once, changed body refused, refused leaves no row, same transaction id under a new request id refused, a date 30 days back accepted and two days ahead refused. Browser (Chromium and WebKit): offline start, keep and send, kill before and after the request left, lost reply, online save with no answer, two tabs, refusal, edit and delete, sign-out question, sign-in ended, another person, access withdrawn, storage unavailable, clock and zone, update with entries waiting.
+
+## B6 build design
+
+Batch B6 (27 December 2026). Online: DEV holds V4 and the B5 website; B6 is built and in review, not released. Sources: the design and Echo's screen page of the batch; where they differed from the code, the code is described here. [R] marks what the owner has not expressly confirmed.
+
+### Owner decisions, 27 December 2026
+
+- Two wide buttons, Expense and Income, in a row above the tabs Overview, Transactions and More. On a wide browser they stand at the top of the sidebar.
+- Income works without a connection.
+- While in the other person's app the super user keeps their own language.
+- Opening the other person's app asks every time, and never remembers, whether it is read only or full control.
+- A change made in full control is shown in the history of transactions only; nothing is added to the other person's Settings.
+- The note may have several lines; the merchant is on expenses only and its names stay on the device until sign-out; no wide Save on any form; the shared order of the categories applies until a person sorts.
+
+### `V5__defaults_merchants_order.sql`
+
+Additive, run by the owner role, with a lock limit of 5 seconds; it fails whole and can be repeated.
+
+- `users.default_account_id`: foreign key `(user_id, default_account_id)` to `accounts (owner_user_id, account_id)`, so it is always the person's own account. The API role may update only this column.
+- `transactions.merchant`: trimmed text of 1 to 60 characters, only on transactions that have a category kind.
+- `category_orders`: key `(owner_user_id, kind)`, `category_ids uuid[]` up to 500, `version`; row security like budgets (read own through `app.person()`, write own through `app.writer()`); no DELETE.
+- `budgets.updated_by`: who set the amount last; empty for rows from before.
+- `audit_log.for_user_id` and the function `app.write_audit()` that writes it.
+- `app.acting_for()`, and new bodies for `app.person()`, `app.writer()` and `app.super_writer()`. All three are the same as before when `app.act_user_id` is not set, so the API and website now online behave as they did.
+
+### Default account, merchants, note, order of the categories
+
+- **Default account:** `settings.update` with `defaultAccountId`; null clears it; left out leaves it. It is refused (400 `invalid_request`, field `defaultAccountId`) when the account is not the person's own, unknown or archived. `/api/session` gives `user.defaultAccountId`, null while that account is archived. It preselects the account of a new expense, an income and the "from" of a transfer; with none, the last account used [R].
+- **Merchants:** a text on the transaction (1 to 60 characters, trimmed), expenses only. The list is derived from the person's own transactions; there is no merchants table and no screen to rename or merge them. `GET /api/merchants` gives up to 300 names with counts over 12 months. `transaction.update` with `merchant`: left out leaves it, null clears it.
+- **Note:** line breaks are allowed (CR LF becomes LF, three breaks become two, trailing spaces go), still 200 characters; lists show the first line only.
+- **Order of the categories:** `categoryOrder.set` with `kind` and the whole list of ids; the last write wins; the answer holds `kind`, `categoryIds`, `version`. `/api/categories` adds `order: {expense, income}`. Archived or unknown ids are skipped when read; categories not in the list come after it. It replaces "most used in 90 days" on the form (the API still sends `recentCount`). Until a person sorts, the shared starting order applies.
+- New refusals are 400 `invalid_request` on `defaultAccountId`, `merchant`, `note`, `categoryIds` and `kind`.
+
+### Screens
+
+- Bar above the tabs: Expense and Income, both always reachable, not hidden on scrolling; a phone sideways uses one row. In read only the row holds Exit instead. On "Manage <name>'s Accounts" there is no row, because the buttons add to one's own records. Budgets and estimates opened from Overview keep that tab; Accounts and Settings are always under More. More is the third tab: Budgets, Accounts, Transfer, Settings and, for the super user, the other person's app. From 1051 px there is no More; those screens are in the sidebar.
+- Forms have no Expense or Income switch and no wide Save; Save is in the bar. Order: amount, category, merchant, account, date, note, Delete.
+- Category: the first five of the person's order, then "More", which opens a sheet with all the others. Cancel or Back closes only the sheet.
+- Merchant: its own sheet with often-used names for the category, a field, and "Add" for a new name; works offline from the list kept on the device.
+- Categories: Edit turns the list into a sorting list; drag by the handle, or the handle as a button with Move to Top, Up, Down, Bottom; a line under the fifth place says what the form shows; no Edit offline.
+- Accounts: a "Default Account" row (hidden with one open account); the list marks the default.
+- The other person: "Open <name>'s Wallet", then an action sheet "Read Only" or "Full Control" or Cancel. Read only shows a black strip "Viewing <name>, read only" and Exit in place of the two buttons. Full control shows a yellow strip "Full control: <name>" with Exit, a yellow band "For <name>, in their records" on every form, and the name at the start of every message. The wording of the screens is in Echo's page.
+- Double tap: for half a second, a second tap close to the first does nothing in a sheet or question that has just opened, so it neither takes the focus from Amount nor chooses anything.
+
+### Acting for another person
+
+This replaces the rule that nobody can write for another person (B1 to B5). Owner decision, 27 December 2026.
+
+- **Who:** only a super user who is active, for another active person, never for themselves, never during a view.
+- **How a request is marked:** `POST /api/commands?for=<userId>`. `for` is the only query a command takes, once, and never together with `as`. A normal user, oneself, an unknown or inactive person, two values: 404 `not_found` (an unknown query: 400 `invalid_request`), checked before any database work. Reads in full control use `as`.
+- **In the database:** the transaction is read-write with `app.user_id` the real actor and `app.act_user_id` the person acted for. `app.acting_for()` returns that person only if the actor is an active super user, the person is active and not the actor, and no view id is set; `app.person()` and `app.writer()` then return that person, otherwise nobody. Every write policy already goes through `app.writer()`, so no policy changed. `app.super_writer()` is false there. Without `app.act_user_id`, nothing changed.
+- **Audit:** `user_id` is the real actor and `for_user_id` the person acted for, written by the same trigger for every table. `created_by` and `updated_by` on records are the real actor, the owner is the person acted for.
+- **Request ids and replays:** the actor's id is part of the payload hash, so the same id sent by the other person answers 409 `request_id_reused`, never the stored result. Hashes of ordinary requests are unchanged.
+- **Included:** transactions (add, change, delete, restore, confirm an estimate), budgets, the person's accounts, default account and default currency, category order; shared lists (categories, rates) are sent with `for` too, so there is one path, and they stay shared. A transfer takes money only out of the acted-for person's accounts and may arrive in the super user's.
+- **Excluded:** `language` (refused with `for`), sign-in, sign-out, roles, `account.create` with `ownerUserId`, a transfer the person only received, and their unsent expenses.
+- **Role withdrawn:** the database checks on every statement, so a change in progress fails whole; the API answers 404 and the website leaves the other person's app and says so. After a save without an answer the website says the entry may have been saved.
+- **Conflicts:** versions as for anyone; the second to save gets 409 `version_conflict` with `current`.
+- **The mark:** `GET /api/transactions` rows carry `enteredBy` (`created_by` when not the owner) and `changedBy` (`updated_by` when not the owner), only on the owner's own rows, so a received transfer has neither. A later change by the owner clears `changedBy`; `enteredBy` stays. A deleted entry in the Deleted list reads "Deleted by <name>". In the code `/api/budget` rows also carry `changedBy` (from `budgets.updated_by`), and the budget form and category screen show the same line, which goes beyond the design that named transactions only. Accounts, default account, default currency and category order carry no mark on screen; their changes are in the audit log, which no screen shows.
+- **Read only:** `GET /api/session?as=<id>` is new and answers only `viewing`, `user` (id, name, default currency, default account) and `currencies`; not the email, language, role, people or viewers. `/api/merchants` and `/api/rate-hint` now accept `as`; `/api/other-accounts` does not. An `as` read runs read-only and nothing is written. No audit row is written for a view.
+- **Nothing is kept on the device:** the other person's data is in memory only, in a state of its own that has no access to the device store and no `send` in read only. Reload, sign-out and offline mode end it and the app opens as oneself. Without a connection nothing can be saved for the other person; the Expense and Income buttons answer with a message. One's own waiting expenses are sent as oneself, never with `for`.
+- **Keep or remove Manage:** Echo recommends removing "Manage <name>'s Accounts" (open question C10). The code still has it.
+
+### Offline in B6
+
+- Schema stays 1 with optional new parts. The form record also keeps the default account, the merchant names and the category order, and the income categories and their order. Income is queued, sent and refused like an expense. A B6 website with the B5 API is not supported.
+
+### Release order and way back
+
+V5, then the API, then the website. Going back to the B5 API with V5 in place loses full control and the new fields only; the website now online never sets `for`.
+
+### Tests
+
+Database as the API role: writes for the target and refusals for a normal, inactive or self actor, with a view id, and the audit pair; API: each included operation with `for`, the refusals, replays, `enteredBy` and `changedBy`; unit and browser as in the batch's test plan. Results are in the change note.
 
 ## Login across the two apps
 

@@ -48,8 +48,8 @@ export function withKept(items: readonly Transaction[], kept: ReadonlyMap<string
   return [...others, ...kept.values()].sort((a, b) => compare(a.place, b.place));
 }
 /** The change that makes a transaction say again what `before` said. */
-export function backTo({transactionId, kind, occurredOn, note, entries: [line, second], isEstimate, categoryId, originalCurrency, originalAmount, bahtAmount}: Transaction, version: number): Change {
+export function backTo({transactionId, kind, occurredOn, merchant, note, entries: [line, second], isEstimate, categoryId, originalCurrency, originalAmount, bahtAmount}: Transaction, version: number): Change {
   return {operation: 'transaction.update', expectedVersion: version, data: {transactionId, occurredOn, accountId: line.accountId, note, accountAmount: Math.abs(line.amount), isEstimate,
-    ...(kind === 'transfer' ? {toAccountId: second.accountId, toAmount: second.amount} : {categoryId, originalCurrency, originalAmount, bahtAmount})}};
+    ...(kind === 'transfer' ? {toAccountId: second.accountId, toAmount: second.amount} : {categoryId, originalCurrency, originalAmount, bahtAmount}), ...(kind === 'expense' && {merchant})}};
 }
 export const confirming = ({transactionId, version}: Transaction, confirmed = true): Change => ({operation: 'transaction.confirm', data: {transactionId, confirmed}, expectedVersion: version});

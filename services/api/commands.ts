@@ -4,12 +4,13 @@ import {invalid, Refusal} from '../lib/refusal.ts';
 import {isCurrency, isDate, isMonth, isUuid} from './formats.ts';
 import {ICONS} from './icons.ts';
 import {USER_COLUMNS, type User} from './people.ts';
-import {ACCOUNT_COLUMNS, BUDGET_COLUMNS, CATEGORY_COLUMNS, RATE_COLUMNS, TRANSACTION_COLUMNS} from './reads.ts';
+import {ACCOUNT_COLUMNS, BUDGET_COLUMNS, CATEGORY_COLUMNS, DEFAULT_ACCOUNT, RATE_COLUMNS, TRANSACTION_COLUMNS, VIEWED_COLUMNS} from './reads.ts';
 
 type Values = Record<string, unknown>;
 type Parse = (value: unknown, field: string) => unknown;
-type Change = {client: Client; user: User; data: Values; expectedVersion: number};
-type Operation = {fields: Record<string, Parse>; creates?: true; run: (change: Change) => Promise<Values>};
+/** `user` is whose app the change is made in, and `by` who makes it. They differ only when a super user works as another person. */
+type Change = {client: Client; user: User; by: string; data: Values; expectedVersion: number};
+type Operation = {fields: Record<string, Parse>; creates?: true; /** The fields that nobody sends for another person. */ own?: string[]; run: (change: Change) => Promise<Values>};
 export type Command = {requestId: string; operation: string; data: Values; expectedVersion: number | null};
 export type CommandResult = {requestId: string; operation: string; record: Values; replayed: boolean};
 
@@ -19,20 +20,24 @@ const must = (test: (value: unknown) => boolean): Parse => (value, field) => {
   if (!test(value)) throw invalid(field);
   return value;
 };
+const orNull = (parse: Parse): Parse => (value, field) => value === null ? null : parse(value, field);
+const optional = (parse: Parse): Parse => (value, field) => value === undefined ? undefined : parse(value, field);
 const uuid = must(isUuid), currency = must(isCurrency), day = must(isDate), month = must(isMonth), flag = must(value => typeof value === 'boolean');
 // Amounts are in the currency's smallest unit, so a yen amount has no decimals. The limit is the database's own.
 const MAX_AMOUNT = 999_999_999_999;
 const integer = (least: number): Parse => must(value => Number.isSafeInteger(value) && Number(value) >= least && Number(value) <= MAX_AMOUNT);
 // Characters nobody can see would let two names look the same. They are only right inside an emoji, so those are taken out first.
 const EMOJI = /\p{RGI_Emoji}/gv, INVISIBLE = /[\p{Cc}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]/u;
-const text = (max: number): Parse => (value, field) => {
-  const clean = typeof value === 'string' && value.isWellFormed() ? value.normalize('NFC').trim() : '';
-  if (!clean || [...clean].length > max || INVISIBLE.test(clean.replace(EMOJI, ''))) throw invalid(field);
+/** `tidy` puts right what a person cannot see or did not mean. `allowed` is taken out before the check for characters nobody sees. */
+const text = (max: number, tidy = (value: string) => value, allowed = ''): Parse => (value, field) => {
+  const clean = typeof value === 'string' && value.isWellFormed() ? tidy(value.normalize('NFC')).trim() : '';
+  if (!clean || [...clean].length > max || INVISIBLE.test((allowed ? clean.replaceAll(allowed, '') : clean).replace(EMOJI, ''))) throw invalid(field);
   return clean;
 };
+/** Several lines, with one kind of break, nothing after the end of a line and never more than one empty line. */
+const note = orNull(text(200, value => value.replace(/\r\n?/g, '\n').replace(/\p{Zs}+\n/gu, '\n').replace(/\n{3,}/g, '\n\n'), '\n'));
+const merchant = optional(orNull(text(60, value => value.replace(/\p{Zs}+/gu, ' '))));
 const oneOf = (...values: string[]): Parse => must(value => values.includes(value as string));
-const orNull = (parse: Parse): Parse => (value, field) => value === null ? null : parse(value, field);
-const optional = (parse: Parse): Parse => (value, field) => value === undefined ? undefined : parse(value, field);
 
 function onlyFields(value: unknown, allowed: string[], field: string): Values {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw invalid(field);
@@ -45,7 +50,7 @@ function onlyFields(value: unknown, allowed: string[], field: string): Values {
 
 /** `kept` says which rows a person may be told about when a change fails, where they can read more than that. */
 type Table = {name: string; id: string; columns: string; kept?: string};
-const USERS: Table = {name: 'app.users', id: 'user_id', columns: USER_COLUMNS};
+const USERS: Table = {name: 'app.users', id: 'user_id', columns: `${USER_COLUMNS}, ${DEFAULT_ACCOUNT}`, kept: 'user_id = app.writer()'};
 const ACCOUNTS: Table = {name: 'app.accounts', id: 'account_id', columns: ACCOUNT_COLUMNS, kept: '(owner_user_id = app.writer() OR app.super_writer())'};
 const CATEGORIES: Table = {name: 'app.categories', id: 'category_id', columns: CATEGORY_COLUMNS};
 const RATES: Table = {name: 'app.fx_rates', id: 'rate_id', columns: RATE_COLUMNS};
@@ -64,11 +69,11 @@ async function update({client, expectedVersion}: Change, table: Table, id: unkno
 /** Archives a row, or brings one back: only the time in `column` changes. */
 const putAway = (table: Table, idField: string): Operation => ({
   fields: {[idField]: uuid},
-  run: change => update(change, table, change.data[idField], 'archived_at = coalesce(archived_at, now()), updated_by = $3', [change.user.userId]),
+  run: change => update(change, table, change.data[idField], 'archived_at = coalesce(archived_at, now()), updated_by = $3', [change.by]),
 });
 const bringBack = (table: Table, idField: string, column = 'archived_at'): Operation => ({
   fields: {[idField]: uuid},
-  run: change => update(change, table, change.data[idField], `${column} = NULL, updated_by = $3`, [change.user.userId]),
+  run: change => update(change, table, change.data[idField], `${column} = NULL, updated_by = $3`, [change.by]),
 });
 const accountDetails = {name: text(60), accountType: oneOf('cash', 'bank', 'card', 'loan', 'other')};
 const categoryName = orNull(text(40));
@@ -77,6 +82,7 @@ const icon = optional(oneOf('', ...ICONS));
 /** Rates and budgets are in whole baht, but still counted in satang like every amount. */
 const wholeBaht = must(value => Number.isSafeInteger(value) && Number(value) >= 100 && Number(value) <= MAX_AMOUNT && Number(value) % 100 === 0);
 const rateAmounts = {currencyAmount: integer(1), bahtAmount: wholeBaht};
+const categoryIds = must(value => Array.isArray(value) && value.length <= 500 && value.every(isUuid) && new Set(value).size === value.length);
 /** Null for no budget from that month on. */
 const budgetAmount = orNull(wholeBaht);
 /** One day ahead of UTC covers every place where that day has already begun, as for a transaction. */
@@ -92,9 +98,9 @@ const FIELDS_BY_KIND: Record<string, string[]> = {
   opening: ['accountAmount'], adjustment: ['accountAmount'],
 };
 const transactionDetails = {
-  occurredOn: day, accountId: uuid, note: orNull(text(200)),
+  occurredOn: day, accountId: uuid, note,
   categoryId: optional(uuid), originalCurrency: optional(currency), originalAmount: optional(integer(1)), accountAmount: optional(integer(-MAX_AMOUNT)), bahtAmount: optional(integer(0)),
-  isEstimate: optional(flag), toAccountId: optional(uuid), toAmount: optional(integer(1)),
+  isEstimate: optional(flag), toAccountId: optional(uuid), toAmount: optional(integer(1)), merchant,
 };
 type Entry = {accountId: string; amount: number};
 /** An account that a transfer goes to, and whose it is. */
@@ -104,6 +110,7 @@ type Target = {ownerUserId: string; open: boolean};
 function checkFields(kind: string, data: Values, wanted = FIELDS_BY_KIND[kind]): void {
   const wrong = [...spendingFields, 'toAccountId', 'toAmount', 'targetBalance'].find(field => (data[field] !== undefined) !== wanted.includes(field));
   if (wrong) throw invalid(wrong);
+  if (data.merchant !== undefined && !wanted.includes('categoryId')) throw invalid('merchant');
   if (data.accountAmount === 0 || (Number(data.accountAmount) < 0 && kind !== 'opening' && kind !== 'adjustment')) throw invalid('accountAmount');
   if (data.toAccountId === data.accountId) throw invalid('toAccountId');
 }
@@ -136,14 +143,14 @@ async function mustBeOwn(client: Client, user: User, transactionId: unknown): Pr
 }
 const parentValues = ({occurredOn, categoryId, originalCurrency, originalAmount, bahtAmount, isEstimate = false, note}: Values) => [occurredOn, categoryId, originalCurrency, originalAmount, bahtAmount, isEstimate, note];
 
-async function createTransaction({client, user, data}: Change): Promise<Values> {
+async function createTransaction({client, user, by, data}: Change): Promise<Values> {
   const kind = data.kind as string, correcting = kind === 'adjustment';
   checkFields(kind, data, correcting ? ['targetBalance'] : undefined);
   const target = kind === 'transfer' ? await findTarget(client, user, data.toAccountId) : undefined;
   if (kind === 'transfer' && !target) throw invalid('toAccountId');
   const receiver = target?.ownerUserId ?? user.userId;
-  await client.query('INSERT INTO app.transactions (transaction_id, kind, owner_user_id, created_by, updated_by, counterparty_user_id, occurred_on, category_id, original_currency, original_amount, baht_amount, is_estimate, note) VALUES ($1, $2, $3, $3, $3, nullif($4::uuid, $3::uuid), $5, $6, $7, $8, $9, $10, $11)',
-    [data.transactionId, kind, user.userId, receiver, ...parentValues(data)]);
+  await client.query('INSERT INTO app.transactions (transaction_id, kind, owner_user_id, created_by, updated_by, counterparty_user_id, occurred_on, category_id, original_currency, original_amount, baht_amount, is_estimate, note, merchant) VALUES ($1, $2, $3, $13, $13, nullif($4::uuid, $3::uuid), $5, $6, $7, $8, $9, $10, $11, $12)',
+    [data.transactionId, kind, user.userId, receiver, ...parentValues(data), data.merchant, by]);
   const lines = linesOf(kind, data);
   await holdAccounts(client, lines);
   if (correcting) {
@@ -175,7 +182,8 @@ async function updateTransaction(change: Change): Promise<Values> {
   if (kind === 'transfer' && before[1].accountId !== data.toAccountId
     && (await findTarget(client, user, data.toAccountId))?.ownerUserId !== (current.counterpartyUserId ?? user.userId)) throw invalid('toAccountId');
   await holdAccounts(client, [...lines, ...before]);
-  await update(change, TRANSACTIONS, data.transactionId, 'updated_by = $3, occurred_on = $4, category_id = $5, original_currency = $6, original_amount = $7, baht_amount = $8, is_estimate = $9, note = $10', [user.userId, ...parentValues(data)]);
+  // A screen that knows of no merchants does not send it, and then it stays.
+  await update(change, TRANSACTIONS, data.transactionId, 'updated_by = $3, occurred_on = $4, category_id = $5, original_currency = $6, original_amount = $7, baht_amount = $8, is_estimate = $9, note = $10, merchant = $11', [change.by, ...parentValues(data), data.merchant === undefined ? current.merchant : data.merchant]);
   for (const [index, line] of lines.entries()) await client.query('UPDATE app.entries SET account_id = $3, amount = $4 WHERE transaction_id = $1 AND line_no = $2 AND (account_id, amount) IS DISTINCT FROM ($3::uuid, $4::bigint)', [data.transactionId, index + 1, line.accountId, line.amount]);
   return await find(client, TRANSACTIONS, data.transactionId) as Values;
 }
@@ -185,7 +193,7 @@ async function updateTransaction(change: Change): Promise<Values> {
  */
 async function confirmTransaction(change: Change): Promise<Values> {
   await openForChange(change);
-  return update(change, TRANSACTIONS, change.data.transactionId, 'is_estimate = $3, updated_by = $4', [!change.data.confirmed, change.user.userId]);
+  return update(change, TRANSACTIONS, change.data.transactionId, 'is_estimate = $3, updated_by = $4', [!change.data.confirmed, change.by]);
 }
 /** A rate, held until the change is saved, so that nobody else removes it in between. */
 async function holdRate({client, data}: Change): Promise<Values> {
@@ -198,7 +206,7 @@ const setVoided = (set: string): Operation => ({
   fields: {transactionId: uuid},
   run: async change => {
     await mustBeOwn(change.client, change.user, change.data.transactionId);
-    const changed = await update(change, TRANSACTIONS, change.data.transactionId, `${set}, updated_by = $3`, [change.user.userId]);
+    const changed = await update(change, TRANSACTIONS, change.data.transactionId, `${set}, updated_by = $3`, [change.by]);
     await holdAccounts(change.client, changed.entries as Entry[]);
     return changed;
   },
@@ -206,18 +214,21 @@ const setVoided = (set: string): Operation => ({
 
 const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
   'settings.update': {
-    fields: {defaultCurrency: optional(currency), language: optional(oneOf('en', 'th'))},
-    run: change => {
-      const {defaultCurrency, language} = change.data;
-      if (defaultCurrency === undefined && language === undefined) throw invalid('data');
-      return update(change, USERS, change.user.userId, 'default_currency = coalesce($3, default_currency), language = coalesce($4, language)', [defaultCurrency, language]);
+    // Null for no default account.
+    fields: {defaultCurrency: optional(currency), language: optional(oneOf('en', 'th')), defaultAccountId: optional(orNull(uuid))}, own: ['language'],
+    run: async change => {
+      const {client, data: {defaultCurrency, language, defaultAccountId}} = change;
+      if (defaultCurrency === undefined && language === undefined && defaultAccountId === undefined) throw invalid('data');
+      if (defaultAccountId && !(await client.query('SELECT 1 FROM app.accounts WHERE account_id = $1 AND owner_user_id = app.writer() AND archived_at IS NULL', [defaultAccountId])).rowCount) throw invalid('defaultAccountId');
+      return update(change, change.by === change.user.userId ? USERS : {...USERS, columns: VIEWED_COLUMNS}, change.user.userId, 'default_currency = coalesce($3, default_currency), language = coalesce($4, language), default_account_id = CASE WHEN $5 THEN $6::uuid ELSE default_account_id END',
+        [defaultCurrency, language, defaultAccountId !== undefined, defaultAccountId]);
     },
   },
   'account.create': {
-    fields: {accountId: uuid, ...accountDetails, currency, ownerUserId: optional(uuid)}, creates: true,
-    run: async ({client, user, data}) => {
+    fields: {accountId: uuid, ...accountDetails, currency, ownerUserId: optional(uuid)}, own: ['ownerUserId'], creates: true,
+    run: async ({client, user, by, data}) => {
       const {rows: [added]} = await client.query(`INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by) SELECT $1, $2, $3, $4, user_id, $5, $5 FROM app.users WHERE user_id = $6 AND active AND (user_id = app.writer() OR app.super_writer()) RETURNING ${ACCOUNT_COLUMNS}`,
-        [data.accountId, data.name, data.accountType, data.currency, user.userId, data.ownerUserId ?? user.userId]);
+        [data.accountId, data.name, data.accountType, data.currency, by, data.ownerUserId ?? user.userId]);
       // Only a super user adds one for somebody else.
       if (!added) throw user.isSuper ? invalid('ownerUserId') : new Refusal(404, 'not_found');
       return added;
@@ -226,16 +237,16 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
   // The person and the currency are not sent: they never change, used or not.
   'account.update': {
     fields: {accountId: uuid, ...accountDetails},
-    run: change => update(change, ACCOUNTS, change.data.accountId, 'name = $3, account_type = $4, updated_by = $5', [change.data.name, change.data.accountType, change.user.userId]),
+    run: change => update(change, ACCOUNTS, change.data.accountId, 'name = $3, account_type = $4, updated_by = $5', [change.data.name, change.data.accountType, change.by]),
   },
   'account.archive': putAway(ACCOUNTS, 'accountId'),
   'account.restore': bringBack(ACCOUNTS, 'accountId'),
   'category.create': {
     fields: {categoryId: uuid, kind: oneOf('income', 'expense'), nameEn: optional(categoryName), nameTh: optional(categoryName), icon}, creates: true,
-    run: async ({client, user, data}) => {
+    run: async ({client, by, data}) => {
       needsName(data);
       return (await client.query(`INSERT INTO app.categories (category_id, kind, name_en, name_th, icon, created_by, updated_by) VALUES ($1, $2, $3, $4, coalesce($5, ''), $6, $6) RETURNING ${CATEGORY_COLUMNS}`,
-        [data.categoryId, data.kind, data.nameEn, data.nameTh, data.icon, user.userId])).rows[0];
+        [data.categoryId, data.kind, data.nameEn, data.nameTh, data.icon, by])).rows[0];
     },
   },
   // Both names are always sent (null clears one), so leaving one out can never erase it by accident.
@@ -243,26 +254,32 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
     fields: {categoryId: uuid, nameEn: categoryName, nameTh: categoryName, icon},
     run: change => {
       needsName(change.data);
-      return update(change, CATEGORIES, change.data.categoryId, 'name_en = $3, name_th = $4, icon = coalesce($5, icon), updated_by = $6', [change.data.nameEn, change.data.nameTh, change.data.icon, change.user.userId]);
+      return update(change, CATEGORIES, change.data.categoryId, 'name_en = $3, name_th = $4, icon = coalesce($5, icon), updated_by = $6', [change.data.nameEn, change.data.nameTh, change.data.icon, change.by]);
     },
   },
   'category.archive': putAway(CATEGORIES, 'categoryId'),
   'category.restore': bringBack(CATEGORIES, 'categoryId'),
+  // The whole list of a kind each time, and the last one counts: it is a preference, so no version is asked for.
+  'categoryOrder.set': {
+    fields: {kind: oneOf('income', 'expense'), categoryIds}, creates: true,
+    run: async ({client, user, data}) => (await client.query(`INSERT INTO app.category_orders (owner_user_id, kind, category_ids) VALUES ($1, $2, $3)
+      ON CONFLICT (owner_user_id, kind) DO UPDATE SET category_ids = excluded.category_ids, version = category_orders.version + 1 RETURNING kind, category_ids AS "categoryIds", version`, [user.userId, data.kind, data.categoryIds])).rows[0],
+  },
   // A budget is always the person's own. Its category and month are not sent with a change: they never change.
   'budget.create': {
     fields: {budgetId: uuid, categoryId: uuid, month, amount: budgetAmount}, creates: true,
-    run: async ({client, user, data}) => (await client.query(`INSERT INTO app.budgets (budget_id, owner_user_id, category_id, starts_on, amount) VALUES ($1, $2, $3, $4, $5) RETURNING ${BUDGET_COLUMNS}`,
-      [data.budgetId, user.userId, data.categoryId, `${data.month}-01`, data.amount])).rows[0],
+    run: async ({client, user, by, data}) => (await client.query(`INSERT INTO app.budgets (budget_id, owner_user_id, category_id, starts_on, amount, updated_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${BUDGET_COLUMNS}`,
+      [data.budgetId, user.userId, data.categoryId, `${data.month}-01`, data.amount, by])).rows[0],
   },
   'budget.update': {
     fields: {budgetId: uuid, amount: budgetAmount},
-    run: change => update(change, BUDGETS, change.data.budgetId, 'amount = $3', [change.data.amount]),
+    run: change => update(change, BUDGETS, change.data.budgetId, 'amount = $3, updated_by = $4', [change.data.amount, change.by]),
   },
   // Rates belong to everybody. The currency and the day are not sent with a correction: they never change.
   'rate.create': {
     fields: {rateId: uuid, currency, rateOn: rateDay, ...rateAmounts}, creates: true,
-    run: async ({client, user, data}) => (await client.query(`INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING ${RATE_COLUMNS}`,
-      [data.rateId, data.currency, data.rateOn, data.currencyAmount, data.bahtAmount, user.userId])).rows[0],
+    run: async ({client, by, data}) => (await client.query(`INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING ${RATE_COLUMNS}`,
+      [data.rateId, data.currency, data.rateOn, data.currencyAmount, data.bahtAmount, by])).rows[0],
   },
   'rate.update': {
     fields: {rateId: uuid, ...rateAmounts},
@@ -270,14 +287,14 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
       // Nobody sees a removed rate, so its correction must not look saved.
       const current = await holdRate(change);
       if (current.removedAt) throw new Refusal(409, 'rate_removed', {current});
-      return update(change, RATES, change.data.rateId, 'currency_amount = $3, baht_amount = $4, updated_by = $5', [change.data.currencyAmount, change.data.bahtAmount, change.user.userId]);
+      return update(change, RATES, change.data.rateId, 'currency_amount = $3, baht_amount = $4, updated_by = $5', [change.data.currencyAmount, change.data.bahtAmount, change.by]);
     },
   },
   'rate.remove': {
     fields: {rateId: uuid},
     run: async change => {
       const current = await holdRate(change);
-      return current.removedAt ? current : update(change, RATES, change.data.rateId, 'removed_at = now(), updated_by = $3', [change.user.userId]);
+      return current.removedAt ? current : update(change, RATES, change.data.rateId, 'removed_at = now(), updated_by = $3', [change.by]);
     },
   },
   'rate.restore': bringBack(RATES, 'rateId', 'removed_at'),
@@ -322,10 +339,13 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   fx_rates_currency_check: () => invalid('currency'),
   fx_rates_currency_fkey: () => invalid('currency'),
   users_default_currency_fkey: () => invalid('defaultCurrency'),
+  users_default_account_fkey: () => invalid('defaultAccountId'),
+  category_orders_size_check: () => invalid('categoryIds'),
   transactions_pkey: () => invalid('transactionId'),
-  // checkFields comes first, so these two are only a safety net.
+  // checkFields comes first, so these three are only a safety net.
   transactions_shape: () => invalid('data'),
   transactions_estimate_kind: () => invalid('isEstimate'),
+  transactions_merchant_check: () => invalid('merchant'),
   transactions_category_fkey: () => new Refusal(404, 'not_found', {field: 'categoryId'}),
   transactions_original_currency_fkey: () => invalid('originalCurrency'),
   // These are checked when the change is saved, by check_transaction in V2.
@@ -337,13 +357,25 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   transactions_estimate: () => invalid('isEstimate'),
 }));
 
-/** Makes the change once. A repeated request id returns the first result; a refused change leaves nothing behind. */
-export async function runCommand(database: Database, user: User, command: Command): Promise<CommandResult> {
-  const {requestId, operation, data, expectedVersion} = command;
-  // parseCommand builds data in a fixed field order, so equal requests hash alike.
-  const hash = createHash('sha256').update(JSON.stringify([operation, expectedVersion, data])).digest('hex');
+/** The person that a super user works as. The database says who that is; anything it does not allow is a person who does not exist. */
+async function actedFor(client: Client): Promise<User> {
+  const {rows: [person]} = await client.query(`SELECT ${USER_COLUMNS} FROM app.users WHERE user_id = app.acting_for()`);
+  if (!person) throw new Refusal(404, 'not_found');
+  return person;
+}
+/**
+ * Makes the change once. A repeated request id returns the first result; a refused change leaves nothing behind. With
+ * `forId` a super user makes it as that person, and `known` hears that this is allowed.
+ */
+export async function runCommand(database: Database, caller: User, command: Command, forId?: string, known?: () => void): Promise<CommandResult> {
+  const {requestId, operation, data, expectedVersion} = command, {run, own = []} = OPERATIONS.get(operation) as Operation, denied = own.find(field => data[field] !== undefined);
+  if (forId && denied) throw invalid(denied);
+  // parseCommand builds data in a fixed field order, so equal requests hash alike. The same request from the two people does not.
+  const hash = createHash('sha256').update(JSON.stringify([operation, expectedVersion, data, ...(forId ? [caller.userId] : [])])).digest('hex');
   try {
-    return await database.write(user.userId, requestId, async client => {
+    return await database.write(caller.userId, requestId, async client => {
+      const user = forId ? await actedFor(client) : caller;
+      known?.();
       // A parallel request with the same id waits here until the first one has finished.
       const {rowCount} = await client.query('INSERT INTO app.commands (request_id, owner_user_id, operation, payload_hash) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [requestId, user.userId, operation, hash]);
       if (!rowCount) {
@@ -352,12 +384,17 @@ export async function runCommand(database: Database, user: User, command: Comman
         if (first?.payload_hash !== hash) throw new Refusal(409, 'request_id_reused');
         return {requestId, operation, record: first.response.record, replayed: true};
       }
-      const record = await (OPERATIONS.get(operation) as Operation).run({client, user, data, expectedVersion: expectedVersion ?? 0});
-      await client.query('UPDATE app.commands SET response = $2 WHERE request_id = $1', [requestId, JSON.stringify({record})]);
+      const record = await run({client, user, by: caller.userId, data, expectedVersion: expectedVersion ?? 0});
+      const {rowCount: kept} = await client.query('UPDATE app.commands SET response = $2 WHERE request_id = $1', [requestId, JSON.stringify({record})]);
+      // The super user lost the role while this was running.
+      if (!kept) throw new Refusal(404, 'not_found');
       return {requestId, operation, record, replayed: false};
-    });
+    }, forId);
   } catch (error) {
-    const refusal = failureCode(error)?.startsWith('23') ? CONSTRAINTS.get(String((error as {constraint?: unknown}).constraint)) : undefined;
+    const code = failureCode(error);
+    // The same, at a moment when a row policy noticed it.
+    if (forId && code === '42501') throw new Refusal(404, 'not_found');
+    const refusal = code?.startsWith('23') ? CONSTRAINTS.get(String((error as {constraint?: unknown}).constraint)) : undefined;
     throw refusal ? refusal() : error;
   }
 }

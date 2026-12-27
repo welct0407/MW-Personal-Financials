@@ -36,7 +36,7 @@ test('the first currencies and categories are there', async () => {
   assert.deepEqual(audit, [{n: 19, categories: 19, people: 0, requests: 0}]);
 });
 test('the API role cannot delete, add people, change the audit log or change the schema', async () => {
-  for (const table of ['currencies', 'users', 'accounts', 'categories', 'commands', 'audit_log', 'transactions', 'entries', 'fx_rates', 'budgets']) {
+  for (const table of ['currencies', 'users', 'accounts', 'categories', 'commands', 'audit_log', 'transactions', 'entries', 'fx_rates', 'budgets', 'category_orders']) {
     await refused(api, DENIED, `DELETE FROM app.${table}`);
     await refused(api, DENIED, `TRUNCATE app.${table}`);
   }
@@ -46,6 +46,7 @@ test('the API role cannot delete, add people, change the audit log or change the
   await refused(api, DENIED, 'UPDATE app.commands SET payload_hash = payload_hash');
   for (const column of ['rate_id', 'currency', 'rate_on', 'created_at', 'created_by', 'updated_at']) await refused(api, DENIED, `UPDATE app.fx_rates SET ${column} = ${column}`);
   for (const column of ['budget_id', 'owner_user_id', 'category_id', 'starts_on', 'created_at', 'updated_at']) await refused(api, DENIED, `UPDATE app.budgets SET ${column} = ${column}`);
+  for (const column of ['owner_user_id', 'kind', 'created_at', 'updated_at']) await refused(api, DENIED, `UPDATE app.category_orders SET ${column} = ${column}`);
   await refused(api, DENIED, 'UPDATE app.currencies SET exponent = 2');
   await refused(api, DENIED, 'UPDATE app.audit_log SET action = action');
   await refused(api, DENIED, "INSERT INTO app.audit_log (table_name, record_id, action, after) VALUES ('users', gen_random_uuid(), 'insert', '{}')");
@@ -86,6 +87,8 @@ test('ids, currency, kind and origin never change', async () => {
     categories: {id: category, key: 'category_id', changes: ['category_id = gen_random_uuid()', "kind = 'income'", "created_at = '2000-01-01'", `created_by = '${other}'`]},
     users: {id: person, key: 'user_id', changes: ['user_id = gen_random_uuid()', "created_at = '2000-01-01'"]},
   };
+  await owner.query("INSERT INTO app.category_orders (owner_user_id, kind, category_ids) VALUES ($1, 'expense', $2)", [person, [category]]);
+  for (const change of [`owner_user_id = '${other}'`, "kind = 'income'", "created_at = '2000-01-01'"]) await refused(owner, BROKEN_RULE, `UPDATE app.category_orders SET version = version + 1, ${change} WHERE owner_user_id = $1`, [person]);
   for (const [table, {id, key, changes}] of Object.entries(tables)) for (const change of changes) await refused(owner, BROKEN_RULE, `UPDATE app.${table} SET version = version + 1, ${change} WHERE ${key} = $1`, [id]);
 });
 test('only the owner role repairs the email or a used Google identity, with the version step and an audit row', async () => {

@@ -5,13 +5,16 @@ import type {User} from './people.ts';
 
 export const ACCOUNT_COLUMNS = 'account_id AS "accountId", name, account_type AS "accountType", owner_user_id AS "ownerUserId", currency, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
 export const CATEGORY_COLUMNS = 'category_id AS "categoryId", kind, name_en AS "nameEn", name_th AS "nameTh", sort_order AS "sortOrder", icon, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
-export const BUDGET_COLUMNS = 'budget_id AS "budgetId", category_id AS "categoryId", to_char(starts_on, \'YYYY-MM\') AS month, amount, version, created_at AS "createdAt", updated_at AS "updatedAt"';
+/** For use with app.users. Null while the account is archived, so it is the default again once it is back. */
+export const DEFAULT_ACCOUNT = '(SELECT a.account_id FROM app.accounts a WHERE a.account_id = users.default_account_id AND a.archived_at IS NULL) AS "defaultAccountId"';
+export const BUDGET_COLUMNS = 'budget_id AS "budgetId", category_id AS "categoryId", to_char(starts_on, \'YYYY-MM\') AS month, amount, version, created_at AS "createdAt", updated_at AS "updatedAt", nullif(updated_by, owner_user_id) AS "changedBy"';
 export const RATE_COLUMNS = 'rate_id AS "rateId", currency, to_char(rate_on, \'YYYY-MM-DD\') AS "rateOn", currency_amount AS "currencyAmount", baht_amount AS "bahtAmount", removed_at AS "removedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
 // For use where the table is not renamed: the entries are looked up by its own name. Whoever receives a transfer gets only
 // the line in their own account, by row policy. Whoever sent it gets the other person's account by name, because their own
-// list does not have it.
+// list does not have it. Who entered it and who changed it last is only said when that was not the owner, and only to them.
 export const TRANSACTION_COLUMNS = `transaction_id AS "transactionId", kind, owner_user_id AS "ownerUserId", counterparty_user_id AS "counterpartyUserId", to_char(occurred_on, 'YYYY-MM-DD') AS "occurredOn", category_id AS "categoryId", original_currency AS "originalCurrency",
-  original_amount AS "originalAmount", baht_amount AS "bahtAmount", is_estimate AS "isEstimate", note, voided_at AS "voidedAt", version, created_at AS "createdAt", updated_at AS "updatedAt",
+  original_amount AS "originalAmount", baht_amount AS "bahtAmount", is_estimate AS "isEstimate", merchant, note, voided_at AS "voidedAt", version, created_at AS "createdAt", updated_at AS "updatedAt",
+  CASE WHEN owner_user_id = (SELECT app.person()) THEN nullif(created_by, owner_user_id) END AS "enteredBy", CASE WHEN owner_user_id = (SELECT app.person()) THEN nullif(updated_by, owner_user_id) END AS "changedBy",
   (SELECT json_agg(json_strip_nulls(json_build_object('lineNo', e.line_no, 'accountId', e.account_id, 'amount', e.amount, 'accountName', a.name, 'currency', a.currency)) ORDER BY e.line_no)
     FROM app.entries e LEFT JOIN app.accounts a ON a.account_id = e.account_id AND a.owner_user_id <> app.person() WHERE e.transaction_id = transactions.transaction_id) AS entries`;
 
@@ -29,12 +32,21 @@ export const otherPerson = async (client: Client, user: User, userId: string): P
 export const readSession: Read = async (client, user, query) => {
   only(query);
   const {rows: others} = await client.query('SELECT user_id AS "userId", display_name AS "displayName", is_super AS viewer FROM app.users WHERE user_id <> $1 AND active ORDER BY display_name, user_id', [user.userId]);
-  const {rows: currencies} = await client.query('SELECT code, exponent, name_en AS "nameEn", name_th AS "nameTh" FROM app.currencies ORDER BY sort_order');
+  const {rows: [{defaultAccountId}]} = await client.query(`SELECT ${DEFAULT_ACCOUNT} FROM app.users WHERE user_id = $1`, [user.userId]);
   return {
-    user, currencies,
+    user: {...user, defaultAccountId}, currencies: await currencies(client),
     people: others.map(({userId, displayName}) => ({userId, displayName, canView: user.isSuper})),
     viewers: others.filter(other => other.viewer).map(({displayName}) => ({displayName})),
   };
+};
+const currencies = async (client: Client) => (await client.query('SELECT code, exponent, name_en AS "nameEn", name_th AS "nameTh" FROM app.currencies ORDER BY sort_order')).rows;
+/** For use with app.users: what a super user gets of another person's settings. The version is for a change to them. */
+export const VIEWED_COLUMNS = `user_id AS "userId", display_name AS "displayName", default_currency AS "defaultCurrency", ${DEFAULT_ACCOUNT}, version`;
+/** For a view: the settings of the person that show in what they see, and nothing else about them. */
+export const readViewedSession: Read = async (client, _user, query) => {
+  only(query);
+  const {rows: [user]} = await client.query(`SELECT ${VIEWED_COLUMNS} FROM app.users WHERE user_id = app.person()`);
+  return {user, currencies: await currencies(client)};
 };
 /**
  * The person's own accounts. Archived ones are included; the app filters them. They come with what happened in them: the
@@ -75,7 +87,8 @@ const inMonth = (first: string) => `occurred_on >= ${first}::date AND occurred_o
  * A month of the person's own budgets and spending, by the date and the value in baht of each entry. Refunds take off, and
  * transfers and income are neither. The one to change is named when it starts in this very month, even if it says that there
  * is no budget; `until` is the month of the next one, which stays whatever is set now. So a category is listed for any of
- * these, or for something spent in it.
+ * these, or for something spent in it. `changedBy` is who set the budget that counts, or the one of this month, if that
+ * was not the person.
  */
 export const readBudget: Read = async (client, _user, query) => {
   const {month} = only(query, 'month');
@@ -89,7 +102,7 @@ export const readBudget: Read = async (client, _user, query) => {
       FROM app.budgets WHERE owner_user_id = app.person() GROUP BY owner_user_id, category_id
     )
     SELECT category_id AS "categoryId", b.amount AS budget, CASE WHEN starts_on = $1::date THEN b.budget_id END AS "budgetId", CASE WHEN starts_on = $1::date THEN b.version END AS version,
-      CASE WHEN b.amount IS NOT NULL THEN to_char(starts_on, 'YYYY-MM') END AS from, to_char(next, 'YYYY-MM') AS until, coalesce(spent, 0) AS spent, coalesce(count, 0) AS count, coalesce(estimates, 0) AS estimates
+      CASE WHEN b.amount IS NOT NULL THEN to_char(starts_on, 'YYYY-MM') END AS from, to_char(next, 'YYYY-MM') AS until, CASE WHEN b.amount IS NOT NULL OR starts_on = $1::date THEN nullif(b.updated_by, b.owner_user_id) END AS "changedBy", coalesce(spent, 0) AS spent, coalesce(count, 0) AS count, coalesce(estimates, 0) AS estimates
     FROM plan LEFT JOIN app.budgets b USING (owner_user_id, category_id, starts_on) FULL JOIN spending USING (category_id)
     WHERE count > 0 OR b.amount IS NOT NULL OR starts_on = $1::date OR next IS NOT NULL ORDER BY category_id`, [`${month}-01`]);
   const sum = (field: string) => rows.reduce((total, row) => total + (row[field] ?? 0), 0);
@@ -111,13 +124,31 @@ export const readOtherAccounts: Read = async (client, user, query) => {
   const [more, which] = user.isSuper ? [', archived_at AS "archivedAt", version', ''] : ['', 'AND archived_at IS NULL'];
   return {accounts: (await client.query(`SELECT account_id AS "accountId", name, account_type AS "accountType", currency${more} FROM app.accounts WHERE owner_user_id = $1 ${which} ORDER BY lower(name), account_id`, [userId])).rows};
 };
+/** With the order the person gave each kind: only what they put there, whatever became of it since. The app sorts. */
 export const readCategories: Read = async (client, {language}, query) => {
   only(query);
   const names = language === 'th' ? 'name_th, name_en' : 'name_en, name_th';
-  return {categories: (await client.query(`
+  const {rows: orders} = await client.query('SELECT kind, category_ids AS ids FROM app.category_orders WHERE owner_user_id = app.person()'), orderOf = (kind: string) => orders.find(order => order.kind === kind)?.ids ?? [];
+  return {order: {expense: orderOf('expense'), income: orderOf('income')}, categories: (await client.query(`
     SELECT ${CATEGORY_COLUMNS}, (SELECT count(*)::int FROM app.transactions t
       WHERE t.category_id = categories.category_id AND t.voided_at IS NULL AND t.created_at > now() - interval '90 days') AS "recentCount"
     FROM app.categories ORDER BY kind, sort_order, lower(coalesce(${names})), category_id`)).rows};
+};
+
+/**
+ * The merchants the person wrote down, the last used first. One written in capitals or not is the same, in the spelling of
+ * its latest day, whatever was corrected since. How often, also in each category, covers the last twelve months.
+ */
+export const readMerchants: Read = async (client, _user, query) => {
+  only(query);
+  return {merchants: (await client.query(`
+    WITH own AS (
+      SELECT lower(merchant) AS key, merchant, category_id, occurred_on, created_at, occurred_on > (now() AT TIME ZONE 'UTC')::date - interval '12 months' AS recent
+      FROM app.transactions WHERE owner_user_id = app.person() AND voided_at IS NULL AND merchant IS NOT NULL
+    )
+    SELECT (array_agg(merchant ORDER BY occurred_on DESC, created_at DESC))[1] AS name, to_char(max(occurred_on), 'YYYY-MM-DD') AS "lastOn", count(*) FILTER (WHERE recent)::int AS count,
+      (SELECT coalesce(json_agg(json_build_object('categoryId', category_id, 'count', n) ORDER BY n DESC, category_id), '[]') FROM (SELECT category_id, count(*) AS n FROM own o WHERE o.key = own.key AND recent GROUP BY category_id) each) AS categories
+    FROM own GROUP BY key ORDER BY max(occurred_on) DESC, max(created_at) DESC, key LIMIT 300`)).rows};
 };
 
 /** The parts of the address after "?", each at most once and only these. */

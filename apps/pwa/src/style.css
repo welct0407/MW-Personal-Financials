@@ -44,9 +44,9 @@ footer { color: var(--label-secondary); font-size: var(--type-footnote); text-al
 .topbar h1 { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .topbar-actions { display: flex; flex: none; align-items: center; gap: 8px; min-height: 44px; }
 nav { border: 1px solid var(--glass-line); background: var(--bar-bg); }
-nav a { display: flex; align-items: center; min-width: 0; min-height: 44px; color: var(--label); text-decoration: none; }
+nav :is(a, button) { display: flex; align-items: center; min-width: 0; min-height: 44px; color: var(--label); text-decoration: none; }
 nav a[aria-current] { color: var(--tint); font-weight: 600; }
-nav svg { flex: none; width: 24px; height: 24px; fill: currentColor; fill-rule: evenodd; }
+nav svg:not(.icon) { flex: none; width: 24px; height: 24px; fill: currentColor; fill-rule: evenodd; }
 .icon { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon:is(.icon-next, .icon-choose) { width: 18px; height: 18px; color: var(--label-tertiary); }
 .round-button { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--glass-line); border-radius: 50%; background: var(--bar-bg); box-shadow: var(--glass-float-edge), var(--glass-float-shadow); color: var(--tint); cursor: pointer; }
@@ -81,7 +81,7 @@ nav svg { flex: none; width: 24px; height: 24px; fill: currentColor; fill-rule: 
 /* A short name still fits beside its label. */
 .field > input { flex-basis: 4rem; }
 /* With room for the clear button beside both, else the button would go below by itself. */
-.field:not(.wide) > input:has(+ .clear-button) { flex-basis: 6.4rem; }
+.field > input:has(+ .clear-button) { flex-basis: 6.4rem; }
 .field > select { appearance: none; padding-right: 26px; text-align: right; text-align-last: right; text-overflow: ellipsis; cursor: pointer; }
 .field > select + .icon { margin-left: -30px; pointer-events: none; }
 .field > select:disabled { opacity: 1; color: var(--label-secondary); }
@@ -182,10 +182,10 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
   /* Only one of the two titles is seen at a time: the bar's once the large one has scrolled under the bar. */
   .app:not([data-title-collapsed]) .topbar h1, .app[data-title-collapsed] .large-title { opacity: 0; }
 
-  /* The floating capsule, with a pill behind the current tab (--i, set in App.tsx). */
+  /* The floating capsule, with a pill behind the current tab (--i, set in Shell.tsx). */
   nav {
-    --n: 4; --tab-pad: 4px; --tab-inset: 12px;
-    position: fixed; z-index: 45; left: max(var(--tab-inset), env(safe-area-inset-left)); right: calc(max(var(--tab-inset), env(safe-area-inset-right)) + var(--tab-accessory)); bottom: var(--tab-bar-bottom);
+    --n: 3; --tab-pad: 3px;
+    position: fixed; z-index: 45; left: max(var(--bar-inset), env(safe-area-inset-left)); right: max(var(--bar-inset), env(safe-area-inset-right)); bottom: var(--tab-bar-bottom);
     display: flex; height: var(--tab-bar-capsule); padding: var(--tab-pad); border-radius: calc(var(--tab-bar-capsule) / 2);
     -webkit-backdrop-filter: var(--bar-filter); backdrop-filter: var(--bar-filter); box-shadow: var(--glass-float-edge), var(--glass-float-shadow);
   }
@@ -194,16 +194,12 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
     border: 1px solid var(--glass-line); border-radius: calc(var(--tab-bar-capsule) / 2 - var(--tab-pad)); background: var(--glass-panel);
     box-shadow: var(--glass-edge), var(--glass-shadow); transform: translateX(calc(var(--i) * 100%)); pointer-events: none;
   }
-  nav a { position: relative; z-index: 1; flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 2px 6px; border-radius: calc(var(--tab-bar-capsule) / 2 - var(--tab-pad)); font-size: var(--type-tab-label); }
+  nav a { position: relative; z-index: 1; flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 2px 1px; border-radius: calc(var(--tab-bar-capsule) / 2 - var(--tab-pad)); font-size: var(--type-tab-label); }
   nav a:active { background-color: var(--glass-fill-pressed); }
   nav a:focus-visible { outline-offset: -3px; }
   /* The size leaves room to spare. Where a font is wider still, a label reaches into the gap beside it and is never cut. */
   nav a > span { line-height: 1.5; white-space: nowrap; }
 }
-@media (max-width: 430px) { nav { --tab-pad: 3px; --tab-inset: 8px; } nav a { padding: 2px 1px; } }
-@media (max-width: 380px) { nav { --tab-inset: 6px; } nav a { padding: 2px 0; } }
-@media (max-width: 360px) { nav a { font-size: var(--type-tab-label-narrow); } }
-@media (min-width: 768px) and (max-width: 1050px) { nav { left: 0; right: var(--tab-accessory); width: min(560px, 100% - 32px); margin-inline: auto; } }
 @media (max-width: 1050px) and (prefers-reduced-motion: no-preference) {
   .topbar h1, .large-title { transition: opacity 200ms ease; }
   nav::before { transition: transform .35s cubic-bezier(.3, .9, .3, 1); }
@@ -219,26 +215,64 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
   [role=status]:has(> .notice) { top: 0; }
   main { padding: 16px; padding-bottom: max(24px, env(safe-area-inset-bottom)); overflow-y: auto; }
   nav { display: flex; flex-direction: column; width: 232px; margin: 10px 0 10px 10px; padding: 4px 8px; border-radius: 26px; box-shadow: var(--glass-edge), var(--glass-shadow); overflow-y: auto; }
-  nav a { flex: none; gap: 10px; padding: 4px 14px 4px 13px; border-radius: 18px; font-size: var(--type-sidebar-label); font-weight: 500; line-height: 1.25; }
-  nav a svg { color: var(--tint); }
+  nav :is(a, button) { flex: none; gap: 10px; padding: 4px 14px 4px 13px; border-radius: 18px; font-size: var(--type-sidebar-label); font-weight: 500; line-height: 1.25; }
+  /* Transfer is a row like the others, but it does something instead of leading somewhere. */
+  nav button { border: 0; background: none; font-family: inherit; text-align: start; cursor: pointer; }
+  nav :is(a, button) svg { color: var(--tint); }
   .content { max-width: 760px; margin-inline: auto; }
   nav a[aria-current] { background: var(--glass-panel); box-shadow: var(--glass-edge), var(--glass-shadow); }
-  nav a:focus-visible { outline-offset: -2px; }
+  nav :is(a, button):focus-visible { outline-offset: -2px; }
 }
-@media (min-width: 1051px) and (hover: hover) { nav a:not([aria-current]):hover { background: var(--glass-fill); } }
+@media (min-width: 1051px) and (hover: hover) { nav :is(a, button):not([aria-current]):hover { background: var(--glass-fill); } }
 @media (min-width: 1051px) and (prefers-contrast: more) {
   nav { border-color: var(--label-secondary); background: var(--bg-cell); box-shadow: none; }
   nav a[aria-current] { box-shadow: inset 0 0 0 1.5px var(--label); }
 }
 
+/* ---------- The two buttons that record something ---------- */
+/* In a row above the tabs, not among them: they do something, the tabs lead somewhere. */
+.adders { display: flex; gap: 6px; min-width: 0 }
+.adder { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 2px 8px; border: 1px solid var(--tint-edge); border-radius: 24px; background: var(--tint-button); color: var(--tint-on-button); font: inherit; font-size: min(var(--type-bar-title),20px); font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer }
+/* Told apart by the sign, the word and the surface: Income is the light one. */
+.adder-income { border-color: var(--tint); background: var(--tint-soft); color: var(--tint) }
+.adder:active { filter: brightness(.9) }
+.adder .icon { flex: none; width: 22px; height: 22px; stroke-width: 2.8 }
+@media (max-width:1050px) {
+  /* The tabs give up 6px of height to the second row. Everything that keeps clear of the bar uses --tab-bar-clearance: the end
+     of each screen, scroll-padding and messages. */
+  :root { --bar-inset: 12px; --adder-height: 48px; --bar-gap: 6px; --tab-bar-capsule: calc(var(--tab-bar-height) + 6px); --tab-bar-clearance: calc(var(--tab-bar-bottom) + var(--tab-bar-capsule) + var(--bar-gap) + var(--adder-height)) }
+  .adders { position: fixed; z-index: 46; left: max(var(--bar-inset),env(safe-area-inset-left)); right: max(var(--bar-inset),env(safe-area-inset-right)); bottom: calc(var(--tab-bar-bottom) + var(--tab-bar-capsule) + var(--bar-gap)); height: var(--adder-height) }
+  .adder { box-shadow: var(--glass-float-shadow) }
+}
+@media (max-width:430px) { :root { --bar-inset: 8px } }
+@media (max-width:380px) { :root { --bar-inset: 6px } }
+@media (max-width:360px) { nav a { font-size: 10px } }
+/* iPad upright: the same two rows, no wider than a thumb can cross. */
+@media (min-width:768px) and (max-width:1050px) and (min-height:501px) {
+  nav,.adders { left: 0; right: 0; width: min(560px,100% - 32px); margin-inline: auto }
+}
+/* A phone held sideways: one row, or the bar would take a third of the height. */
+@media (max-width:1050px) and (max-height:500px) and (orientation:landscape) {
+  :root { --row: min(720px,100vw - 2*max(12px,env(safe-area-inset-left),env(safe-area-inset-right))); --tab-bar-bottom: max(6px,calc(env(safe-area-inset-bottom) - 12px)); --tab-bar-capsule: 50px; --adder-height: 50px; --tab-bar-clearance: calc(var(--tab-bar-bottom) + 50px) }
+  nav { left: calc(50% - var(--row)/2); right: auto; width: calc(var(--row)*.56 - 6px); margin: 0 }
+  nav a { flex-direction: row; gap: 6px }
+  nav svg { width: 20px; height: 20px }
+  .adders { left: auto; right: calc(50% - var(--row)/2); bottom: var(--tab-bar-bottom); width: calc(var(--row)*.44); margin: 0 }
+  .adder { font-size: min(var(--type-subhead),17px) }
+}
+@media (max-width:700px) and (max-height:500px) and (orientation:landscape) { nav a { gap: 4px; font-size: min(var(--type-tab-label),12px) } }
+@media (min-width:1051px) {
+  .app { grid-template-rows: auto auto minmax(0,1fr) }
+  .app>nav { grid-row: 3 }
+  .app>main { grid-area: 2/2/4/3 }
+  .adders { grid-area: 2/1; flex-wrap: wrap; width: 232px; margin: 10px 0 0 10px }
+  .adder { flex: 1 1 auto; min-height: 48px; padding: 6px 12px; font-size: var(--type-sidebar-label) }
+  .adder .icon { width: 20px; height: 20px }
+  nav a.apart { margin-top: 12px }
+}
+@media (forced-colors:active) { .adder { border: 1px solid ButtonText } }
+
 /* ---------- Transactions and balances ---------- */
-@media (max-width:1050px) { :root { --tab-accessory: calc(var(--tab-bar-capsule) + 8px) }
-.add-button { position: fixed; z-index: 46; right: max(12px,env(safe-area-inset-right)); bottom: var(--tab-bar-bottom); width: var(--tab-bar-capsule); height: var(--tab-bar-capsule); padding: 0; border-radius: 50%; display: grid; place-items: center } }
-@media (max-width:430px) { .add-button { right: 8px } }
-@media (max-width:380px) { .add-button { right: 6px } }
-@media (min-width:768px) and (max-width:1050px) { nav { left: 0; right: 0; width: min(560px,100% - 32px - 2*var(--tab-accessory)); margin-inline: auto }
-.add-button { right: calc(50% - min(560px,100% - 32px - 2*var(--tab-accessory))/2 - var(--tab-accessory)) } }
-@media (max-width:767px) { nav { right: calc(max(var(--tab-inset),env(safe-area-inset-right)) + var(--tab-accessory)) } }
 .amount { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px var(--card-inset) }
 .amount label { flex: 0 0 auto }
 /* --chars: how many the amount has. The field moves to a line of its own before it is too narrow for them, and the vw
@@ -249,7 +283,6 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .choices label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 4px 8px; border-radius: 22px; background: var(--bg-cell); font-size: var(--type-subhead); line-height: 1.25; text-align: center; overflow-wrap: anywhere }
 .choices :is(input,select) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; font: inherit; cursor: pointer }
 .choices label:is(:has(input:checked),.chosen) { background: var(--tint-button); color: var(--tint-on-button); font-weight: 600 }
-.save-wide { width: 100%; min-height: 50px; border-radius: 25px; margin-bottom: 24px }
 .row.money { position: relative; flex-wrap: wrap }
 .row.money:not(.money-plain) { padding-right: calc(var(--card-inset) + 26px) }
 .row.money>.icon-next { position: absolute; right: var(--card-inset); top: 50%; translate: 0 -50% }
@@ -261,10 +294,7 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .fact>.figure { text-align: right }
 .fact>.figure small { display: block }
 .figure,.fact>.figure { font-size: min(1em,7.2vw); overflow-wrap: normal }
-.fact,.notice>p,.save-wide { font-size: min(var(--type-body),7.2vw) }
-@media (max-width:767px) { nav a { padding: 2px 1px } }
-@media (max-width:360px) { :root { --tab-accessory: 0px }
-.add-button { bottom: calc(var(--tab-bar-clearance) + 8px) } }
+.fact,.notice>p { font-size: min(var(--type-body),7.2vw) }
 /* All in one row or, when that is too narrow, all below each other. */
 .segments-kind { display: flex; flex-wrap: wrap }
 .segments-kind span { padding-inline: 1px }
@@ -280,7 +310,7 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .choices label:has(:focus-visible) { outline: 3px solid var(--tint); outline-offset: 2px }
 .amount-value { font-size: min(1em,6vw); flex: 1 1 max(8rem,var(--chars)*.62em + 3.2em); max-width: 100%; display: flex; align-items: center; gap: 8px; min-width: 0 }
 .amount-value input { flex: 1; width: 0; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--label); font: inherit; text-align: right; font-variant-numeric: tabular-nums }
-.field:has(>select)>label,.field.wide>label { min-width: 0 }
+.field:has(>select)>label { min-width: 0 }
 .topbar .secondary-button { font-size: var(--type-bar-title) }
 .note>span { display: block }
 .note-above { margin: 0 16px 12px }
@@ -290,7 +320,6 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .balance small { color: var(--label-secondary) }
 .show-more { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 auto 24px }
 .trouble { scroll-margin-top: 72px }
-@media (min-width:1051px) { .add-button { display: inline-grid; place-items: center; width: 44px; padding: 0; border-radius: 50% } }
 
 /* ---------- Exchange rates and estimates ---------- */
 /* A rate breaks between its two amounts, or before a code when one amount alone is too long. Never inside a number. */
@@ -377,22 +406,83 @@ a.summary:active { background: var(--fill-pressed) }
 .meter::before { background: CanvasText; forced-color-adjust: none }
 .icon-choices label:has(:checked) { outline: 3px solid Highlight } }
 
-/* ---------- Viewing another person (class "app viewing"; no nav, no "+") ---------- */
-/* DOM order: header, .viewer, main. The bar is dark on a light screen and light on a dark one, at every width. */
-.viewing { display: flex; flex-direction: column; min-height: 100dvh }
-.viewing main { flex: 1; width: 100%; padding-bottom: 24px }
-.viewing .content { width: 100%; max-width: 760px; margin-inline: auto }
-.viewer { order: 3; position: sticky; bottom: var(--tab-bar-bottom); z-index: 45; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: min(560px,100% - 24px); margin: 0 auto var(--tab-bar-bottom); padding: 8px 8px 8px 16px; border: 1px solid transparent; border-radius: 30px; background: var(--label); color: var(--bg-cell); box-shadow: var(--glass-float-shadow) }
-.viewer .icon { flex: none }
-.viewer p { flex: 1 1 7rem; min-width: 0; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25 }
-.viewer small { display: block; font-size: var(--type-subhead); font-weight: 400 }
-.viewer button { min-height: 44px; margin-left: auto; padding: 8px 20px; border: 0; border-radius: 22px; background: var(--bg-cell); color: var(--label); font: inherit; font-weight: 600; cursor: pointer }
-.viewer button:active { opacity: .8 }
-.viewer button:focus-visible { outline-color: var(--bg-cell) }
-@media (min-width:1051px) { .viewing { height: 100dvh }
-.viewing main { min-height: 0 }
-.viewer { margin-top: 12px } }
-@media (forced-colors:active) { .viewer,.viewer button { border: 1px solid ButtonText } }
+/* ---------- Default account ---------- */
+.row-text .mark { display: inline-flex; align-items: center; gap: 4px; color: var(--tint); font-weight: 600 }
+
+/* ---------- Expense form ---------- */
+/* The chips and the window use the same tile. In the window nothing is a radio: a tap chooses and closes. */
+.choices button { display: grid; place-content: center; justify-items: center; gap: 2px; min-width: 0; min-height: 64px; padding: 8px; border: 0; border-radius: 22px; background: var(--bg-cell); color: var(--label); font: inherit; font-size: var(--type-subhead); line-height: 1.25; text-align: center; overflow-wrap: anywhere; cursor: pointer }
+.choices button:is([aria-pressed=true],.chosen) { background: var(--tint-button); color: var(--tint-on-button); font-weight: 600 }
+.choices button:is([aria-pressed=true],.chosen) .icon { color: inherit }
+.choices button.more-chip { min-height: 44px; padding: 4px 8px }
+/* Grows with its text. The copy behind it gives the height, for a Safari that does not know field-sizing. */
+.note-field { display: grid; padding: 11px var(--card-inset) }
+.note-label { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px }
+.note-label>span { color: var(--label-secondary); font-variant-numeric: tabular-nums }
+.note-text { display: grid }
+.note-field :is(textarea,.note-copy) { grid-area: 1/1; min-width: 0; min-height: 3lh; max-height: 9lh; margin: 0; padding: 0; border: 0; background: none; color: var(--label); font: inherit; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; resize: none }
+.note-field textarea { overflow-y: auto }
+.note-field textarea:focus { outline: none }
+.note-field .note-copy { visibility: hidden; overflow: hidden }
+
+/* ---------- Order of the categories ---------- */
+.sorting .row { flex-wrap: nowrap; padding-right: 4px }
+.topbar-actions .secondary-button { background: var(--bg-cell) }
+/* On a small phone the largest text leaves a title no room beside the buttons, and it is whole rather than large. */
+@media (max-width:430px) {
+  .topbar:has(.topbar-actions > :is(.primary-button,.secondary-button)) :is(h1,.primary-button,.secondary-button) { font-size: min(var(--type-bar-title),18px) }
+  .sheet-bar :is(h2,button) { font-size: min(var(--type-bar-title),20px) }
+}
+.handle { display: grid; flex: none; place-items: center; width: 48px; height: 44px; margin-block: -6px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--label-secondary); touch-action: none; cursor: grab }
+.dragged { position: relative; z-index: 2; border-radius: 16px; background: var(--bg-elevated); box-shadow: 0 6px 24px rgba(0,0,0,.28) }
+.dragged .handle { cursor: grabbing }
+/* It keeps its place under the fifth row while rows pass it. */
+.split { padding: 8px var(--card-inset); background: var(--bg-grouped); color: var(--label-secondary); font-size: var(--type-footnote) }
+@media (prefers-reduced-motion:no-preference) { .moving li:not(.dragged) { transition: transform .2s } }
+
+/* ---------- The other person's app ---------- */
+/* The strip is the first row of the top bar, so it stays with it
+   and pushes the content down: it covers nothing. Dark on light and light on dark, as nothing else in the app is. */
+.viewing .topbar { flex-wrap: wrap; row-gap: 6px; padding-top: 0 }
+.viewing .topbar::before { inset: 0 0 -18px }
+.view-strip { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; box-sizing: border-box; width: 100vw; margin-inline: calc(-1*max(12px,env(safe-area-inset-left))) calc(-1*max(12px,env(safe-area-inset-right))); padding: max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left)); background: var(--label); color: var(--bg-cell); font-size: min(var(--type-subhead),22px); font-weight: 600; line-height: 1.3; text-align: center }
+.view-strip .icon { width: 1.3em; height: 1.3em }
+.view-strip span { min-width: 0; overflow-wrap: anywhere }
+.view-strip small { font: inherit; font-weight: 400 }
+/* Exit has the whole row that Expense and Income share in one's own app. */
+.adder.view-exit { border-color: transparent; background: var(--label); color: var(--bg-cell) }
+/* The strip stays in sight above the details. */
+.viewing .sheet { height: calc(100dvh - max(12px,env(safe-area-inset-top)) - 3.4rem) }
+@media (min-width:768px) { .viewing .sheet { height: min(640px,100dvh - 9rem) } }
+@media (min-width:1051px) { .view-strip { margin-inline: -16px } }
+/* Exit stays within reach while details are open: the right end of their bar. */
+.sheet-bar .adder.view-exit { flex: none; justify-self: end; width: auto; min-height: 44px; margin-left: auto; padding: 6px 16px; border-radius: 22px; font-size: min(1rem,20px) }
+
+/* Full control. Told apart from reading by the words, the pencil, the striped edge, Exit in the strip and the colour.
+   The two colours are the same in light and dark: a warning sign does not change with the look. */
+.controlling { --warn: #ffd60a; --warn-ink: #1c1c1e; --warn-edge: repeating-linear-gradient(135deg,var(--warn-ink) 0 8px,var(--warn) 8px 16px) }
+.controlling .view-strip { position: relative; flex-wrap: nowrap; justify-content: flex-start; gap: 10px; padding-bottom: 12px; background: var(--warn); color: var(--warn-ink); font-size: min(var(--type-subhead),19px); text-align: start }
+.controlling .view-strip::after,.for-person::after { content: ""; position: absolute; inset: auto 0 0; height: 6px; background: var(--warn-edge) }
+.controlling .view-strip>span { flex: 1 }
+.controlling .view-strip small { display: block; font-size: min(var(--type-footnote),17px) }
+.controlling .view-strip .icon { flex: none }
+.strip-exit { flex: none; min-width: 44px; min-height: 44px; padding: 6px 16px; border: 0; border-radius: 22px; background: var(--warn-ink); color: #fff; font: inherit; cursor: pointer }
+.strip-exit:active { opacity: .8 }
+.strip-exit:focus-visible { outline-color: var(--warn-ink) }
+/* The same sign inside every form, under its bar; it stays there while the form scrolls. */
+.for-person { position: sticky; top: 64px; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 16px 12px; background: var(--warn); color: var(--warn-ink); font-size: min(var(--type-subhead),22px); font-weight: 600; line-height: 1.3 }
+.for-person .icon { flex: none; width: 1.3em; height: 1.3em }
+@media (max-width:767px) { .controlling .sheet { height: calc(100dvh - max(12px,env(safe-area-inset-top)) - 5rem) } }
+@media (forced-colors:active) { .view-strip,.for-person { border: 1px solid } }
+
+/* The choice on opening: two lines in a button. */
+.action-sheet button small { display: block; color: var(--label-secondary); font-size: var(--type-footnote); font-weight: 400; line-height: 1.35 }
+.action-sheet button+button { border-top: .5px solid var(--separator) }
+/* Who else touched the record. */
+.history { margin-block: 8px 20px }
+
+/* A note keeps its lines. */
+.fact>.lines { white-space: pre-wrap }
 
 /* ---------- Without a connection ---------- */
 /* In the top bar on every screen, before the round buttons. A state, not a button: flat, neutral, never red. */
@@ -401,9 +491,7 @@ a.summary:active { background: var(--fill-pressed) }
 /* On the narrowest screens the title needs the room once it stands in the bar: the drawing stays, the word is only spoken. */
 @media (max-width:360px) { .app[data-title-collapsed] .offline-pill { padding-inline: 7px }
 .app[data-title-collapsed] .offline-pill>span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
-/* Under the wide Save button. */
-.save-note { margin: -8px 16px 16px; color: var(--label-secondary); font-size: var(--type-footnote); text-align: center }
-/* A waiting expense: what happened to it stands below the whole row, inside the button, so it is read with it. */
+/* A waiting entry: what happened to it stands below the whole row, inside the button, so it is read with it. */
 .waiting .row-note,.waiting .row-error { flex: 1 0 100%; padding-bottom: 0; text-align: left }
 @media (forced-colors:active) { .offline-pill { border: 1px solid CanvasText } }
 /* A screen says once that parts of it could not be loaded. */

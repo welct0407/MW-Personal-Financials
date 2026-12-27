@@ -9,7 +9,7 @@ import {Row} from './TransactionList.tsx';
 import {asTransaction, type Waiting} from './waiting.ts';
 import {type Say, useSay} from './wording.ts';
 
-/* The person's expenses that are still on this device. */
+/* The person's expenses and income that are still on this device. */
 
 /** Refused ones come first, because they need the person, and then the newest. */
 const inOrder = (entries: readonly Waiting[]) => [...entries].sort((a, b) => Number(b.state === 'refused') - Number(a.state === 'refused') || b.seq - a.seq);
@@ -25,7 +25,7 @@ export function WaitingLedger({entry: {data, labels, uid}, children}: {entry: Wa
   const ledger = useContext(LedgerContext), accountId = String(data.accountId), categoryId = String(data.categoryId), {accounts, categories} = ledger;
   return <LedgerContext value={{...ledger,
     accounts: accounts.some(item => item.accountId === accountId) ? accounts : [...accounts, {accountId, name: labels.account, accountType: 'other', currency: labels.currency, ownerUserId: uid, archivedAt: null, version: 0}],
-    categories: categories.some(item => item.categoryId === categoryId) ? categories : [...categories, {categoryId, kind: 'expense', nameEn: labels.nameEn, nameTh: labels.nameTh, icon: labels.icon, sortOrder: 0, archivedAt: null, version: 0}]}}>{children}</LedgerContext>;
+    categories: categories.some(item => item.categoryId === categoryId) ? categories : [...categories, {categoryId, kind: data.kind === 'income' ? 'income' : 'expense', nameEn: labels.nameEn, nameTh: labels.nameTh, icon: labels.icon, sortOrder: 0, archivedAt: null, version: 0}]}}>{children}</LedgerContext>;
 }
 
 /** What waits, above the transactions. Those that may have been sent are only looked at. */

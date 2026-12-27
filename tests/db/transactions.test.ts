@@ -57,7 +57,7 @@ test('an entry is saved once, listed, changed, deleted and restored, and the bal
   assert.equal(answers.filter(answer => !answer.body.replayed).length, 1);
   const {createdAt, updatedAt, ...record} = answers[0].body.record;
   assert.ok(createdAt && updatedAt);
-  assert.deepEqual(record, {transactionId: data.transactionId, kind: 'expense', ownerUserId: kimId, counterpartyUserId: null, occurredOn: day, categoryId: expense, originalCurrency: 'THB', originalAmount: 12_050, bahtAmount: 12_050, isEstimate: false, note: 'Lunch', voidedAt: null, version: 1,
+  assert.deepEqual(record, {transactionId: data.transactionId, kind: 'expense', ownerUserId: kimId, counterpartyUserId: null, occurredOn: day, categoryId: expense, originalCurrency: 'THB', originalAmount: 12_050, bahtAmount: 12_050, isEstimate: false, merchant: null, note: 'Lunch', voidedAt: null, version: 1, enteredBy: null, changedBy: null,
     entries: [{lineNo: 1, accountId: wallet, amount: -12_050}]});
   assert.equal(await count('transactions WHERE transaction_id = $1', [data.transactionId]), 1);
   assert.equal(await balanceOf(wallet), 87_950);
@@ -185,7 +185,7 @@ test('wrong, missing and foreign fields are refused by name', async () => {
     [{...good, originalAmount: '100'}, 'originalAmount'], [{...good, originalAmount: 0}, 'originalAmount'], [{...good, originalAmount: 1e12}, 'originalAmount'], [{...good, accountAmount: -100}, 'accountAmount'], [{...good, accountAmount: 0}, 'accountAmount'], [{...good, accountAmount: 99}, 'accountAmount'], [{...good, bahtAmount: 99}, 'bahtAmount'], [{...good, isEstimate: true}, 'isEstimate'],
     [{...good, originalCurrency: 'XXX'}, 'originalCurrency'], [{...good, ownerUserId: leeId}, 'data'],
     [{...good, occurredOn: '2026-02-30'}, 'occurredOn'], [{...good, occurredOn: '2026-3-1'}, 'occurredOn'], [{...good, occurredOn: '1999-12-31'}, 'occurredOn'], [{...good, occurredOn: tomorrow(2)}, 'occurredOn'],
-    [{...good, note: 'two\nlines'}, 'note'], [{...good, note: 'hid\u200Bden'}, 'note'], [{...good, note: ' '}, 'note'], [{...good, note: 'x'.repeat(201)}, 'note'],
+    [{...good, note: 'two\tcells'}, 'note'], [{...good, note: 'two\u2028lines'}, 'note'], [{...good, note: 'hid\u200Bden'}, 'note'], [{...good, note: ' '}, 'note'], [{...good, note: 'x'.repeat(201)}, 'note'],
     [move(wallet, wallet, 5), 'toAccountId'], [move(wallet, other, 5, 6), 'toAmount'], [move(wallet, other, 5, 5, {isEstimate: true}), 'isEstimate'], [{...move(wallet, yen, 5, 6), categoryId: expense}, 'categoryId'],
     [open(wallet, 0), 'accountAmount'], [{...correct(wallet, 5), accountAmount: 5}, 'accountAmount'],
   ];
@@ -232,7 +232,7 @@ test('a wrong list or hint question is refused by name', async () => {
   const cursor = (...place: unknown[]) => Buffer.from(JSON.stringify(place)).toString('base64url'), id = randomUUID();
   const cases = [['transactions?limit=0', 'limit'], ['transactions?limit=101', 'limit'], ['transactions?show=all', 'show'], ['transactions?accountId=x', 'accountId'], ['transactions?before=x', 'before'], ['transactions?includeVoided=1', 'query'], ['transactions?limit=5&limit=6', 'query'],
     [`transactions?before=${cursor('2026-02-30', '2026-01-01T00:00:00.000000Z', id)}`, 'before'], [`transactions?before=${cursor(day, '2026-01-01', id)}`, 'before'], [`transactions?before=${cursor(day, '2026-01-01T00:00:00.000000Z', "'")}`, 'before'],
-    ['rate-hint?from=THB', 'to'], ['rate-hint?from=thb&to=JPY', 'from'], ['accounts?x=1', 'query'], ['session?as=x', 'query']];
+    ['rate-hint?from=THB', 'to'], ['rate-hint?from=thb&to=JPY', 'from'], ['accounts?x=1', 'query'], ['session?x=1', 'query']];
   for (const [path, field] of cases) assert.deepEqual(said(await call(`/api/${path}`)), [400, 'invalid_request', field], path);
 });
 test('the hint is the latest exchange of the person, in either direction', async () => {
@@ -356,7 +356,7 @@ test('a transfer to the other person is one record, and each side sees its own p
   assert.deepEqual([answers.map(answer => answer.status), answers.filter(answer => !answer.body.replayed).length], [Array(4).fill(200), 1]);
   const seen = async (email: string, query = 'limit=100') => (await list(query, email)).transactions.find(item => item.transactionId === transactionId);
   const balances = async () => [await balanceOf(from), await balanceOf(savings, lee), await balanceOf(dollars, lee)];
-  const {createdAt, updatedAt, ...record} = answers[0].body.record, shared = {transactionId, kind: 'transfer', ownerUserId: kimId, counterpartyUserId: leeId, occurredOn: day, categoryId: null, originalCurrency: null, originalAmount: null, bahtAmount: null, isEstimate: true, note: 'Rent', voidedAt: null, version: 1};
+  const {createdAt, updatedAt, ...record} = answers[0].body.record, shared = {transactionId, kind: 'transfer', ownerUserId: kimId, counterpartyUserId: leeId, occurredOn: day, categoryId: null, originalCurrency: null, originalAmount: null, bahtAmount: null, isEstimate: true, merchant: null, note: 'Rent', voidedAt: null, version: 1, enteredBy: null, changedBy: null};
   assert.deepEqual(record, {...shared, entries: [{lineNo: 1, accountId: from, amount: -354_321}, {lineNo: 2, accountId: dollars, amount: 10_000, accountName: 'Lees dollars', currency: 'USD'}]});
   assert.deepEqual(await seen(kim), {createdAt, updatedAt, ...record});
   assert.deepEqual(await seen(lee), {createdAt, updatedAt, ...shared, entries: [{lineNo: 2, accountId: dollars, amount: 10_000}]});
@@ -475,7 +475,7 @@ test('only a super user opens the read-only view, and it holds only the other pe
     assert.ok(accounts.length > 2 && accounts.every(item => item.ownerUserId === whose && typeof item.balance === 'number'), path);
   }
   assert.deepEqual((await list(`as=${kimId}&accountId=${accountId}&limit=1`, lee)).transactions, (await list(`accountId=${accountId}&limit=1`)).transactions);
-  for (const path of ['session', 'rate-hint']) assert.deepEqual(said(await call(`/api/${path}?as=${kimId}`, {}, lee)), [400, 'invalid_request', 'query']);
+  assert.deepEqual(said(await call(`/api/other-accounts?as=${kimId}`, {}, lee)), [400, 'invalid_request', 'query']);
   // A change never names a person.
   const changes: [string, object, number?][] = [['account.create', account('For Kim')], ['account.update', {accountId, name: 'For Kim', accountType: 'bank'}, 1], ['account.archive', {accountId}, 1], ['account.restore', {accountId}, 1], ['transaction.create', spend(accountId, 5)]];
   for (const [operation, data, expectedVersion] of changes) {
@@ -485,7 +485,18 @@ test('only a super user opens the read-only view, and it holds only the other pe
   }
   assert.equal(await count('accounts WHERE account_id = $1 AND version = 1', [accountId]), 1);
   assert.equal(await count("accounts WHERE name = 'For Kim'"), 0);
-  const views = logged.map(line => JSON.parse(line)).filter(line => line.viewedId);
+  // The settings of that person that show in what they see, and nothing else of them.
+  const settings = (as: string, email = lee) => call(`/api/session?as=${as}`, {}, email), mine = (await call('/api/session')).body;
+  assert.deepEqual((await settings(kimId)).body, {viewing: {userId: kimId, displayName: 'Kim'}, user: {userId: kimId, displayName: 'Kim', defaultCurrency: 'THB', defaultAccountId: null, version: mine.user.version}, currencies: mine.currencies});
+  for (const [as, email] of [[leeId, kim], [leeId, lee], [randomUUID(), lee], ['x', lee], [`${kimId}&as=${kimId}`, lee]]) assert.deepEqual(said(await settings(as, email)), [404, 'not_found'], as);
+  assert.deepEqual(said(await settings(`${kimId}&x=1`)), [400, 'invalid_request', 'query']);
+  // Someone who no longer uses the app cannot be viewed, nor can anyone once the right is gone.
+  const goneId = await addPerson('gone.viewed@example.test', 'Gone', {active: false}), brief = 'brief@example.test', briefId = await addPerson(brief, 'Brief', {isSuper: true});
+  assert.deepEqual(said(await settings(goneId)), [404, 'not_found']);
+  assert.equal((await settings(kimId, brief)).status, 200);
+  await asOwner('UPDATE app.users SET is_super = false, version = version + 1 WHERE user_id = $1', [briefId]);
+  for (const path of ['session', ...viewable]) assert.deepEqual(said(await call(`/api/${path}?as=${kimId}`, {}, brief)), [404, 'not_found'], path);
+  const views = logged.map(line => JSON.parse(line)).filter(line => line.viewedId && line.viewerId !== briefId);
   assert.ok(views.length >= 4 && views.every(line => line.viewerId === leeId && line.viewedId === kimId));
 });
 test('the session names the others, whom one can view and who can look, by name only', async () => {

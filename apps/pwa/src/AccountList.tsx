@@ -29,8 +29,9 @@ export function Balance({account}: {account: Account}) {
   return <span className="row-value"><Spoken text={text} spoken={spoken}/>{word && <small>{word}</small>}</span>;
 }
 /** Each account opens its own screen, under this address. */
-export function AccountLinks({accounts, address}: {accounts: Account[]; address: string}) {
-  return <ByType accounts={accounts} row={account => <a className="row money" href={`${address}/${account.accountId}`}><span className="row-text">{account.name}</span><Balance account={account}/><Icon name="next"/></a>}/>;
+export function AccountLinks({accounts, address, marked}: {accounts: Account[]; address: string; /** The default account, where there is a choice. */ marked?: string | null}) {
+  const say = useSay();
+  return <ByType accounts={accounts} row={account => <a className="row money" href={`${address}/${account.accountId}`}><span className="row-text"><span>{account.name}</span>{account.accountId === marked && <small className="mark">{say('defaultMark')}</small>}</span><Balance account={account}/><Icon name="next"/></a>}/>;
 }
 export function BalanceCard({account}: {account: Account}) {
   const {text, spoken, word} = useLedger().balance(account), say = useSay();

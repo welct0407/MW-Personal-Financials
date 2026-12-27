@@ -8,7 +8,7 @@ import {Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {categoryName, Spoken, useLedger} from './money.tsx';
 import {FIRST_MONTH, monthLater, monthText} from './months.ts';
-import {type Saving, useSaving, useSession} from './session.tsx';
+import {type Saving, useFor, useSaving, useSession} from './session.tsx';
 import {useSay} from './wording.ts';
 
 /** A category with what is saved for it and what its field says. */
@@ -22,7 +22,7 @@ type BudgetSheetProps = {
 };
 /** Sets what is meant to be spent from a month on. Each category is a change of its own, sent one after the other. */
 export function BudgetSheet({figures, only, close, saved, ended}: BudgetSheetProps) {
-  const {language, t} = useLanguage(), say = useSay(), {read} = useSession(), {categories, toField, baht} = useLedger(), inOrder = useInOrder(), saving = useSaving(), {problem} = saving, {month} = figures, name = monthText(month, language);
+  const {language, t} = useLanguage(), say = useSay(), {read} = useSession(), {categories, toField, baht, nameOf} = useLedger(), inOrder = useInOrder(), saving = useSaving(), {problem} = saving, {month} = figures, name = monthText(month, language);
   const line = (category: Category, from: BudgetMonth): Line => {
     const {budget = null, budgetId = null, version = null, until = null} = from.categories.find(item => item.categoryId === category.categoryId) ?? {};
     return {category, budget, budgetId, version, until, newId: crypto.randomUUID(), value: budget === null ? NO_AMOUNT : toField(budget, BAHT)};
@@ -85,6 +85,8 @@ export function BudgetSheet({figures, only, close, saved, ended}: BudgetSheetPro
   const submit = () => {if (changed.length) void send(); else close()};
   // Trying again is for what was asked: to end the budget, or to save the one without an answer and then the others.
   const again: Saving = {...saving, retry: () => ending ? alone(saving.retry) : send()};
+  // Of everything in this form, one line: whose changes are among it.
+  const others = [...new Set(lines.map(({category}) => figures.categories.find(({categoryId}) => categoryId === category.categoryId)?.changedBy).filter(id => id != null))].map(nameOf).join(', ');
   const fields = <Group title={only && categoryName(lines[0].category, language)}>
     {lines.map((item, index) => {
       const id = item.category.categoryId, spent = before.figures?.categories.find(({categoryId}) => categoryId === id)?.spent ?? 0;
@@ -99,6 +101,7 @@ export function BudgetSheet({figures, only, close, saved, ended}: BudgetSheetPro
     {failed && <div className="trouble" role="alert"><p>{say('budgetsFailed')}</p></div>}
     <p className="note note-above"><span>{say('appliesFrom', {month: name})}</span><span>{say('leaveEmpty')}</span></p>
     {fields}
+    {others && <p className="note history">{say('changedBy', {name: others})}</p>}
     {only && lines[0].budget !== null && <Group><button className="row row-action row-destructive" type="button" disabled={!settled || sending} onClick={() => void end()}>{say('endBudget', {month: name})}</button></Group>}
   </Sheet>;
 }
@@ -128,9 +131,9 @@ function BudgetField({line: {category, value}, label, first, before, later, trou
 
 /** Says that a budget has ended and offers to undo it: from the same month on it is again what it was. */
 export function BudgetEnded({budget: {budgetId, month, version}, amount, restored}: {budget: Budget; amount: number; restored: () => void}) {
-  const {language, t} = useLanguage(), say = useSay(), saving = useSaving();
+  const {language, t} = useLanguage(), say = useSay(), saving = useSaving(), about = useFor();
   return <div className="card notice">
-    <p>{say('budgetEnded', {month: monthText(month, language)})}</p>
+    <p>{about(say('budgetEnded', {month: monthText(month, language)}))}</p>
     {!saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save({operation: 'budget.update', data: {budgetId, amount}, expectedVersion: version}, () => leaveControl(restored))}>{t('Undo', 'เลิกทำ')}</button>}
     <Trouble saving={saving}/>
   </div>;

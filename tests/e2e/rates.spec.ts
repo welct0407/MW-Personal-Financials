@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addAccount, balance, brokenAmounts, done, onlyCancel, open, other, press, row, sheet, status, title} from './ledger.ts';
+import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, onlyCancel, open, openWallet, other, press, row, sheet, status, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, test, unique} from './people.ts';
 import {month, seed} from './seed.ts';
 
@@ -13,8 +13,7 @@ const daysAgo = (days: number) => {const day = new Date(); day.setDate(day.getDa
 const baht = (page: Page) => sheet(page).getByLabel('Equals in Baht'), notice = (page: Page) => page.getByRole('main').locator('[role=status]:not(dialog *)').filter({hasText: /./});
 /** The visible text of a rate, without what a screen reader hears. */
 const rate = (page: Page, text: string) => page.locator('li .rate').filter({hasText: text});
-/** The sheet of a rate has Save at the top and at the end. */
-const saveIt = (page: Page) => sheet(page).locator('.save-wide').click();
+const saveIt = (page: Page) => sheet(page).locator('[type=submit]').click();
 async function addRate(page: Page, code: string, foreign: string, value: string, day?: string) {
   await page.getByRole('button', {name: 'Add Rate'}).first().click();
   await sheet(page).getByRole('combobox', {name: 'Currency'}).selectOption(code);
@@ -44,11 +43,10 @@ test('a rate estimates an expense, which is confirmed in one step, and values an
   await open(page, alex, 'accounts', [boss], [code]);
   await addAccount(page, bank);
   await addAccount(page, purse, {type: 'Cash', currency: code, opening: '45300'});
-  await page.getByRole('link', {name: 'Settings'}).click();
+  await goTo(page, 'Settings');
   await page.getByRole('link', {name: 'Exchange Rates'}).click();
   await expect(title(page)).toHaveText('Exchange Rates');
   await expect(page.getByRole('heading', {name: 'No Rates'})).toBeVisible();
-  await expect(page.getByRole('button', {name: 'Add Transaction'})).toHaveCount(0);
   await page.getByRole('banner').getByRole('button', {name: 'Add Rate'}).click();
   await expect(baht(page)).toBeFocused();
   await expect(baht(page)).toHaveAttribute('inputmode', 'numeric');
@@ -101,7 +99,7 @@ test('a rate estimates an expense, which is confirmed in one step, and values an
   await expect(way).toHaveCount(0);
 
   // The account in the other currency says what it is worth and by which rate.
-  await page.getByRole('link', {name: 'Accounts'}).click();
+  await goTo(page, 'Accounts');
   await row(page, purse).getByRole('link').click();
   const card = page.locator('.balance');
   await expect(card).toContainText(`45,300 ${code}`);
@@ -136,13 +134,18 @@ test('a rate estimates an expense, which is confirmed in one step, and values an
   // In the view: the value and its rate, and nothing to change either with.
   await other(page, async viewer => {
     await open(viewer, boss, 'settings', [alex], [code]);
-    await viewer.getByRole('button', {name: `View ${alex.name}’s Accounts`}).click();
-    await viewer.getByRole('radio', {name: 'Accounts'}).click();
+    await openWallet(viewer, alex);
+    await viewer.goto('/#view/accounts');
     await row(viewer, purse).getByRole('link').click();
     await expect(viewer.locator('.balance')).toContainText('About 10,872 THB');
     await expect(viewer.locator('.balance')).toContainText(`With 1,000 ${code} = 240 THB`);
-    await expect(viewer.getByRole('button')).toHaveText(['Exit']);
-    for (const screen of ['rates', 'estimates']) await expect(viewer.locator(`a[href="#${screen}"]`)).toHaveCount(0);
+    // The records of the account can be read; there is no other button.
+    await expect(viewer.locator('main button:not(.money)')).toHaveCount(0);
+    for (const screen of ['rates', 'estimates']) {
+      await viewer.goto(`/#view/${screen}`);
+      await expect(viewer.getByRole('main').getByRole('button')).toHaveCount(0);
+      await expect(viewer.getByRole('banner').getByRole('button')).toHaveCount(0);
+    }
   });
 });
 
@@ -444,7 +447,7 @@ test('without the rates everything else works, and they are asked for again', as
   await balance(page, bank).toContainText('−236 THB');
   await spend(page, code, '2000', bank);
   await expect(sheet(page).getByLabel(`Charged to ${bank}`)).toHaveValue('471');
-  await expect(sheet(page)).toContainText(`Based on your last ${code} entry.`);
+  await expect(sheet(page)).toContainText(`Based on the last ${code} entry.`);
   await press(page, `Save 2,000 ${code}`);
   await done(page);
   await page.goto('/#rates');
@@ -491,7 +494,7 @@ for (const language of ['en', 'th'] as const) {
       expect(texts.filter(text => /\d[.,]\d{1,2}(?!\d)\s?(THB|Thai baht|บาท|$)/.test(text) && !allowed.includes(text) && !/^\d+\.\d+\.\d+$/.test(text)), where).toEqual([]);
     };
     const account = async (on: Page, name: string, type: string, currency: string, opening: string) => {
-      await on.getByRole('main').getByRole('button').last().click();
+      await on.locator('.topbar-actions .round-button').click();
       await on.locator('dialog input').first().fill(name);
       await on.locator('dialog select').first().selectOption(type);
       await on.locator('dialog select').nth(1).selectOption(currency);
@@ -500,12 +503,11 @@ for (const language of ['en', 'th'] as const) {
       await done(on);
     };
     const entry = async (kind: number, amount: string, fill?: () => Promise<void>) => {
-      await page.locator('.add-button').click();
-      await sheet(page).locator('.segments-kind input').nth(kind).click();
+      if (kind < 2) await page.locator('.adder').nth(kind).click(); else await addTransfer(page, language === 'en' ? 'Transfer' : 'โอน', language === 'en' ? 'More' : 'เพิ่มเติม');
       await sheet(page).locator('.amount input').fill(amount);
       await fill?.();
       if (kind < 2) await sheet(page).locator('.choices input').first().click();
-      await sheet(page).locator('.save-wide').click();
+      await sheet(page).locator('[type=submit]').click();
       await done(page);
     };
     await other(page, async samsPage => {await open(samsPage, sam, 'accounts', [alex]); await account(samsPage, 'Jar', 'bank', 'THB', '77.77')});
@@ -520,7 +522,7 @@ for (const language of ['en', 'th'] as const) {
     await sheet(page).locator('select').selectOption(code);
     await sheet(page).locator('.amount-value input').nth(1).fill('3625');
     await whole('add rate');
-    await sheet(page).locator('.save-wide').click();
+    await sheet(page).locator('[type=submit]').click();
     await done(page);
     await whole('rates');
     await page.goto('/#accounts');
@@ -584,14 +586,14 @@ for (const language of ['en', 'th'] as const) {
     await main.getByRole('listitem').getByRole('link').filter({hasText: 'Dust'}).click();
     await expect(page.locator('.balance')).toHaveText(/^\D+0 THB0 (Thai baht|บาทไทย)$/);
     await main.getByRole('listitem').getByRole('button').click();
-    await expect(sheet(page).locator('.save-wide')).toContainText('0.30 THB');
+    await expect(sheet(page).locator('[type=submit]')).toHaveAccessibleName(/ 0\.30 THB$/);
     await sheet(page).locator('.sheet-cancel').click();
     await done(page);
     await main.locator('.row-action').last().click();
     await expect(sheet(page)).toContainText('0.30 THB');
     await sheet(page).locator('.amount-value input, .amount input').fill('0.70');
     await expect(sheet(page)).toContainText('0.40 THB');
-    await expect(sheet(page).locator('.save-wide')).toContainText('0.70 THB');
+    await expect(sheet(page).locator('[type=submit]')).toHaveAccessibleName(/ 0\.70 THB$/);
     await sheet(page).locator('.sheet-cancel').click();
     await page.locator('.action-sheet-destructive').click();
     await done(page);
@@ -600,8 +602,7 @@ for (const language of ['en', 'th'] as const) {
     await done(page);
     await expect(title(page)).toHaveText(/^(Accounts|บัญชี)$/);
     await seed(sam, async at => {const jar = await at.account('Tin'); await at.budget(month(-1), 12_300); await at.spend(jar, 4_567, `${month()}-01`)});
-    await page.goto('/#settings');
-    await main.locator(`#view-${sam.userId}`).click();
+    await openWallet(page, sam);
     await expect(main.locator('.summary')).toHaveCount(2);
     await expect(main.locator('.summary').first()).toContainText('53 THB');
     await expect(main.locator('.summary').last()).toContainText('46 THB');
@@ -615,12 +616,12 @@ for (const language of ['en', 'th'] as const) {
     await expect(main).toContainText('98 THB');
     await whole('view');
     await row(page, 'Jar').getByRole('link').click();
-    await expect(main.locator('.money-plain').first()).toBeVisible();
+    await expect(main.locator('li button.money').first()).toBeVisible();
     await whole('account in the view');
     await page.goto('/#view/transactions');
-    await expect(main.locator('.money-plain').first()).toBeVisible();
+    await expect(main.locator('li button.money').first()).toBeVisible();
     await whole('transactions in the view');
-    await page.locator('.viewer button').click();
+    await page.locator('.view-exit').click();
     // What Sam received opens for reading.
     await other(page, async samsPage => {
       await open(samsPage, sam, 'transactions', [alex]);
@@ -647,13 +648,14 @@ for (const language of ['en', 'th'] as const) {
     const fits = async (where: string) => {
       for (const [width, size] of [[320, ''], [320, '212.5%'], [375, ''], [375, '212.5%'], [440, '150%'], [440, '212.5%'], [820, '212.5%'], [1180, '212.5%']] as const) {
         await page.setViewportSize({width, height: 750});
+        await drawn(page);
         await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
         const at = `${where}, ${width} px, text ${size || '100%'}`;
         expect(await brokenAmounts(page, [code, whole]), at).toEqual({found: true, broken: []});
         expect(await page.evaluate(() => {
           const front = document.querySelector('dialog:modal') ?? document.body;
           const small = [...front.querySelectorAll('button, a, select, input[type=text]')].filter(node => node.checkVisibility() && !node.closest('footer')).filter(node => {const {width, height} = node.getBoundingClientRect(); return width < 43.9 || height < 43.9}).map(node => node.textContent);
-          const cut = [...front.querySelectorAll('.row-text, .row-value, .save-wide, .note, label, .secondary-button')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
+          const cut = [...front.querySelectorAll('.row-text, .row-value, .choices button, .adder, .note, label, .secondary-button')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
           return {wide: [document.documentElement, front].some(node => node.scrollWidth > node.clientWidth), small, cut};
         }), at).toEqual({wide: false, small: [], cut: []});
       }
@@ -677,7 +679,7 @@ for (const language of ['en', 'th'] as const) {
     await expect(page.locator('.balance .about')).toContainText('−90,071,992,547,410 THB');
     await fits('account');
     // In the expense: an old rate with its note, and the one that is being added.
-    await page.locator('.add-button').click();
+    await page.locator('.adder').first().click();
     await sheet(page).locator('.chooses select').selectOption('THB');
     await sheet(page).locator('.amount input').fill('9999999999');
     await sheet(page).locator('.rows .row-action').click();

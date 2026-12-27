@@ -24,7 +24,7 @@ test('many first requests at once tie the person to one Google identity, once', 
   const answers = await Promise.all(Array.from({length: 6}, () => call('/api/session')));
   for (const {status, body} of answers) {
     assert.equal(status, 200);
-    assert.deepEqual(body.user, {userId: alexId, displayName: 'Alex', email: alex, defaultCurrency: 'THB', language: 'en', isSuper: false, version: 2});
+    assert.deepEqual(body.user, {userId: alexId, displayName: 'Alex', email: alex, defaultCurrency: 'THB', defaultAccountId: null, language: 'en', isSuper: false, version: 2});
   }
   assert.deepEqual(answers[0].body.currencies[0], {code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย'});
   assert.equal(await count("audit_log WHERE record_id = $1 AND action = 'update' AND user_id = $1", [alexId]), 1);
@@ -180,7 +180,7 @@ test('settings belong to the signed-in person and are kept', async () => {
   const {body} = await run('settings.update', {defaultCurrency: 'JPY'}, version);
   assert.deepEqual([body.record.defaultCurrency, body.record.language, body.record.version], ['JPY', 'en', version + 1]);
   assert.equal((await run('settings.update', {language: 'th'}, version + 1)).body.record.defaultCurrency, 'JPY');
-  assert.deepEqual((await call('/api/session')).body.user, {userId: alexId, displayName: 'Alex', email: alex, defaultCurrency: 'JPY', language: 'th', isSuper: false, version: version + 2});
+  assert.deepEqual((await call('/api/session')).body.user, {userId: alexId, displayName: 'Alex', email: alex, defaultCurrency: 'JPY', defaultAccountId: null, language: 'th', isSuper: false, version: version + 2});
   assert.equal((await call('/api/session', {}, sam)).body.user.defaultCurrency, 'THB');
 });
 test('the same request sent many times at once makes one change and one stored result', async () => {
@@ -312,12 +312,12 @@ test('badly formed requests are refused with the field', async () => {
   assert.equal((await post([])).body.field, 'body');
   assert.equal(await count('accounts WHERE account_id = $1', [good.accountId]), 0);
 });
-test('the body must be JSON of at most 16 KiB, and other routes do not exist', async () => {
+test('the body must be JSON of at most 32 KiB, and other routes do not exist', async () => {
   const send = (body: string, type = 'application/json') => call('/api/commands', {method: 'POST', headers: {'content-type': type}, body});
   assert.equal((await send('{}', 'text/plain')).status, 415);
   assert.equal((await send('{')).body.field, 'body');
-  assert.equal((await send(' '.repeat(16 * 1024 - 2) + '{}')).body.field, 'requestId');
-  const large = await send(' '.repeat(16 * 1024 - 1) + '{}');
+  assert.equal((await send(' '.repeat(32 * 1024 - 2) + '{}')).body.field, 'requestId');
+  const large = await send(' '.repeat(32 * 1024 - 1) + '{}');
   assert.deepEqual([large.status, large.body.code], [413, 'body_too_large']);
   assert.equal((await call('/api/commands')).status, 404);
   assert.equal((await call('/api/accounts', {method: 'DELETE'})).status, 404);

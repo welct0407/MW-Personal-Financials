@@ -2,34 +2,43 @@ import {Fragment, useId, useState} from 'react';
 import type {Category, Kind} from './api.ts';
 import {ArchivedGroup, ArchivedNotice, archiving} from './archive.tsx';
 import {Sheet} from './dialogs.tsx';
-import {cleanName, Group, Segments, SwitchRow, TextField, Trouble} from './fields.tsx';
+import {Group, Segments, SwitchRow, TextField, Trouble} from './fields.tsx';
 import {type CategoryIcon, iconGroups} from './category-icons.ts';
 import {Drawing, Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {categoryName} from './money.tsx';
+import {CHIPS, splits} from './choices.ts';
+import {categoryName, useCategories} from './money.tsx';
+import {SortList} from './SortList.tsx';
 import {problemText, useSaving, useSession} from './session.tsx';
+import {cleanName} from './typed.ts';
 import {useSay} from './wording.ts';
 
-export function Categories({adding, setAdding}: {adding: boolean; setAdding: (adding: boolean) => void}) {
-  const {language, t} = useLanguage(), say = useSay();
-  const {categories} = useSession();
+type CategoriesProps = {adding: boolean; setAdding: (adding: boolean) => void; /** The person is putting them in order. */ sorting: boolean; sort: (kind: Kind, categoryIds: string[]) => void};
+/** One list for everybody, in the order of the person whose app this is. */
+export function Categories({adding, setAdding, sorting, sort}: CategoriesProps) {
+  const {language, t} = useLanguage(), say = useSay(), {send} = useSession();
   const [kind, setKind] = useState<Kind>('expense');
   const [editing, setEditing] = useState<Category | null>(null), [archived, setArchived] = useState<Category | null>(null), [showArchived, setShowArchived] = useState(false);
   const name = (category: Category) => categoryName(category, language);
   /** The name in the other language, when the first one is not already it. */
   const other = ({nameEn, nameTh}: Category) => nameEn && nameTh ? <span lang={language === 'th' ? 'en' : 'th'}>{language === 'th' ? nameEn : nameTh}</span> : null;
-  const sorted = categories.filter(category => category.kind === kind).sort((a, b) => a.sortOrder - b.sortOrder || name(a).localeCompare(name(b), language));
+  const sorted = useCategories().filter(category => category.kind === kind);
   const live = sorted.filter(category => !category.archivedAt), old = sorted.filter(category => category.archivedAt);
+  const content = (category: Category) => <><Tile category={category.icon}/><span className="row-text"><span>{name(category)}</span><small>{other(category)}</small></span></>;
+  // It is about the last change, not about the order.
+  if (sorting && archived) setArchived(null);
   return <>
     <ArchivedNotice item={archived} done={() => setArchived(null)}/>
     <Segments label={t('Kind', 'ชนิด')} value={kind} options={[['expense', t('Expense', 'รายจ่าย')], ['income', t('Income', 'รายรับ')]]} change={value => {setArchived(null); setKind(value)}}/>
-    <p className="note note-above">{say('categoriesShared')}</p>
-    {live.length > 0 && <Group list>{live.map(category => <li key={category.categoryId}><button className="row" type="button" onClick={() => {setArchived(null); setEditing(category)}}>
-      <Tile category={category.icon}/><span className="row-text"><span>{name(category)}</span><small>{other(category)}</small></span><Icon name="next"/>
-    </button></li>)}</Group>}
-    {!live.length && <div className="card empty-state"><h2>{t('No Categories', 'ยังไม่มีหมวดหมู่')}</h2><button className="primary-button" type="button" onClick={() => setAdding(true)}>{t('Add Category', 'เพิ่มหมวดหมู่')}</button></div>}
-    {old.length > 0 && <Group><SwitchRow label={t('Show Archived', 'แสดงหมวดหมู่ที่เก็บถาวร')} on={showArchived} change={setShowArchived}/></Group>}
-    {showArchived && old.length > 0 && <ArchivedGroup items={old} text={category => ({name: name(category), detail: other(category), tile: <Tile category={category.icon}/>})}/>}
+    <p className="note note-above">{say(send ? 'categoriesShared' : 'sharedOnly')} {say('orderOwn')}</p>
+    {sorting && live.length > 0 && <SortList key={kind} items={live.map(category => ({id: category.categoryId, name: name(category), content: content(category)}))} line={say('orderSplit')} sort={ids => sort(kind, ids)}/>}
+    {!sorting && live.length > 0 && <Group list>{live.map((category, index) => <Fragment key={category.categoryId}>
+      <li>{send ? <button className="row" type="button" onClick={() => {setArchived(null); setEditing(category)}}>{content(category)}<Icon name="next"/></button> : <div className="row">{content(category)}</div>}</li>
+      {splits(live.length) && index === CHIPS - 1 && <li className="split">{say('orderSplit')}</li>}
+    </Fragment>)}</Group>}
+    {!live.length && <div className="card empty-state"><h2>{t('No Categories', 'ยังไม่มีหมวดหมู่')}</h2>{send && <button className="primary-button" type="button" onClick={() => setAdding(true)}>{t('Add Category', 'เพิ่มหมวดหมู่')}</button>}</div>}
+    {!sorting && old.length > 0 && <Group><SwitchRow label={t('Show Archived', 'แสดงหมวดหมู่ที่เก็บถาวร')} on={showArchived} change={setShowArchived}/></Group>}
+    {!sorting && showArchived && old.length > 0 && <ArchivedGroup items={old} text={category => ({name: name(category), detail: other(category), tile: <Tile category={category.icon}/>})}/>}
     {(adding || editing) && <CategorySheet category={editing} kind={kind} close={() => {setAdding(false); setEditing(null)}} archived={setArchived}/>}
   </>;
 }
@@ -60,7 +69,7 @@ function CategorySheet({category, kind, close, archived}: {category: Category | 
     setIcon(now.icon);
   };
   const title = base ? t('Edit Category', 'แก้ไขหมวดหมู่') : kind === 'expense' ? t('Add Expense Category', 'เพิ่มหมวดหมู่รายจ่าย') : t('Add Income Category', 'เพิ่มหมวดหมู่รายรับ');
-  return <Sheet title={title} action={t('Save', 'บันทึก')} ready={(nameEn ?? nameTh) !== null && settled || saving.busy} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
+  return <Sheet shared title={title} action={t('Save', 'บันทึก')} ready={(nameEn ?? nameTh) !== null && settled || saving.busy} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
     {!inField && <Trouble saving={saving} loadLatest={latest}/>}
     <Group note={t('Enter at least one.', 'กรอกอย่างน้อยหนึ่งช่อง')}>
       <TextField label={t('English Name', 'ชื่อภาษาอังกฤษ')} value={english} maxLength={40} lang="en" first={!base} error={error('nameEn')} change={change(setEnglish)}/>

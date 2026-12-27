@@ -6,16 +6,15 @@ import {returnFocus} from './dialogs.tsx';
 import {Group} from './fields.tsx';
 import {Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {categoryName, Spoken, useLedger} from './money.tsx';
+import {categoryName, Spoken, useCategories, useLedger} from './money.tsx';
 import {OfflineHere, useAway} from './offline.tsx';
 import {AHEAD, FIRST_MONTH, monthChoices, monthLater, monthText} from './months.ts';
 import type {Watch} from './TransactionList.tsx';
 import {useSay, useSayParts, type Word} from './wording.ts';
 
-/* A month's budgets and spending, for one's own and for the view of another person. Nothing here changes anything: what can
-   be done about it is handed in. */
+/* A month's budgets and spending. Nothing here changes anything: what can be done about it is handed in. */
 
-/** The month of the signed-in person. */
+/** A month of the person whose app this is. */
 export const readMonth = (read: <T>(path: string) => Promise<T>) => (month: string) => read<BudgetMonth>(`/api/budget?${new URLSearchParams({month})}`);
 export type Reading = {ask: (month: string) => Promise<BudgetMonth>; watch: Watch};
 /** `figures` are of the month before while the next ones load, and are gone when that fails. `away`: it failed for want of a connection. */
@@ -105,9 +104,9 @@ export function MonthCard({figures, title, address, estimates, action}: {figures
   return address ? <a className="card summary" href={address}>{content}</a> : <div className="card summary">{content}</div>;
 }
 
-/** Categories in the order of the list of categories, so that each keeps its place whatever is spent. */
+/** Categories in the person's own order, so that each keeps its place whatever is spent. */
 export function useInOrder(): <T extends {categoryId: string}>(items: readonly T[]) => T[] {
-  const {language} = useLanguage(), {categories} = useLedger(), places = new Map([...categories].sort((a, b) => a.sortOrder - b.sortOrder || categoryName(a, language).localeCompare(categoryName(b, language), language)).map(({categoryId}, index) => [categoryId, index]));
+  const places = new Map(useCategories().map(({categoryId}, index) => [categoryId, index]));
   return items => [...items].sort((a, b) => (places.get(a.categoryId) ?? places.size) - (places.get(b.categoryId) ?? places.size));
 }
 /** `address` is where a category opens, before its id and the month. */
@@ -174,9 +173,9 @@ export function Budgets({month, now, reading, last, choose, address, edit, none,
 
 /** One category in one month. What it is about stands in the title; `children` are the transactions behind the figure. */
 export function CategoryMonth({categoryId, month, reading, edit, children}: {categoryId: string; month: string; reading: Reading; edit?: Edit; children: ReactNode}) {
-  const {language} = useLanguage(), {baht, categories} = useLedger(), say = useSay(), state = useMonth(month, reading), {figures} = state;
+  const {language} = useLanguage(), {baht, categories, history} = useLedger(), say = useSay(), state = useMonth(month, reading), {figures} = state;
   const found = figures?.categories.find(item => item.categoryId === categoryId), {budget = null, from = null, until = null, spent = 0} = found ?? {}, plan = budget === null ? null : standing(budget, spent);
-  const archived = Boolean(categories.find(item => item.categoryId === categoryId)?.archivedAt), short = (item: string) => monthText(item, language, 'short'), shown = shownUnits(spent, BAHT), back = baht(-spent);
+  const archived = Boolean(categories.find(item => item.categoryId === categoryId)?.archivedAt), short = (item: string) => monthText(item, language, 'short'), shown = shownUnits(spent, BAHT), back = baht(-spent), changes = found && history(found);
   return <>
     <NoFigures {...state}/>
     {figures && <>
@@ -192,6 +191,7 @@ export function CategoryMonth({categoryId, month, reading, edit, children}: {cat
         </span></div>}
         {edit && (plan || !archived) && <button className="row row-action" type="button" onClick={() => edit(figures, categoryId)}>{say(plan ? 'editBudget' : 'setBudget')}</button>}
       </Group>}
+      {changes && <p className="note history">{changes}</p>}
     </>}
     {children}
   </>;

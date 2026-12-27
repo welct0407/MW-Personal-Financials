@@ -5,7 +5,8 @@ import {returnFocus} from './dialogs.tsx';
 import {useLanguage} from './language.tsx';
 import {marks} from './money.tsx';
 import {localDay} from './months.ts';
-import {isDeleted, problemText, type Saving} from './session.tsx';
+import {isDeleted, problemText, type Saving, useSession} from './session.tsx';
+import {fitted, lengthOf} from './typed.ts';
 import {useSay} from './wording.ts';
 
 /** Rows on one card, with an optional heading above and note below. */
@@ -14,20 +15,41 @@ export function Group({title, note, noteId, list, children}: {title?: string; no
   return <section className="group">{title && <h2>{title}</h2>}<Rows className="rows">{children}</Rows>{note && <p className="note" id={noteId}>{note}</p>}</section>;
 }
 
-type TextFieldProps = {label: string; value: string; maxLength: number; error?: string | null; first?: boolean; /** The text gets all the room its label leaves. */ wide?: boolean; lang?: string; change: (value: string) => void};
+type TextFieldProps = {label: string; value: string; maxLength: number; error?: string | null; first?: boolean; lang?: string; change: (value: string) => void};
 /** A labelled row with a text field, a Clear button and, under it, what is wrong and how to fix it. */
-export function TextField({label, value, maxLength, error, first, wide, lang, change}: TextFieldProps) {
+export function TextField({label, value, maxLength, error, first, lang, change}: TextFieldProps) {
   const {t} = useLanguage();
   const id = useId(), input = useRef<HTMLInputElement>(null);
   // After a refused save, the person continues in the field that needs fixing.
   useEffect(() => {if (error) input.current?.focus()}, [error]);
-  return <div className={wide ? 'row field wide' : 'row field'}>
+  return <div className="row field">
     <label htmlFor={id}>{label}</label>
-    <input id={id} ref={input} type="text" value={value} maxLength={maxLength} autoComplete="off" lang={lang} data-first={first ? '' : undefined}
-      aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={event => change(event.target.value)}/>
+    <input id={id} ref={input} type="text" value={value} autoComplete="off" lang={lang} data-first={first ? '' : undefined}
+      aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={event => change(fitted(value, event.target.value, maxLength))}/>
     {value && <button className="clear-button" type="button" aria-label={t(`Clear ${label}`, `ล้าง${label}`)} onClick={() => {change(''); input.current?.focus()}}><Icon name="clear"/></button>}
     {error && <p className="row-error" id={`${id}-error`}>{error}</p>}
   </div>;
+}
+
+const NOTE_LENGTH = 200, NOTE_LEFT = 20;
+/** The note: a line break is a line break, and Command or Control with Return saves. It grows with its text (style.css). */
+export function NoteField({value, error, change}: {value: string; error?: string | null; change: (value: string) => void}) {
+  const say = useSay(), id = useId(), area = useRef<HTMLTextAreaElement>(null), left = NOTE_LENGTH - lengthOf(value);
+  useEffect(() => {if (error) area.current?.focus()}, [error]);
+  return <div className="note-field">
+    <div className="note-label"><label htmlFor={id}>{say('note')}</label>{left <= NOTE_LEFT && <span id={`${id}-left`}>{left}</span>}</div>
+    <div className="note-text">
+      <textarea id={id} ref={area} rows={3} value={value} autoComplete="off" aria-invalid={error ? true : undefined} aria-describedby={[error && `${id}-error`, left <= NOTE_LEFT && `${id}-left`].filter(Boolean).join(' ') || undefined}
+        onChange={event => change(fitted(value, event.target.value, NOTE_LENGTH))} onKeyDown={event => {if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {event.preventDefault(); event.currentTarget.form?.requestSubmit()}}}/>
+      <div className="note-copy" aria-hidden="true">{`${value}\u200b`}</div>
+    </div>
+    {error && <p className="row-error" id={`${id}-error`}>{error}</p>}
+  </div>;
+}
+
+/** Something to know that cannot be changed now, or not here: nothing to tap. */
+export function Shut({label, value}: {label: string; value?: string}) {
+  return <div className="row"><span className="row-text">{label}</span>{value && <span className="row-value">{value}</span>}</div>;
 }
 
 type SelectFieldProps = {label: string; value: string; placeholder?: string; options: readonly (readonly [value: string, text: string])[]; disabled?: boolean; error?: ReactNode; change: (value: string) => void};
@@ -109,7 +131,7 @@ export function DayField({label, value, change}: {label: string; value: string; 
 
 /** Why a change was not saved, beside the control it belongs to, with the one way on. */
 export function Trouble({saving, loadLatest}: {saving: Saving; loadLatest?: () => void}) {
-  const {t} = useLanguage();
+  const {t} = useLanguage(), {other} = useSession();
   const button = useRef<HTMLButtonElement>(null);
   const {problem, retry} = saving;
   const message = useRef<HTMLDivElement>(null);
@@ -119,16 +141,11 @@ export function Trouble({saving, loadLatest}: {saving: Saving; loadLatest?: () =
     if (button.current) button.current.focus({preventScroll: true}); else returnFocus();
     message.current?.scrollIntoView({block: 'nearest'});
   }, [problem]);
-  if (!problem) return null;
+  // That the other person's app has ended is said by the form itself.
+  if (!problem || other?.over) return null;
   return <div className="trouble" role="alert" ref={message}>
     <p>{problemText(problem, t)}</p>
     {problem.unknown && <button ref={button} className="secondary-button" type="button" onClick={() => void retry().then(() => returnFocus())}>{t('Try Again', 'ลองอีกครั้ง')}</button>}
     {(problem.code === 'version_conflict' || problem.code === 'budget_exists') && !isDeleted(problem) && loadLatest && <button ref={button} className="secondary-button" type="button" onClick={() => {saving.clear(); loadLatest(); returnFocus()}}>{t('Load Latest', 'โหลดข้อมูลล่าสุด')}</button>}
   </div>;
 }
-
-/**
- * Characters nobody can see come along with copied text. The API refuses them, so they are left out here. Those that also
- * build emoji stay, and the API judges them: telling the two apart needs a regular expression that older Safari cannot read.
- */
-export const cleanName = (value: string): string => value.replace(/(?![\u200D\uFE0F\u{E0020}-\u{E007F}])[\p{Cc}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]/gu, '').trim();

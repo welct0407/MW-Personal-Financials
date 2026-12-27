@@ -1,9 +1,9 @@
 import type {Person} from './api.ts';
-import {Group, Segments, SelectField, Trouble} from './fields.tsx';
+import {Group, Segments, SelectField, Shut, Trouble} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {type Language, useLanguage} from './language.tsx';
 import {useLeaving} from './leaving.tsx';
-import {type Saving, useSession} from './session.tsx';
+import {type Saving, useSaving, useSession, useTo} from './session.tsx';
 import {useSay} from './wording.ts';
 
 /** Names the row that opens a screen about someone else. */
@@ -13,10 +13,10 @@ export const rowOf = (to: 'view' | 'manage', person: Person): string => `${to}-$
  * Each choice is saved at once. While it is being saved the new choice shows; if that fails, the saved one is back.
  * `currency` and `chosen` (the language) belong to the workspace, so a save is followed up after leaving this screen.
  */
-export function Settings({currency, chosen, go}: {currency: Saving; chosen: Saving; go: (person: Person, to: 'view' | 'manage') => void}) {
+export function Settings({currency, chosen, wide, go}: {currency: Saving; chosen: Saving; /** There is no More, so the row for the view stands here. */ wide: boolean; go: (person: Person, to: 'view' | 'manage') => void}) {
   const {language, t} = useLanguage(), say = useSay();
   const {user, people, viewers, currencies, offline, waiting, signOut} = useSession();
-  const others = people.filter(person => person.canView || user.isSuper);
+  const others = people.filter(person => (person.canView && wide) || user.isSuper);
   const {ask, busy: sendingFirst, failed, question} = useLeaving({waiting, offline, send: waiting.sendNow, signOut});
   // Both settings are one record, so one is saved after the other.
   const locked = Boolean(currency.pending || chosen.pending);
@@ -39,16 +39,29 @@ export function Settings({currency, chosen, go}: {currency: Saving; chosen: Savi
         <Trouble saving={chosen}/>
       </div>}
     </Group>
-    {offline ? <Group><Shut label={t('Categories', 'หมวดหมู่')}/><Shut label={say('rates')}/></Group> : <Group><a className="row" href="#categories"><span className="row-text">{t('Categories', 'หมวดหมู่')}</span><Icon name="next"/></a><a className="row" href="#rates"><span className="row-text">{say('rates')}</span><Icon name="next"/></a></Group>}
-    {others.length > 0 && <Group title={say('viewGroup')} list>{others.flatMap(person => [person.canView && 'view' as const, user.isSuper && 'manage' as const].filter(to => to !== false).map(to =>
-      <li key={rowOf(to, person)}>{offline ? <Shut label={say(to === 'view' ? 'viewPerson' : 'managePerson', {name: person.displayName})}/> : <button className="row" type="button" id={rowOf(to, person)} onClick={() => go(person, to)}><span className="row-text"><span>{say(to === 'view' ? 'viewPerson' : 'managePerson', {name: person.displayName})}</span>{to === 'view' && <small>{say('viewNote')}</small>}</span><Icon name="next"/></button>}</li>))}</Group>}
+    <SharedLists offline={offline}/>
+    {others.length > 0 && <Group title={say('viewGroup')} list>{others.flatMap(person => [wide && person.canView && 'view' as const, user.isSuper && 'manage' as const].filter(to => to !== false).map(to =>
+      <li key={rowOf(to, person)}>{offline ? <Shut label={say(to === 'view' ? 'openWallet' : 'managePerson', {name: person.displayName})}/> : <button className="row" type="button" id={rowOf(to, person)} onClick={() => go(person, to)}><span className="row-text">{say(to === 'view' ? 'openWallet' : 'managePerson', {name: person.displayName})}</span><Icon name="next"/></button>}</li>))}</Group>}
     <Group><div className="row"><span className="row-text">{t('Version', 'เวอร์ชัน')}</span><span className="row-value">{__APP_VERSION__}</span></div></Group>
     <Group><button className="row row-action row-destructive" type="button" aria-busy={sendingFirst} onClick={ask}>{sendingFirst && <span className="spinner" aria-hidden="true"/>}{t('Sign Out', 'ออกจากระบบ')}</button>
       {failed && <div className="row"><div className="trouble" role="alert"><p>{say('notRemoved')}</p></div></div>}</Group>
     {question}
   </>;
 }
-/** A setting without a connection: what it is now, and nothing to tap. */
-function Shut({label, value}: {label: string; value?: string}) {
-  return <div className="row"><span className="row-text">{label}</span>{value && <span className="row-value">{value}</span>}</div>;
+/** The two lists that belong to everybody. */
+function SharedLists({offline}: {offline: boolean}) {
+  const {t} = useLanguage(), say = useSay(), to = useTo(), lists = [['categories', t('Categories', 'หมวดหมู่')], ['rates', say('rates')]] as const;
+  return <Group>{lists.map(([id, label]) => offline ? <Shut key={id} label={label}/> : <a className="row" key={id} href={to(id)}><span className="row-text">{label}</span><Icon name="next"/></a>)}</Group>;
+}
+/** The settings of the other person: what new entries of theirs start with, and the shared lists. Everything else is only theirs to see. */
+export function OtherSettings() {
+  const {language, t} = useLanguage(), {user, currencies, offline, send} = useSession(), saving = useSaving(), {busy, pending, problem} = saving, label = t('Default Currency', 'สกุลเงินเริ่มต้น');
+  return <>
+    <Group note={t('Used for new entries.', 'ใช้กับรายการใหม่')}>
+      {!send || (offline && !pending && !problem) ? <Shut label={label} value={user.defaultCurrency}/> : <SelectField label={label} value={(busy && pending?.data.defaultCurrency as string) || user.defaultCurrency} disabled={Boolean(pending) && !busy}
+        options={currencies.map(item => [item.code, `${item.code} · ${language === 'th' ? item.nameTh : item.nameEn}`])} error={problem && <Trouble saving={saving} loadLatest={() => {}}/>}
+        change={value => {if (!pending && value !== user.defaultCurrency) void saving.save({operation: 'settings.update', data: {defaultCurrency: value}, expectedVersion: user.version})}}/>}
+    </Group>
+    <SharedLists offline={offline}/>
+  </>;
 }

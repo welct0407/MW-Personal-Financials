@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {standing, summaryOf, toWatch} from '../../apps/pwa/src/budgets.ts';
 import type {MonthCategory} from '../../apps/pwa/src/records.ts';
 
-const item = (categoryId: string, budget: number | null, spent: number): MonthCategory => ({categoryId, budget: budget === null ? null : budget * 100, budgetId: null, version: null, from: null, until: null, spent, count: spent ? 1 : 0});
+const item = (categoryId: string, budget: number | null, spent: number): MonthCategory => ({categoryId, budget: budget === null ? null : budget * 100, budgetId: null, version: null, from: null, until: null, spent, count: spent ? 1 : 0, changedBy: null});
 const month = (...categories: MonthCategory[]) => ({month: '2026-12', categories, estimateCount: 0, totals: {budget: categories.reduce((sum, {budget}) => sum + (budget ?? 0), 0), spent: categories.reduce((sum, {spent}) => sum + spent, 0)}});
 
 test('what is left goes by the spending as it is shown, so a row always adds up', () => {

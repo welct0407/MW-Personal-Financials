@@ -64,7 +64,7 @@ test('a budget is saved once, changed and ended, by its owner only', async () =>
   assert.deepEqual([answers.map(answer => answer.status), answers.filter(answer => !answer.body.replayed).length], [Array(4).fill(200), 1]);
   const {createdAt, updatedAt, ...record} = answers[0].body.record;
   assert.ok(createdAt && updatedAt);
-  assert.deepEqual(record, {...data, version: 1});
+  assert.deepEqual(record, {...data, version: 1, changedBy: null});
   const again = randomUUID(), changed = await run('budget.update', {budgetId: data.budgetId, amount: 130_000}, 1, again);
   assert.deepEqual([changed.body.record.amount, changed.body.record.version, changed.body.record.month], [130_000, 2, '2026-05']);
   assert.equal((await run('budget.update', {budgetId: data.budgetId, amount: 130_000}, 1, again)).body.replayed, true);
@@ -122,7 +122,7 @@ test('a month counts own expenses less refunds, estimates too, and nothing else'
   // Money that someone else sends here is no spending either, and nobody else's spending is in it.
   assert.equal((await run('transaction.create', {transactionId: randomUUID(), kind: 'transfer', occurredOn: '2025-12-10', accountId: wallet, note: null, toAccountId: cash, accountAmount: 7_700, toAmount: 7_700, isEstimate: false})).status, 200);
   await spend('2025-12-10', food, 4_400);
-  const month = (at: string) => read(at, wes), line = (categoryId: string, more: object) => ({categoryId, budget: null, budgetId: null, version: null, from: null, until: null, spent: 0, count: 0, ...more});
+  const month = (at: string) => read(at, wes), line = (categoryId: string, more: object) => ({categoryId, budget: null, budgetId: null, version: null, from: null, until: null, changedBy: null, spent: 0, count: 0, ...more});
   const {categories: [first, ...none], ...rest} = await month('2025-12');
   assert.deepEqual([none, rest], [[], {month: '2025-12', totals: {budget: 600_000, spent: 430_075}, estimateCount: 1}]);
   assert.deepEqual([first.categoryId, first.budget, first.spent, first.count, first.from, first.version], [food, 600_000, 430_075, 3, '2025-12', 1]);

@@ -73,7 +73,7 @@ for (const expired of [false, true]) for (const network of ['refuses', 'hangs'] 
   // Five seconds without an answer. When nothing answers it was up to a minute, and on an iPhone more than three.
   await expect(page.locator('.offline-pill')).toBeVisible({timeout: 8_000});
   await expect(page.getByRole('button', {name: 'Sign in with Google'})).toHaveCount(0);
-  await page.getByRole('button', {name: 'Add Transaction'}).first().click();
+  await page.getByRole('button', {name: 'Add Expense'}).first().click();
   const amount = page.getByRole('dialog').getByLabel('Amount', {exact: true});
   await amount.pressSequentially('45');
   up = true;

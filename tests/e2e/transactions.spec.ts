@@ -1,6 +1,7 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addAccount, balance, brokenAmounts, done, misfits, onlyCancel, open, other, press, row, sheet, status, title} from './ledger.ts';
+import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, misfits, onlyCancel, open, openWallet, other, press, row, sheet, status, title} from './ledger.ts';
+import {seed} from './seed.ts';
 import {addPerson, expect, setSuper, test, unique} from './people.ts';
 
 // The service worker would hide the requests from page.route.
@@ -30,7 +31,7 @@ test('opening balance, expense, foreign expense, transfer and delete with Undo, 
   await expect(page.getByRole('status').getByText('Saved', {exact: true})).toBeVisible();
   await page.getByRole('link', {name: 'Transactions'}).click();
   await expect(row(page, 'Groceries')).toContainText('−1,251 THB');
-  await page.getByRole('link', {name: 'Accounts'}).click();
+  await goTo(page, 'Accounts');
   await balance(page, everyday).toContainText('8,750 THB');
 
   // A foreign expense, the first in yen: the amount in baht has to be typed.
@@ -45,11 +46,12 @@ test('opening balance, expense, foreign expense, transfer and delete with Undo, 
   await balance(page, everyday).toContainText('8,514 THB');
 
   // A transfer between the person's own accounts, and deleting it.
-  await add(page).click();
-  await sheet(page).getByRole('radio', {name: 'Transfer', exact: true}).click();
+  await addTransfer(page);
   await expect(sheet(page).getByLabel('Transfer To')).toHaveCount(0);
   await sheet(page).getByLabel('Amount Sent').pressSequentially('500');
   await press(page, 'Save 500 THB');
+  await done(page);
+  await goTo(page, 'Accounts');
   await balance(page, everyday).toContainText('8,014 THB');
   await balance(page, cash).toContainText('500 THB');
   await row(page, cash).getByRole('link').click();
@@ -92,7 +94,7 @@ test('a foreign expense is estimated from the last one, listed, and corrected la
   await spend('2000');
   await expect(charged).toHaveValue('471');
   await expect(estimate).toBeChecked();
-  await expect(sheet(page)).toContainText('Based on your last JPY entry.');
+  await expect(sheet(page)).toContainText('Based on the last JPY entry.');
   // It follows the amount until the person types it.
   await sheet(page).getByLabel('Amount', {exact: true}).press('End');
   await page.keyboard.type('0');
@@ -112,7 +114,7 @@ test('a foreign expense is estimated from the last one, listed, and corrected la
   await expect(estimate).not.toBeChecked();
   await press(page, 'Save 20,000 JPY');
   await expect(status(page, 'All amounts are confirmed.')).toBeVisible();
-  await page.getByRole('link', {name: 'Accounts'}).click();
+  await goTo(page, 'Accounts');
   await balance(page, card).toContainText('4,936 THB');
 });
 
@@ -149,42 +151,29 @@ test('each kind can be entered with the keyboard alone', async ({page, person, b
     }
     throw new Error(`Tab never reached ${name}`);
   };
-  const kinds = [['Expense', 0, true], ['Income', 1, true], ['Transfer', 2, false]] as const;
-  for (const [kind, steps, categories] of kinds) {
-    await add(page).focus();
+  for (const kind of ['Expense', 'Income', 'Transfer'] as const) {
+    const opener = kind === 'Transfer' ? page.getByRole('navigation').getByRole('button', {name: kind}) : add(page, kind);
+    await opener.focus();
     await page.keyboard.press('Enter');
     await page.keyboard.type('12');
-    await tabTo('Expense');
-    for (let step = 0; step < steps; step++) await page.keyboard.press('ArrowRight');
-    await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText(`Add ${kind}`);
-    if (categories) {
+    await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText(kind === 'Transfer' ? kind : `Add ${kind}`);
+    if (kind !== 'Transfer') {
       await tabTo(kind === 'Expense' ? 'Food' : 'Salary');
       await page.keyboard.press('Space');
     }
     await tabTo('Save 12 THB');
     await page.keyboard.press('Enter');
     await done(page);
-    await expect(add(page)).toBeFocused();
+    await expect(opener).toBeFocused();
     await expect(status(page, 'Saved 12 THB')).toBeVisible();
   }
-  // Refund is the same expense with money coming back.
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('5');
-  await tabTo('Food');
-  await page.keyboard.press('Space');
-  await tabTo('Refund');
-  await page.keyboard.press('Space');
-  await press(page, 'Save Refund 5 THB');
-  await done(page);
-  await page.getByRole('link', {name: 'Transactions'}).click();
-  await expect(row(page, 'Refund')).toContainText('+5 THB');
 });
 
 test('amounts are read as they are typed, pasted and corrected in the middle', async ({page, person}) => {
   await open(page, person);
   await addAccount(page, unique('Typed'));
   await add(page).click();
-  const amount = sheet(page).getByLabel('Amount', {exact: true}), says = (text: string) => expect(sheet(page).locator('.save-wide')).toHaveText(text);
+  const amount = sheet(page).getByLabel('Amount', {exact: true}), says = (text: string) => expect(sheet(page).locator('[type=submit]')).toHaveAccessibleName(text);
   await amount.pressSequentially('1,200');
   await expect(amount).toHaveValue('1,200');
   await says('Save 1,200 THB');
@@ -211,7 +200,7 @@ test('digits typed after the decimal mark never make an amount in yen larger', a
   await addAccount(page, tokyo, {type: 'Cash', currency: 'JPY'});
   await add(page).click();
   const amount = sheet(page).getByLabel('Amount', {exact: true}), currency = sheet(page).getByLabel('Currency of This Amount');
-  const says = (text: string) => expect(sheet(page).locator('.save-wide')).toHaveText(text);
+  const says = (text: string) => expect(sheet(page).locator('[type=submit]')).toHaveAccessibleName(text);
   await currency.selectOption('JPY');
   await amount.focus();
   // Key by key: the field sees only its own text each time.
@@ -300,6 +289,9 @@ test('what is not certain is said: a lost answer, balances that did not load, an
   const bank = unique('Unsure');
   await open(page, person);
   await addAccount(page, bank, {opening: '100'});
+  // Refunds can no longer be added in the app. The ones that there are stay, and are changed and deleted as before.
+  await seed(person, async at => at.refund(await at.named(bank), 2_000));
+  await page.reload();
   let sent = 0, balancesFail = false;
   await page.route('**/api/commands', async route => {
     if (++sent > 1) return route.continue();
@@ -307,11 +299,10 @@ test('what is not certain is said: a lost answer, balances that did not load, an
     await route.abort('connectionreset');
   });
   await page.route('**/api/accounts', route => balancesFail ? route.abort('connectionreset') : route.continue());
-  await add(page).click();
-  await page.keyboard.type('30');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
-  // A new expense would go to the waiting list (offline.spec.ts). A refund cannot.
-  await sheet(page).getByRole('switch', {name: 'Refund'}).check();
+  // A new expense or income would go to the waiting list (offline.spec.ts). A change of what is stored cannot.
+  await page.getByRole('link', {name: 'Transactions'}).click();
+  await row(page, 'Food').getByRole('button').click();
+  await sheet(page).getByLabel('Amount', {exact: true}).fill('30');
   await press(page, 'Save Refund 30 THB');
   await expect(sheet(page).getByRole('alert')).toContainText('No reply');
   balancesFail = true;
@@ -322,6 +313,7 @@ test('what is not certain is said: a lost answer, balances that did not load, an
   balancesFail = false;
   await page.getByRole('button', {name: 'Try Again'}).click();
   await expect(status(page, 'Balances could not be updated.')).toHaveCount(0);
+  await goTo(page, 'Accounts');
   await balance(page, bank).toContainText('130 THB');
   // Deleted on the person's other device while it is open here.
   await page.getByRole('link', {name: 'Transactions'}).click();
@@ -387,8 +379,7 @@ test('a transfer to the other person is recorded for both, and only its sender c
     page.on('request', request => {if (request.url().includes('/api/other-accounts')) asked.push(request.url())});
     await open(page, alex, 'accounts', [sam]);
     await addAccount(page, wallet, {opening: '1000'});
-    await add(page).click();
-    await sheet(page).getByRole('radio', {name: 'Transfer', exact: true}).click();
+    await addTransfer(page);
     await expect(sheet(page)).toContainText('A transfer needs two accounts.');
     expect(asked).toHaveLength(0);
     await sheet(page).getByRole('radio', {name: sam.name}).click();
@@ -397,8 +388,10 @@ test('a transfer to the other person is recorded for both, and only its sender c
     await sheet(page).getByLabel('Amount Sent').pressSequentially('400');
     await sheet(page).getByLabel('Note').fill('Rent');
     const save = sheet(page).getByRole('button', {name: 'Save 400 THB'});
-    await expect(save).toHaveAccessibleDescription(new RegExp(`^${sam.name} will see this transfer`));
+    await expect(save).toHaveAccessibleDescription(new RegExp(`^The transfer shows ${sam.name} its amount, date and note, but not the account it comes from.`));
     await save.click();
+    await done(page);
+    await goTo(page, 'Accounts');
     await balance(page, wallet).toContainText('600 THB');
     await page.getByRole('link', {name: 'Transactions'}).click();
     await expect(row(page, `To ${sam.name} · ${savings}`)).toContainText('−400 THB');
@@ -410,7 +403,7 @@ test('a transfer to the other person is recorded for both, and only its sender c
     await expect(row(samsPage, `From ${alex.name}`)).toContainText('+400 THB');
     const read = async () => {
       await row(samsPage, `From ${alex.name}`).getByRole('button').click();
-      await expect(sheet(samsPage)).toContainText(`Only ${alex.name} can change or delete it.`);
+      await expect(sheet(samsPage)).toContainText(`This transfer is in ${alex.name}’s records. It cannot be changed here.`);
       await expect(sheet(samsPage)).toContainText('Rent');
       await expect(sheet(samsPage).getByRole('button')).toHaveText(['Close']);
       await expect(samsPage.locator('body')).not.toContainText(wallet);
@@ -433,7 +426,7 @@ test('a transfer to the other person is recorded for both, and only its sender c
     await samsPage.getByLabel('Show').selectOption('Deleted');
     await read();
     await page.getByRole('button', {name: 'Undo'}).click();
-    await samsPage.getByRole('link', {name: 'Accounts'}).click();
+    await goTo(samsPage, 'Accounts');
     await samsPage.reload();
     await balance(samsPage, savings).toContainText('300 THB');
   });
@@ -447,8 +440,7 @@ test('the account that a transfer to someone last went to is chosen again, while
     await open(page, alex, 'accounts', [sam]);
     await addAccount(page, unique('Wallet'));
     const to = sheet(page).getByLabel('To Account'), start = async () => {
-      await add(page).click();
-      await sheet(page).getByRole('radio', {name: 'Transfer', exact: true}).click();
+      await addTransfer(page);
       await sheet(page).getByRole('radio', {name: sam.name}).click();
       await sheet(page).getByLabel('Amount Sent').pressSequentially('9');
     };
@@ -485,92 +477,6 @@ test('the account that a transfer to someone last went to is chosen again, while
 });
 
 test.describe('for a super user', () => {
-  test('the view shows what the other person sees, cannot change anything, and goes at once when the role does', async ({page}) => {
-    const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'}), purse = unique('Purse'), own = unique('Own');
-    await other(page, async samsPage => {
-      await open(samsPage, sam, 'accounts', [alex]);
-      await addAccount(samsPage, purse, {type: 'Cash', opening: '750'});
-      await add(samsPage).click();
-      await samsPage.keyboard.type('50');
-      await sheet(samsPage).getByRole('radio', {name: 'Food'}).click();
-      await press(samsPage, 'Save 50 THB');
-      await done(samsPage);
-      // Sam is told who can look, and has no way to look back.
-      await samsPage.getByRole('link', {name: 'Settings'}).click();
-      await expect(samsPage.getByText(`${alex.name} can view your transactions and balances`)).toBeVisible();
-      await expect(samsPage.getByRole('heading', {name: 'Other People'})).toHaveCount(0);
-      for (const hash of ['view', 'view/transactions', 'manage']) {
-        await samsPage.goto(`/#${hash}`);
-        await expect(samsPage).toHaveURL(/#settings$/);
-        await expect(title(samsPage)).toHaveText('Settings');
-      }
-    });
-    await open(page, alex, 'accounts', [sam]);
-    await addAccount(page, own);
-    await page.getByRole('link', {name: 'Settings'}).click();
-    const wayIn = page.getByRole('button', {name: `View ${sam.name}’s Accounts`});
-    await wayIn.click();
-    await expect(title(page)).toHaveText(`${sam.name}, Viewing ${sam.name}, read only`);
-    await expect(title(page)).toBeFocused();
-    await expect(page).toHaveTitle(`Viewing ${sam.name} · MW Wallet TEST`);
-    await expect(page).toHaveURL(/#view$/);
-    await expect(page.getByRole('navigation')).toHaveCount(0);
-    await page.getByRole('radio', {name: 'Accounts'}).click();
-    await balance(page, purse).toContainText('700 THB');
-    await expect(page.locator('body')).not.toContainText(own);
-    await expect(page.getByRole('button')).toHaveText(['Exit']);
-    await row(page, purse).getByRole('link').click();
-    await expect(row(page, 'Food')).toContainText('−50 THB');
-    await expect(page.getByRole('button')).toHaveText(['Exit']);
-    await page.goBack();
-    await page.getByRole('radio', {name: 'Transactions'}).click();
-    await expect(row(page, 'Food')).toBeVisible();
-    await expect(page.getByLabel('Show').getByRole('option')).toHaveText(['All Accounts', purse]);
-    // A reload ends in the person's own Settings, and so does Exit.
-    await page.reload();
-    await expect(title(page)).toHaveText('Settings');
-    await expect(page.locator('body')).not.toContainText(purse);
-    await wayIn.click();
-    await page.getByRole('button', {name: 'Exit'}).click();
-    await expect(wayIn).toBeFocused();
-    // A slow answer about Sam that arrives after leaving shows nothing.
-    const slow = Promise.withResolvers<void>();
-    await page.route('**/api/accounts?as=*', async route => {await slow.promise; await route.continue()});
-    await wayIn.click();
-    await expect(status(page, 'Loading')).toBeVisible();
-    await page.goBack();
-    const late = page.waitForResponse('**/api/accounts?as=*');
-    slow.resolve();
-    await late;
-    await expect(page.locator('body')).not.toContainText(purse);
-    // Nor does an answer that is about someone else, or that does not say about whom.
-    await page.unroute('**/api/accounts?as=*');
-    await page.route('**/api/accounts?as=*', async route => {const response = await route.fetch(), {accounts} = await response.json(); await route.fulfill({response, json: {accounts, viewing: {userId: alex.userId}}})});
-    await wayIn.click();
-    await expect(page.getByRole('alert')).toContainText(`Unable to load ${sam.name}’s accounts.`);
-    await expect(page.locator('body')).not.toContainText(purse);
-    await page.unroute('**/api/accounts?as=*');
-    await page.getByRole('button', {name: 'Exit'}).click();
-    // The role goes while the view is open.
-    await page.route('**/api/transactions?*', route => route.fulfill({status: 404, json: {code: 'not_found', requestId: 'x'}, headers: {'access-control-allow-origin': '*'}}));
-    await wayIn.click();
-    await page.getByRole('radio', {name: 'Accounts'}).click();
-    await balance(page, purse).toContainText('700 THB');
-    await page.getByRole('radio', {name: 'Transactions'}).click();
-    await expect(status(page, `You can no longer view ${sam.name}’s accounts.`)).toBeVisible();
-    await expect(title(page)).toHaveText('Settings');
-    await expect(page.locator('body')).not.toContainText(purse);
-    // An ended sign-in takes the view with it.
-    await wayIn.click();
-    await page.getByRole('radio', {name: 'Accounts'}).click();
-    await balance(page, purse).toContainText('700 THB');
-    await page.unroute('**/api/transactions?*');
-    await page.route('**/api/transactions?*', route => route.fulfill({status: 401, json: {code: 'session_invalid', requestId: 'x'}, headers: {'access-control-allow-origin': '*'}}));
-    await page.getByRole('radio', {name: 'Transactions'}).click();
-    await expect(page.getByRole('button', {name: 'Sign in with Google'})).toBeVisible();
-    await expect(page.locator('body')).not.toContainText(purse);
-  });
-
   test("the other person's accounts are managed without their balances", async ({page}) => {
     const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'}), jar = unique('Jar'), box = unique('Box');
     await other(page, async samsPage => {await open(samsPage, sam); await addAccount(samsPage, jar, {opening: '12345'})});
@@ -578,7 +484,15 @@ test.describe('for a super user', () => {
     await page.getByRole('button', {name: `Manage ${sam.name}’s Accounts`}).click();
     await expect(title(page)).toHaveText(`${sam.name}’s Accounts`);
     await expect(row(page, jar)).toHaveText(`${jar}THB`);
-    await expect(page.getByRole('button', {name: 'Add Transaction'})).toHaveCount(0);
+    // The two buttons add to one's own records, so they are not here, at any width. The tabs stay.
+    const size = page.viewportSize() as {width: number; height: number};
+    for (const width of [320, 820, 1180, size.width]) {
+      await page.setViewportSize({width, height: size.height});
+      await drawn(page);
+      await expect(page.getByRole('navigation')).toBeVisible();
+      for (const kind of ['Expense', 'Income'] as const) await expect(add(page, kind)).toHaveCount(0);
+      await expect(page.locator('.adders')).toHaveCount(0);
+    }
     await page.getByRole('button', {name: 'Add Account'}).click();
     await expect(sheet(page).getByRole('heading', {name: `Add Account for ${sam.name}`})).toBeVisible();
     await expect(sheet(page).getByLabel('Opening Balance')).toHaveCount(0);
@@ -592,10 +506,10 @@ test.describe('for a super user', () => {
     await page.getByRole('button', {name: 'Undo'}).click();
     await expect(row(page, box)).toBeVisible();
     // None of them became Alex's own.
-    await page.getByRole('link', {name: 'Accounts'}).click();
+    await goTo(page, 'Accounts');
     await expect(page.getByRole('heading', {name: 'No Accounts'})).toBeVisible();
     // The role goes: the next answer ends it.
-    await page.getByRole('link', {name: 'Settings'}).click();
+    await goTo(page, 'Settings');
     await page.route('**/api/other-accounts?*', route => route.fulfill({status: 404, json: {code: 'not_found', requestId: 'x'}, headers: {'access-control-allow-origin': '*'}}));
     await page.getByRole('button', {name: `Manage ${sam.name}’s Accounts`}).click();
     await expect(status(page, `You can no longer manage ${sam.name}’s accounts.`)).toBeVisible();
@@ -682,6 +596,7 @@ test('no amount, note or name is kept on the device, in an address or in the con
 
 for (const language of ['en', 'th'] as const) {
   test(`at 375 px and twice the text size nothing is cut off or too wide (${language})`, async ({page}) => {
+    test.slow();
     const alex = await addPerson(language, {called: 'Alex', isSuper: true}), sam = await addPerson(language, {called: 'Sam'}), name = 'Household savings account';
     await page.setViewportSize({width: 375, height: 750});
     await open(page, alex, 'accounts', [sam]);
@@ -697,13 +612,16 @@ for (const language of ['en', 'th'] as const) {
     await sheet(page).locator('[type=submit]').click();
     await done(page);
     await fits('accounts');
-    await page.locator('.add-button').click();
+    await page.locator('.adder').nth(1).click();
+    await fits('income');
+    await sheet(page).locator('.sheet-cancel').click();
+    await page.locator('.adder').first().click();
     await sheet(page).locator('.amount input').fill('9999999.99');
     await sheet(page).locator('.chooses select').selectOption('JPY');
     await sheet(page).locator('.amount-field input').fill('2222222.22');
     await fits('foreign expense');
     await sheet(page).locator('.choices input').first().click();
-    await sheet(page).locator('.save-wide').click();
+    await sheet(page).locator('[type=submit]').click();
     await done(page);
     await page.goto('/#transactions');
     await expect(main.getByRole('listitem').first()).toBeVisible();
@@ -714,9 +632,19 @@ for (const language of ['en', 'th'] as const) {
     await fits('account');
     await page.goto('/#settings');
     await fits('settings');
-    await main.locator(`#view-${sam.userId}`).click();
-    await expect(page.locator('.viewer')).toBeVisible();
-    await fits('view');
+    await page.goto('/#more');
+    await fits('more');
+    for (const control of [false, true]) {
+      await openWallet(page, sam, control);
+      for (const screen of ['overview', 'transactions', 'accounts', 'more', 'settings', 'categories', 'budgets']) {
+        await page.evaluate(to => {location.hash = to}, `view/${screen}`);
+        await expect(page.locator('main .connecting')).toHaveCount(0);
+        await expect(page.locator('.view-strip')).toBeVisible();
+        await fits(`${control ? 'control' : 'view'}, ${screen}`);
+      }
+      await page.locator('.view-exit, .strip-exit').click();
+      await expect(page.locator('.view-strip')).toHaveCount(0);
+    }
   });
 }
 
@@ -733,9 +661,9 @@ for (const language of ['en', 'th'] as const) {
         expect(await brokenAmounts(page), `${where}, ${width} px, text ${size || '100%'}`).toEqual({found: true, broken: []});
       }
     };
-    const field = (index: number) => sheet(page).locator('.amount-value input').nth(index), save = async () => {await sheet(page).locator('.save-wide').click(); await done(page)};
+    const field = (index: number) => sheet(page).locator('.amount-value input').nth(index), save = async () => {await sheet(page).locator('[type=submit]').click(); await done(page)};
     const make = async (on: Page, name: string, currency: string, type: string, opening: string) => {
-      await on.getByRole('main').getByRole('button').last().click();
+      await on.locator('.topbar-actions .round-button').click();
       await on.locator('dialog input').first().fill(name);
       await on.locator('dialog select').first().selectOption(type);
       await on.locator('dialog select').nth(1).selectOption(currency);
@@ -754,7 +682,7 @@ for (const language of ['en', 'th'] as const) {
     await expect(status(page, '999,999,999,999 JPY')).toBeVisible();
     await whole('accounts and the saved message');
     // A foreign expense, with every amount as large as it can be.
-    await page.locator('.add-button').click();
+    await page.locator('.adder').first().click();
     await sheet(page).locator('.chooses select').selectOption('JPY');
     await sheet(page).locator('.amount input').fill(large);
     await sheet(page).locator('.rows select').last().selectOption({label: 'Everyday · THB'});
@@ -763,8 +691,7 @@ for (const language of ['en', 'th'] as const) {
     await whole('foreign expense');
     await save();
     // A transfer to the other person in another currency.
-    await page.locator('.add-button').click();
-    await sheet(page).locator('.segments-kind input').nth(2).click();
+    await addTransfer(page, language === 'en' ? 'Transfer' : 'โอน', language === 'en' ? 'More' : 'เพิ่มเติม');
     await sheet(page).locator('.field .segments input').nth(1).click();
     await sheet(page).locator('select').first().selectOption({label: 'Everyday · THB'});
     await sheet(page).locator('.amount input').fill('9999999999.99');
@@ -793,14 +720,12 @@ for (const language of ['en', 'th'] as const) {
     await main.getByRole('switch').check();
     await expect(row(page, 'Everyday')).toContainText('10,000,000,000 THB');
     await whole('archived');
-    await page.goto('/#settings');
-    await main.locator(`#view-${sam.userId}`).click();
-    await expect(page.locator('.viewer')).toBeVisible();
-    await main.locator('.segments-kind input').nth(1).click();
+    await openWallet(page, sam);
+    await page.goto('/#view/accounts');
     await expect(main.getByRole('listitem')).toHaveCount(1);
     await whole('view');
     await main.getByRole('listitem').getByRole('link').click();
-    await expect(main.locator('.money-plain')).toHaveCount(2);
+    await expect(main.locator('li button.money')).toHaveCount(2);
     await whole('account in the view');
   });
 }

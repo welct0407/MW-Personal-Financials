@@ -18,7 +18,6 @@
   --type-caption1: calc(12rem / 17 * var(--text-scale, 1));
   --type-caption2: calc(11rem / 17 * var(--text-scale, 1));
   --type-tab-label: min(calc(12rem / 17), max(10px, 2.73vw), 20px);
-  --type-tab-label-narrow: 10.5px;
   --type-bar-title: min(calc(17rem / 17), 24px);
   --type-bar-status: calc(13rem / 17);
   --type-sidebar-label: min(calc(17rem / 17), 22px);
@@ -156,13 +155,11 @@
   :root[data-env="prod"] { --tint: #5eead4; --tint-soft: #243534; }
   :root[data-env="dev"] { --tint: #a5b4fc; --tint-soft: #2c2e39; --tint-edge: #a5b4fc; }
 }
-/* The floating tab bar: item height, capsule, its distance from the screen edge, and the space the content leaves for it.
-   --tab-accessory is the room kept at its right for a later round button. */
+/* The floating tab bar: item height, capsule, its distance from the screen edge, and the space the content leaves for it. */
 :root {
   --tab-bar-height: calc(32px + 1.5 * var(--type-tab-label));
   --tab-bar-capsule: calc(var(--tab-bar-height) + 12px);
   --tab-bar-bottom: max(12px, calc(env(safe-area-inset-bottom) - 12px));
   --tab-bar-clearance: calc(var(--tab-bar-bottom) + var(--tab-bar-capsule));
-  --tab-accessory: 0px;
 }
 @media (min-width: 768px) and (max-width: 1050px) { :root { --tab-bar-bottom: calc(16px + env(safe-area-inset-bottom)); } }

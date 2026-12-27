@@ -83,7 +83,9 @@ function Item({transaction, inAccount, tap, control}: {transaction: Transaction;
 /** `first` starts the small line. `state` stands where the second amount and the estimate do. */
 export function Row({transaction, inAccount, first: start, state}: {transaction: Transaction; inAccount?: string; first?: string; state?: string}) {
   const ledger = useLedger(), say = useSay(), {icon, title, spokenTitle, details: about, lines: [first, second]} = ledger.describe(transaction, inAccount);
-  const estimate = transaction.isEstimate ? say('estimate') : null, details = start ? [start, ...about] : about;
+  // In the list of deleted ones this is the only place that can say who else did it.
+  const deletedBy = transaction.voidedAt && transaction.changedBy ? [say('deletedBy', {name: ledger.nameOf(transaction.changedBy)})] : [];
+  const estimate = transaction.isEstimate ? say('estimate') : null, details = [...start ? [start] : [], ...about, ...deletedBy];
   return <>
     <Tile {...icon}/>
     <span className="row-text"><span>{spokenTitle ? <Spoken text={title} spoken={spokenTitle}/> : title}</span>{details.length > 0 && <small>{details.join(' · ')}</small>}</span>

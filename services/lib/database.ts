@@ -53,12 +53,12 @@ export function createDatabase(settings: Config['database'], openLink = openClou
       }
     }
   }
-  async function inTransaction<T>(mode: 'READ ONLY' | 'READ WRITE', ids: {userId?: string; viewUserId?: string; requestId?: string}, work: (client: Client) => Promise<T>): Promise<T> {
+  async function inTransaction<T>(mode: 'READ ONLY' | 'READ WRITE', ids: {userId?: string; viewUserId?: string; requestId?: string; actUserId?: string}, work: (client: Client) => Promise<T>): Promise<T> {
     const client = await connect();
     let broken = false;
     try {
       await client.query(`BEGIN ISOLATION LEVEL READ COMMITTED ${mode}`);
-      await client.query("SELECT set_config('app.user_id', $1, true), set_config('app.view_user_id', $2, true), set_config('app.request_id', $3, true)", [ids.userId ?? '', ids.viewUserId ?? '', ids.requestId ?? '']);
+      await client.query("SELECT set_config('app.user_id', $1, true), set_config('app.view_user_id', $2, true), set_config('app.request_id', $3, true), set_config('app.act_user_id', $4, true)", [ids.userId ?? '', ids.viewUserId ?? '', ids.requestId ?? '', ids.actUserId ?? '']);
       const result = await work(client);
       await client.query('COMMIT');
       return result;
@@ -74,8 +74,8 @@ export function createDatabase(settings: Config['database'], openLink = openClou
     /** For finding out who is asking. The row policies show nobody's data here. */
     beforeSignIn: <T>(work: (client: Client) => Promise<T>) => inTransaction('READ ONLY', {}, work),
     read: <T>({userId, viewUserId}: Who, work: (client: Client) => Promise<T>) => inTransaction('READ ONLY', {userId, viewUserId}, work),
-    /** Always as the person themselves; the ids also go to the audit log. */
-    write: <T>(userId: string, requestId: string | undefined, work: (client: Client) => Promise<T>) => inTransaction('READ WRITE', {userId, requestId}, work),
+    /** As the person themselves or, for a super user, as the person in `actUserId`. The ids also go to the audit log. */
+    write: <T>(userId: string, requestId: string | undefined, work: (client: Client) => Promise<T>, actUserId?: string) => inTransaction('READ WRITE', {userId, requestId, actUserId}, work),
     end: async (): Promise<void> => {
       try { await pool.end(); } finally { dialer?.close(); }
     },

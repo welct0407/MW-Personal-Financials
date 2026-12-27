@@ -7,23 +7,24 @@ import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {backTo, confirming, type Kept, withKept} from './ledger.ts';
 import {useLedger} from './money.tsx';
-import {problemText, useSaving, useSession} from './session.tsx';
+import {problemText, useFor, useSaving, useSession} from './session.tsx';
+import {DetailsSheet} from './Transactions.tsx';
 import {Days, Row, useTransactions} from './TransactionList.tsx';
 import {useSay} from './wording.ts';
 
 type Told = {saved: (record: Transaction) => void; deleted: (record: Transaction) => void; /** Takes away what was said about the last change. */ clear: () => void};
-/** The person's own estimates, to go through with a statement at hand. */
+/** The person's own estimates, to go through with a statement at hand. Where nothing can be changed they are only listed. */
 export function Estimates(told: Told) {
-  const say = useSay(), {language} = useLanguage(), {accountOf} = useLedger(), [accountId, setAccountId] = useState(''), [found, setFound] = useState<string[]>([]);
+  const {send} = useSession(), say = useSay(), {language} = useLanguage(), {accountOf} = useLedger(), [accountId, setAccountId] = useState(''), [found, setFound] = useState<string[]>([]);
   const accounts = found.map(accountOf).filter(account => account !== undefined).sort((a, b) => a.name.localeCompare(b.name, language));
   return <>
-    <p className="note note-above">{say('estimatesNote')}</p>
+    {send && <p className="note note-above">{say('estimatesNote')}</p>}
     {accounts.length > 1 && <Group><SelectField label={say('account')} value={accountId} options={[['', say('allAccounts')], ...accounts.map(account => [account.accountId, account.name] as const)]} change={id => {told.clear(); setAccountId(id)}}/></Group>}
     <EstimateList key={accountId} accountId={accountId} find={ids => setFound(known => [...new Set([...known, ...ids])])} {...told}/>
   </>;
 }
 function EstimateList({accountId, find, saved, deleted, clear}: Told & {accountId: string; find: (accounts: string[]) => void}) {
-  const {read, watch, estimateCount} = useSession(), say = useSay();
+  const {read, watch, send, estimateCount} = useSession(), say = useSay(), about = useFor();
   const list = useTransactions({ask: query => read<TransactionPage>(`/api/transactions?${query}`), watch, filter: {show: 'estimates', ...(accountId && {accountId})}});
   const [kept, setKept] = useState<ReadonlyMap<string, Kept>>(new Map()), [editing, setEditing] = useState<Transaction | null>(null);
   const items = list.items && withKept(list.items, kept), left = items?.filter(({record}) => record.isEstimate && !record.voidedAt).length ?? 0;
@@ -46,19 +47,20 @@ function EstimateList({accountId, find, saved, deleted, clear}: Told & {accountI
     keep(id, {record: after, estimate: before, undo: before && backTo(before, after.version)});
   };
   return <>
-    <p className="note note-above" role="status">{[...kept.values()].some(({record, undo}) => undo && !record.isEstimate) ? left ? say('confirmedLeft', {count: String(list.more && !accountId ? Math.max(left, estimateCount) : left)}) : say('allConfirmed')
+    <p className="note note-above" role="status">{[...kept.values()].some(({record, undo}) => undo && !record.isEstimate) ? about(left ? say('confirmedLeft', {count: String(list.more && !accountId ? Math.max(left, estimateCount) : left)}) : say('allConfirmed'))
       // Keeps the place of the line, so that the list does not move with the first one.
       : items?.length ? <span aria-hidden="true">{'\u00a0'}</span> : null}</p>
     <Days {...list} items={items?.map(({place}) => place) ?? null} empty={<div className="card empty-state"><h2>{say('noEstimates')}</h2><p>{say('noEstimatesNote')}</p></div>}
       row={({transactionId}) => {const item = items?.find(each => each.place.transactionId === transactionId); return item && <Estimate key={transactionId} item={item} keep={part => keep(transactionId, part)} clear={clear} open={() => edit(item.record)}/>}}/>
-    {editing && <EntrySheet transaction={editing} correcting={editing.isEstimate} close={() => setEditing(null)} saved={corrected}
+    {editing && !send && <DetailsSheet transaction={editing} close={() => setEditing(null)}/>}
+    {editing && send && <EntrySheet transaction={editing} correcting={editing.isEstimate} close={() => setEditing(null)} saved={corrected}
       deleted={record => {setKept(known => {const next = new Map(known); next.delete(record.transactionId); return next}); deleted(record)}}/>}
   </>;
 }
 
 /** The row opens the entry. The button beside it says that the amount is right, and then takes that back. */
 function Estimate({item: {record, undo}, keep, clear, open}: {item: Kept; keep: (part: Partial<Kept>) => void; clear: () => void; open: () => void}) {
-  const {t} = useLanguage(), say = useSay(), {describe, spoken} = useLedger(), saving = useSaving(), [undoing, setUndoing] = useState(false);
+  const {t} = useLanguage(), say = useSay(), {send} = useSession(), {describe, spoken} = useLedger(), saving = useSaving(), [undoing, setUndoing] = useState(false);
   const {title, spokenTitle, lines} = describe(record), charged = lines[lines.length - 1], gone = record.voidedAt !== null, confirmed = !record.isEstimate, change: Change | null = confirmed ? undo : confirming(record);
   const press = () => {
     if (!change || saving.pending) return;
@@ -68,7 +70,7 @@ function Estimate({item: {record, undo}, keep, clear, open}: {item: Kept; keep: 
     void saving.save(change, after => {const saved = after as Transaction; keep(confirmed ? {record: saved, undo: null} : {record: saved, estimate: record, undo: confirming(saved, false)})});
   };
   const row = <Row transaction={record}/>;
-  let below: ReactNode = <>
+  let below: ReactNode = send && <>
     {confirmed && !undoing && <p>{say('confirmed')}</p>}
     {/* Confirmed on another device: that is what was wanted here, too. */}
     {(!confirmed || undoing) && <Trouble saving={saving}/>}

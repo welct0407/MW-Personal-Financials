@@ -1,34 +1,37 @@
-import {type ReactNode, useState} from 'react';
+import {Fragment, type ReactNode, useState} from 'react';
 import type {Account, BudgetMonth, Transaction, TransactionPage} from './api.ts';
+import {BAHT} from './amount.ts';
 import {InfoSheet} from './dialogs.tsx';
+import type {EntryKind} from './EntrySheet.tsx';
 import {Group, SelectField, Trouble} from './fields.tsx';
 import type {Filter} from './ledger.ts';
 import {Icon} from './Icon.tsx';
-import {dayText, Spoken, useLedger} from './money.tsx';
-import {useSaving, useSession} from './session.tsx';
+import {categoryName, dayText, Spoken, useLedger} from './money.tsx';
+import {useSaving, useSession, useTo} from './session.tsx';
 import {TransactionList} from './TransactionList.tsx';
 import type {Waiting} from './waiting.ts';
 import {useLanguage} from './language.tsx';
-import {useSay} from './wording.ts';
+import {useSay, type Word} from './wording.ts';
 
 /** Everything that opens over the person's own screens. */
-export type Sheets = {sheet: 'entry'; transaction?: Transaction; accountId?: string} | {sheet: 'waiting'; entry: Waiting} | {sheet: 'balance'; mode: 'opening' | 'correction'; account: Account; transaction?: Transaction}
-  | {sheet: 'account'; account?: Account; hint?: string} | {sheet: 'received'; transaction: Transaction} | {sheet: 'rate'; currency: string} | {sheet: 'budgets'; figures: BudgetMonth; only?: string};
+export type Sheets = {sheet: 'entry'; kind?: EntryKind; transaction?: Transaction; accountId?: string} | {sheet: 'waiting'; entry: Waiting} | {sheet: 'balance'; mode: 'opening' | 'correction'; account: Account; transaction?: Transaction}
+  | {sheet: 'account'; account?: Account; hint?: string} | {sheet: 'received' | 'details'; transaction: Transaction} | {sheet: 'rate'; currency: string} | {sheet: 'budgets'; figures: BudgetMonth; only?: string};
 export type Open = (sheet: Sheets) => void;
 
-/** The person's own transactions. Whatever someone else recorded opens for reading only. */
+/** The transactions of the person whose app this is. Whatever someone else recorded opens for reading only, and so does everything where nothing can be changed. */
 export function OwnTransactions({filter, inAccount, open, empty}: {filter: Filter; inAccount?: string; open: Open; empty: ReactNode}) {
-  const {read, watch, user} = useSession(), {accountOf} = useLedger();
+  const {read, watch, user, send} = useSession(), {accountOf} = useLedger();
   const received = (transaction: Transaction) => transaction.ownerUserId !== user.userId;
   const tap = (transaction: Transaction) => {
     if (received(transaction)) return () => open({sheet: 'received', transaction});
     if (transaction.voidedAt) return null;
+    if (!send) return () => open({sheet: 'details', transaction});
     const {kind, entries} = transaction, account = accountOf(entries[0].accountId);
     if (kind !== 'opening' && kind !== 'adjustment') return () => open({sheet: 'entry', transaction});
     return account ? () => open({sheet: 'balance', mode: kind === 'opening' ? 'opening' : 'correction', account, transaction}) : null;
   };
   return <TransactionList ask={query => read<TransactionPage>(`/api/transactions?${query}`)} watch={watch} filter={filter} inAccount={inAccount} open={tap} empty={empty}
-    control={transaction => transaction.voidedAt && !received(transaction) ? <Restore transaction={transaction}/> : null}/>;
+    control={transaction => send && transaction.voidedAt && !received(transaction) ? <Restore transaction={transaction}/> : null}/>;
 }
 export const restoring = ({transactionId, version}: Transaction) => ({operation: 'transaction.restore', data: {transactionId}, expectedVersion: version});
 function Restore({transaction}: {transaction: Transaction}) {
@@ -42,12 +45,12 @@ function Restore({transaction}: {transaction: Transaction}) {
 /** The row that leads to the estimates, for the way back. */
 export const TO_CONFIRM = 'to-confirm';
 export function ToConfirm() {
-  const say = useSay(), {estimateCount} = useSession(), count = String(estimateCount);
-  return estimateCount > 0 && <Group><a className="row" href="#estimates" id={TO_CONFIRM}><span className="row-text"><Spoken text={say('toConfirm')} spoken={say('toConfirmSpoken', {count})}/></span><span className="row-value" aria-hidden="true">{count}</span><Icon name="next"/></a></Group>;
+  const say = useSay(), to = useTo(), {estimateCount} = useSession(), count = String(estimateCount);
+  return estimateCount > 0 && <Group><a className="row" href={to('estimates')} id={TO_CONFIRM}><span className="row-text"><Spoken text={say('toConfirm')} spoken={say('toConfirmSpoken', {count})}/></span><span className="row-value" aria-hidden="true">{count}</span><Icon name="next"/></a></Group>;
 }
 /** All transactions, or those of one account, or the deleted ones. */
 export function Transactions({open, add, children}: {open: Open; add: () => void; /** What waits to be sent stands before what is shown. */ children: ReactNode}) {
-  const say = useSay(), {accounts} = useLedger(), {language, t} = useLanguage(), [show, setShow] = useState('');
+  const say = useSay(), {accounts} = useLedger(), {send, other} = useSession(), {language, t} = useLanguage(), [show, setShow] = useState('');
   const sorted = [...accounts].sort((a, b) => Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)) || a.name.localeCompare(b.name, language));
   const filter: Filter = show === 'deleted' ? {show} : show ? {accountId: show} : {};
   return <>
@@ -55,16 +58,39 @@ export function Transactions({open, add, children}: {open: Open; add: () => void
     {!show && <ToConfirm/>}
     <Group><SelectField label={say('show')} value={show} change={setShow}
       options={[['', say('allAccounts')], ...sorted.map(account => [account.accountId, account.archivedAt ? `${account.name} · ${t('Archived', 'เก็บถาวร')}` : account.name] as const), ['deleted', say('deletedItems')]]}/></Group>
-    <OwnTransactions key={show} filter={filter} open={open} empty={<div className="card empty-state"><h2>{say(show ? 'noneHere' : 'none')}</h2>{!show && <button className="primary-button" type="button" onClick={add}>{say('addTransaction')}</button>}</div>}/>
+    <OwnTransactions key={show} filter={filter} open={open} empty={<div className="card empty-state">{other && !show ? <p>{say('viewNoTransactions', {name: other.person.displayName})}</p> : <h2>{say(show ? 'noneHere' : 'none')}</h2>}{send && !show && <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>}</div>}/>
   </>;
 }
 
 /** A transfer that someone else recorded: what the receiver may know about it, and why nothing can be changed. */
 export function ReceivedSheet({transaction, close}: {transaction: Transaction; close: () => void}) {
-  const say = useSay(), {language} = useLanguage(), {nameOf, accountOf, money} = useLedger(), name = nameOf(transaction.ownerUserId);
+  const say = useSay(), {language} = useLanguage(), {nameOf, accountOf, money} = useLedger(), {other} = useSession(), name = nameOf(transaction.ownerUserId);
   const line = transaction.entries.find(entry => entry.lineNo === 2), account = line && accountOf(line.accountId);
-  const rows = [[say('from'), name], [say('yourAccount'), account?.name], [say('amountReceived'), line && account && `${money(line.amount, account.currency)}${transaction.isEstimate ? ` · ${say('estimate')}` : ''}`], [say('date'), dayText(transaction.occurredOn, language)], [say('note'), transaction.note]];
-  return <InfoSheet title={say('receivedTitle', {name})} closeLabel={say('close')} close={close}>
-    <Group note={<><span>{say('receivedReason', {name})}</span>{transaction.isEstimate && <span>{say('receivedEstimate', {name})}</span>}</>}>{rows.filter(([, value]) => value).map(([label, value]) => <div className="row fact" key={label}><span className="row-text">{label}</span><span className={label === say('amountReceived') ? 'row-value figure' : 'row-value'}>{value}</span></div>)}</Group>
+  return <InfoSheet title={say('receivedTitle', {name})} close={close}>
+    <Group note={<><span>{say('receivedReason', {name})}</span>{transaction.isEstimate && <span>{say('receivedEstimate')}</span>}</>}>
+      <Facts rows={[['from', name], [other ? 'account' : 'yourAccount', account?.name], ['amountReceived', line && account && `${money(line.amount, account.currency)}${transaction.isEstimate ? ` · ${say('estimate')}` : ''}`], ['date', dayText(transaction.occurredOn, language)], ['note', transaction.note]]}/>
+    </Group>
   </InfoSheet>;
+}
+const DETAILS: Record<Transaction['kind'], Word> = {expense: 'detailExpense', income: 'detailIncome', refund: 'detailRefund', transfer: 'detailTransfer', opening: 'opening', adjustment: 'correction'};
+/** Everything about a transaction where nothing can be changed. What it does not have is left out. */
+export function DetailsSheet({transaction, close}: {transaction: Transaction; close: () => void}) {
+  const say = useSay(), {language} = useLanguage(), {nameOf, accountOf, money, categories, history, describe, lineText} = useLedger(), {kind, entries: [line, second], originalAmount, originalCurrency, counterpartyUserId, bahtAmount} = transaction;
+  const account = accountOf(line.accountId), currency = account?.currency ?? '', category = categories.find(item => item.categoryId === transaction.categoryId), estimate = transaction.isEstimate ? ` · ${say('estimate')}` : '', target = second && accountOf(second.accountId);
+  const into = target?.currency ?? second?.currency ?? currency, foreign = originalAmount !== null && originalCurrency !== null && originalCurrency !== currency, changes = history(transaction);
+  const amounts: Fact[] = kind === 'transfer' ? [['amountSent', money(-line.amount, currency)], ['amountReceived', second && into !== currency && `${money(second.amount, into)}${estimate}`]]
+    : kind === 'opening' || kind === 'adjustment' ? [['amount', lineText(describe(transaction).lines[0])]]
+    : [['amount', foreign ? money(originalAmount, originalCurrency) : money(Math.abs(line.amount), currency)], [kind === 'expense' ? 'charged' : 'paidInto', foreign && `${money(Math.abs(line.amount), currency)}${estimate}`], ['bahtValue', foreign && originalCurrency !== BAHT && currency !== BAHT && bahtAmount !== null && money(bahtAmount, BAHT)]];
+  const facts: Fact[] = kind === 'transfer' ? [['from', account?.name], ['transferToWho', counterpartyUserId && nameOf(counterpartyUserId)], ['toAccount', target?.name ?? second?.accountName], ...amounts]
+    : [...amounts, ['category', category && categoryName(category, language)], ['merchant', transaction.merchant], ['account', account?.name]];
+  return <InfoSheet title={say(DETAILS[kind])} close={close}>
+    <Group><Facts account={account?.name} rows={[...facts, ['date', dayText(transaction.occurredOn, language)], ['note', transaction.note]]}/></Group>
+    {changes && <p className="note history">{changes}</p>}
+  </InfoSheet>;
+}
+type Fact = [label: Word, value: string | null | undefined | false];
+const FIGURES: readonly Word[] = ['amount', 'amountSent', 'amountReceived', 'charged', 'paidInto', 'bahtValue'];
+function Facts({rows, account = ''}: {rows: readonly Fact[]; account?: string}) {
+  const say = useSay();
+  return rows.map(([label, value]) => value ? <div className="row fact" key={label}><span className="row-text">{say(label, {account})}</span><span className={FIGURES.includes(label) ? 'row-value figure' : label === 'note' ? 'row-value lines' : 'row-value'}>{value}</span></div> : <Fragment key={label}/>);
 }

@@ -80,14 +80,14 @@ refuses 'the administrator' 'permission denied for database' as "$DB_ADMIN_USER"
 refuses 'the other environment for the API' 'permission denied for database' as "$api" "$DB_PASSWORD" personal_financials_test 'SELECT 1'
 refuses 'the owner role for the API' 'permission denied' as "$api" "$DB_PASSWORD" personal_financials_dev 'SET ROLE pf_dev_owner'
 
-refuses 'a different commit' 'not at that commit' live personal_financials_dev migrate 0000000 0 4
-refuses 'a wrong present version' 'at version 0, not 3' live personal_financials_dev migrate "$commit" 3 4
-refuses 'a wrong new version' 'the newest migration is V4' live personal_financials_dev migrate "$commit" 0 3
-# The live DEV database is in use at V3, so V4 has to work on one that holds V3 data.
+refuses 'a different commit' 'not at that commit' live personal_financials_dev migrate 0000000 0 5
+refuses 'a wrong present version' 'at version 0, not 4' live personal_financials_dev migrate "$commit" 4 5
+refuses 'a wrong new version' 'the newest migration is V5' live personal_financials_dev migrate "$commit" 0 4
+# The live DEV database is in use at V4, so V5 has to work on one that holds V4 data.
 FLYWAY_PASSWORD=$DB_MIGRATOR_PASSWORD REDGATE_DISABLE_TELEMETRY=true flyway -configFiles=database/flyway.conf -url="jdbc:postgresql://$DB_HOST:$DB_PORT/personal_financials_dev?sslmode=disable" -user="$migrator" -initSql='SET ROLE pf_dev_owner' \
-  -placeholders.owner_role=pf_dev_owner -placeholders.api_role=pf_dev_api -skipCheckForUpdate -target=3 migrate >/dev/null 2>&1
-refuses 'a start from 0 at version 3' 'at version 3, not 0' live personal_financials_dev migrate "$commit" 0 4
-refuses 'a stop at version 3' 'the newest migration is V4' live personal_financials_dev migrate "$commit" 3 3
+  -placeholders.owner_role=pf_dev_owner -placeholders.api_role=pf_dev_api -skipCheckForUpdate -target=4 migrate >/dev/null 2>&1
+refuses 'a start from 0 at version 4' 'at version 4, not 0' live personal_financials_dev migrate "$commit" 0 5
+refuses 'a stop at version 4' 'the newest migration is V5' live personal_financials_dev migrate "$commit" 4 4
 
 people() { as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_dev "SET ROLE pf_dev_owner; SELECT string_agg(concat_ws(':', email, display_name, is_super, version), ' ' ORDER BY email) FROM app.users"; }
 echo '[{"email":" Alex@example.test","name":"Alex","super":true},{"email":"sam@example.test","name":"Sam","super":false}]' > "$private/people.json"
@@ -102,56 +102,46 @@ sed 's/true/false/' "$private/people.json" > "$private/new.json"; refuses 'no su
 refuses 'a file inside a repository' 'outside every repository' live personal_financials_dev people package.json
 is 'nothing changed by the refusals' "$(people)" 'alex@example.test:Alex:t:1 sam@example.test:Samantha:f:2'
 
-# What a person can have entered with V3: a yen account and its rate, an estimate, an exchange between two accounts and a
-# deleted entry. Of the starting categories one is renamed, one gets another Thai name only, one is archived and one comes
-# back from that; one more is added, under a first name that has become free.
+# What a person can have entered with V4: a yen account and its rate, an estimate, an exchange between two accounts, a
+# correction, a deleted entry, a changed and an added category and a budget.
 person=$(as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_dev "SET ROLE pf_dev_owner; SELECT user_id FROM app.users WHERE email = 'sam@example.test'")
 as_sam() { as "$api" "$DB_PASSWORD" personal_financials_dev "SET app.user_id = '$person'; $1"; }
 as_sam "
   INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by) SELECT ('00000000-0000-4000-8000-00000000000' || n)::uuid, 'Account ' || n, 'bank', c, '$person', '$person', '$person' FROM (VALUES (1, 'THB'), (2, 'JPY')) AS a (n, c);
   INSERT INTO app.transactions (transaction_id, owner_user_id, kind, occurred_on, category_id, original_currency, original_amount, baht_amount, is_estimate, created_by, updated_by)
     SELECT ('10000000-0000-4000-8000-00000000000' || n)::uuid, '$person', k, '2026-01-05', CASE WHEN k = 'expense' THEN (SELECT category_id FROM app.categories WHERE kind = 'expense' ORDER BY sort_order LIMIT 1) END, c, o, b, e, '$person', '$person'
-    FROM (VALUES (1, 'expense', 'JPY', 1200, 28260, true), (2, 'transfer', NULL, NULL::bigint, NULL::bigint, false), (3, 'expense', 'THB', 500, 500, false)) AS t (n, k, c, o, b, e);
+    FROM (VALUES (1, 'expense', 'JPY', 1200, 28260, true), (2, 'transfer', NULL, NULL::bigint, NULL::bigint, false), (3, 'expense', 'THB', 500, 500, false), (4, 'adjustment', NULL, NULL, NULL, false)) AS t (n, k, c, o, b, e);
   INSERT INTO app.entries (transaction_id, owner_user_id, transaction_owner_user_id, line_no, account_id, amount)
-    SELECT ('10000000-0000-4000-8000-00000000000' || t)::uuid, '$person', '$person', l, ('00000000-0000-4000-8000-00000000000' || a)::uuid, m FROM (VALUES (1, 1, 1, -28260), (2, 1, 1, -100000), (2, 2, 2, 4300), (3, 1, 1, -500)) AS e (t, l, a, m)" >/dev/null
+    SELECT ('10000000-0000-4000-8000-00000000000' || t)::uuid, '$person', '$person', l, ('00000000-0000-4000-8000-00000000000' || a)::uuid, m FROM (VALUES (1, 1, 1, -28260), (2, 1, 1, -100000), (2, 2, 2, 4300), (3, 1, 1, -500), (4, 1, 1, 70)) AS e (t, l, a, m)" >/dev/null
 as_sam "UPDATE app.transactions SET voided_at = now(), version = version + 1 WHERE transaction_id = '10000000-0000-4000-8000-000000000003'" >/dev/null
 as_sam "INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, created_by, updated_by) VALUES (gen_random_uuid(), 'JPY', '2026-01-04', 1000, 23500, '$person', '$person');
-  UPDATE app.categories SET name_en = 'Pets', name_th = 'สัตว์เลี้ยง', version = version + 1, updated_by = '$person' WHERE name_en = 'Shopping';
-  UPDATE app.categories SET name_th = 'เที่ยว', version = version + 1, updated_by = '$person' WHERE name_en = 'Travel';
-  UPDATE app.categories SET archived_at = now(), version = version + 1, updated_by = '$person' WHERE name_en IN ('Insurance', 'Family');
-  UPDATE app.categories SET archived_at = NULL, version = version + 1 WHERE name_en = 'Family';
-  INSERT INTO app.categories (category_id, kind, name_en, sort_order, created_by, updated_by) VALUES (gen_random_uuid(), 'expense', 'Shopping', 80, '$person', '$person')" >/dev/null
+  UPDATE app.categories SET name_en = 'Pets', name_th = 'สัตว์เลี้ยง', icon = '', version = version + 1, updated_by = '$person' WHERE name_en = 'Shopping';
+  INSERT INTO app.categories (category_id, kind, name_en, sort_order, created_by, updated_by) VALUES (gen_random_uuid(), 'expense', 'Shopping', 80, '$person', '$person');
+  INSERT INTO app.budgets (budget_id, owner_user_id, category_id, starts_on, amount) SELECT gen_random_uuid(), '$person', category_id, '2026-01-01', 600000 FROM app.categories WHERE name_en = 'Pets'" >/dev/null
 owner() { as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_dev "SET ROLE pf_dev_owner; $1"; }
-rows() { # Every row of V3 and what its views show, as one text. Of a starting category V4 changes the icon, the version and the time, and adds an audit row.
-  owner "SET app.user_id = '$person'; $(for table in users accounts transactions entries commands fx_rates account_balances account_values rate_pairs; do echo "SELECT '$table', md5(string_agg(t::text, E'\n' ORDER BY t::text)), count(*) FROM app.$table t;"; done)
-    SELECT 'categories', md5(string_agg((to_jsonb(c) - '{icon,version,updated_at}'::text[])::text, E'\n' ORDER BY category_id)), count(*) FROM app.categories c;
-    SELECT 'audit_log', md5(string_agg(l::text, E'\n' ORDER BY audit_id)), count(*) FROM app.audit_log l WHERE audit_id <= $last"
+rows() { # Every row of V4 and what its views show, as one text, without the columns that V5 adds.
+  owner "SET app.user_id = '$person'; $(for table in users accounts categories transactions entries budgets commands fx_rates audit_log account_balances account_values rate_pairs; do echo "SELECT '$table', md5(string_agg((to_jsonb(t) - '{default_account_id,merchant,for_user_id$([ $table != budgets ] || echo ,updated_by)}'::text[])::text, E'\n' ORDER BY t::text COLLATE \"C\")), count(*) FROM app.$table t;"; done)"
 }
-last=$(owner 'SELECT max(audit_id) FROM app.audit_log'); before=$(rows)
-is 'V3 holds data' "$(cut -d'|' -f1,3 <<<"$before" | paste -sd ' ')" 'users|2 accounts|2 transactions|3 entries|4 commands|0 fx_rates|1 account_balances|2 account_values|2 rate_pairs|2 categories|20 audit_log|'"$(owner 'SELECT count(*) FROM app.audit_log')"
-untouched=$(owner "SELECT name_en, version, updated_at FROM app.categories WHERE created_by IS NOT NULL OR name_en IN ('Pets', 'Travel') ORDER BY 1")
-# Someone who is still reading the categories, which get a column: V4 gives up instead of holding everyone else up, and nothing of it stays.
-state() { owner "SELECT string_agg(version || ':' || success, ' ' ORDER BY installed_rank) FROM public.flyway_schema_history; SELECT string_agg(c.relname, ' ' ORDER BY c.relname) FROM pg_class c WHERE relnamespace = 'app'::regnamespace; SELECT count(*) FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'categories'; SELECT string_agg(version::text, ' ' ORDER BY category_id) FROM app.categories; SELECT count(*) FROM app.audit_log"; }
+before=$(rows)
+is 'V4 holds data' "$(cut -d'|' -f1,3 <<<"$before" | paste -sd ' ')" 'users|2 accounts|2 categories|20 transactions|4 entries|5 budgets|1 commands|0 fx_rates|1 audit_log|'"$(owner 'SELECT count(*) FROM app.audit_log')"' account_balances|2 account_values|2 rate_pairs|2'
+# Someone who is still reading the transactions, which get a column: V5 gives up instead of holding everyone else up, and nothing of it stays.
+state() { owner "SELECT string_agg(version || ':' || success, ' ' ORDER BY installed_rank) FROM public.flyway_schema_history; SELECT string_agg(c.relname, ' ' ORDER BY c.relname) FROM pg_class c WHERE relnamespace = 'app'::regnamespace; SELECT table_name, count(*) FROM information_schema.columns WHERE table_schema = 'app' GROUP BY 1 ORDER BY 1; SELECT string_agg(version::text, ' ' ORDER BY user_id) FROM app.users; SELECT count(*) FROM app.audit_log"; }
 present=$(state)
-(owner "SET application_name = 'a reader'; BEGIN; SELECT count(*) FROM app.categories; SELECT pg_sleep(120)" >/dev/null || true) & reading=$!
-for _ in {1..50}; do [ "$(owner "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE a.application_name = 'a reader' AND l.relation = 'app.categories'::regclass AND l.granted")" = 0 ] || break; sleep 0.1; done
-refuses 'V4 while someone reads the categories' 'lock timeout' live personal_financials_dev migrate "$commit" 3 4
-is 'the database is at V3 as before' "$(state)" "$present"
+(owner "SET application_name = 'a reader'; BEGIN; SELECT count(*) FROM app.transactions; SELECT pg_sleep(120)" >/dev/null || true) & reading=$!
+for _ in {1..50}; do [ "$(owner "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE a.application_name = 'a reader' AND l.relation = 'app.transactions'::regclass AND l.granted")" = 0 ] || break; sleep 0.1; done
+refuses 'V5 while someone reads the transactions' 'lock timeout' live personal_financials_dev migrate "$commit" 4 5
+is 'the database is at V4 as before' "$(state)" "$present"
 is 'with every row' "$(rows)" "$before"
 as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_dev "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'a reader'" >/dev/null; wait "$reading"
-live personal_financials_dev migrate "$commit" 3 4 >/dev/null 2>&1
-ok 'V4 applied and validated on a database that holds V3 data'
-is 'every row is as it was, but for the icons' "$(rows)" "$before"
-is 'a starting category with its first names has its icon, archived or not' "$(owner "SELECT string_agg(concat_ws(':', name_en, icon, version), ' ' ORDER BY kind, sort_order) FROM app.categories WHERE icon <> ''")" \
-  'Food & dining:meal:2 Groceries:groceries:2 Transport:transport:2 Housing:home:2 Utilities:utilities:2 Phone & internet:phone:2 Health:health:2 Entertainment:entertainment:2 Insurance:insurance:3 Family:family:4 Fees & taxes:fees:2 Other:other:2 Salary:salary:2 Business:business:2 Interest & dividends:interest:2 Gifts:gift:2 Other income:money:2'
-is 'a renamed one and an added one are not touched' "$(owner "SELECT name_en, version, updated_at FROM app.categories WHERE icon = '' ORDER BY 1")" "$untouched"
-is 'each icon left one audit row, by nobody' "$(owner "SELECT count(*), count(DISTINCT record_id), count(user_id), count(request_id), string_agg(DISTINCT table_name || ' ' || action, ',') FROM app.audit_log WHERE audit_id > $last AND after - '{icon,version,updated_at}'::text[] = before - '{icon,version,updated_at}'::text[]")" '17|17|0|0|categories update'
-is 'and nothing else did' "$(owner "SELECT count(*) FROM app.audit_log WHERE audit_id > $last")" 17
-as_sam "INSERT INTO app.budgets (budget_id, owner_user_id, category_id, starts_on, amount) SELECT gen_random_uuid(), '$person', category_id, '2026-01-01', 600000 FROM app.categories WHERE name_en = 'Pets'" >/dev/null
-is 'a budget can be set' "$(as_sam 'SELECT starts_on, amount FROM app.budgets')" '2026-01-01|600000'
-refuses 'the same migration again from 3' 'at version 4, not 3' live personal_financials_dev migrate "$commit" 3 4
-present=$(state); live personal_financials_dev migrate "$commit" 4 4 >/dev/null 2>&1
-is 'a second run at version 4 changes nothing' "$(state)" "$present"
+live personal_financials_dev migrate "$commit" 4 5 >/dev/null 2>&1
+ok 'V5 applied and validated on a database that holds V4 data'
+is 'every row is as it was, with its version, its times and its history' "$(rows)" "$before"
+is 'nobody has a default account, nothing a merchant, and nobody acted for anyone' "$(owner 'SELECT (SELECT count(default_account_id) FROM app.users) + (SELECT count(merchant) FROM app.transactions) + (SELECT count(*) FROM app.category_orders) + (SELECT count(for_user_id) FROM app.audit_log) + (SELECT count(updated_by) FROM app.budgets)')" 0
+as_sam "UPDATE app.users SET default_account_id = '00000000-0000-4000-8000-000000000001', version = version + 1 WHERE user_id = '$person'; UPDATE app.transactions SET merchant = 'Shop', version = version + 1 WHERE transaction_id = '10000000-0000-4000-8000-000000000001'; INSERT INTO app.category_orders (owner_user_id, kind, category_ids) SELECT '$person', 'expense', array_agg(category_id) FROM app.categories WHERE kind = 'expense'" >/dev/null
+is 'a default account, a merchant and an order can be saved' "$(as_sam "SELECT default_account_id IS NOT NULL FROM app.users WHERE user_id = '$person'; SELECT merchant FROM app.transactions WHERE merchant IS NOT NULL; SELECT cardinality(category_ids) FROM app.category_orders" | paste -sd ' ')" 't Shop 15'
+refuses 'the same migration again from 4' 'at version 5, not 4' live personal_financials_dev migrate "$commit" 4 5
+present=$(state); live personal_financials_dev migrate "$commit" 5 5 >/dev/null 2>&1
+is 'a second run at version 5 changes nothing' "$(state)" "$present"
 
 admin "$own"; admin "GRANT CONNECT ON DATABASE personal_financials_dev TO $reader"; admin "$disown"
 refuses 'a working database that codex-cloud-read can open' 'can connect too: codex-cloud-read' live personal_financials_dev bootstrap

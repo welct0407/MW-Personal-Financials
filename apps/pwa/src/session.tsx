@@ -1,24 +1,32 @@
-import {createContext, useContext, useEffect, useMemo, useRef, useState} from 'react';
-import {type Account, type Category, type Change, type Changed, type Command, type Currency, callApi, type NetWorth, type Person, Problem, type Rate, type RateHint, type Transaction, tokenOf, type User, type Viewer} from './api.ts';
+import {createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState} from 'react';
+import type {Call} from './acting.ts';
+import {type Change, type Changed, type Command, callApi, type Kind, type Merchant, type OtherAccount, type Person, Problem, type Rate, type RateHint, type Transaction, tokenOf} from './api.ts';
+import {type Listener, useBook} from './book.ts';
+import {NO_ORDER, withTyped} from './choices.ts';
+import type {Data} from './data.ts';
 import {device} from './device.ts';
 import type {Translate} from './language.tsx';
 import type {Identity} from './sign-in.ts';
 import {type FormRecord, hintFrom, keepForm, keepPair, type Pair, type Run, sendWaiting, withPair} from './waiting.ts';
 import {dropForm, useWaitingList, type WaitingList} from './waiting-list.ts';
-import {words} from './wording.ts';
+import {addressIn} from './screens.ts';
+import {useSayParts, words} from './wording.ts';
 
-export type Data = {user: User; people: Person[]; viewers: Viewer[]; currencies: Currency[]; accounts: Account[]; categories: Category[]; /** The person's own entries with an estimated amount. */ estimateCount: number; netWorth: NetWorth};
-/** Hears of a record that was saved or found changed, or null when anything may have changed. */
-type Listener = (record: Changed | null) => void;
+/** Someone else whose app this is, for as long as the signed-in person looks at it or, with `control`, works in it. */
+export type Other = {person: Person; control: boolean; exit: () => void; /** That has ended while a form is open. This says so there, and whether what was sent last may have been saved. */ over: 'controlEnded' | 'saveUnknown' | null};
 export type Session = Data & {
-  /** `within`: how long to wait for an answer, in milliseconds. */
-  send: (command: Command, within?: number) => Promise<Changed>;
+  /** Null in one's own app. */
+  other: Other | null;
+  /** `within`: how long to wait for an answer, in milliseconds. Null where nothing can be changed. */
+  send: ((command: Command, within?: number) => Promise<Changed>) | null;
   read: <T>(path: string) => Promise<T>;
   /**
    * Everybody's rates, null until they are there. They come apart from everything else, because without them the app only
    * suggests less. `failures` is how often in a row that has failed.
    */
   rates: {list: Rate[] | null; failures: number; load: () => Promise<void>};
+  /** What the person wrote as a merchant before, with what still waits here. It comes apart from the rest, too, and nothing is said when it does not. */
+  merchants: Merchant[];
   /** Looks again at everything on the screen. */
   refresh: () => void;
   /** Calls the listener until the returned function is called. */
@@ -27,12 +35,14 @@ export type Session = Data & {
   outdated: boolean;
   /** The browser says so, or nothing was heard when everything was loaded last. Only a load that succeeds ends it. */
   offline: boolean;
-  /** Nothing has been loaded yet: there is only what the device keeps for the expense form, so no balance and no budget. */
+  /** Nothing has been loaded yet: there is only what the device keeps for the forms, so no balance and no budget. */
   stored: boolean;
   /** When everything on the screen was loaded. */
   loadedAt: Date | null;
   /** The last exchange between two currencies up to a day: the API's answer or, without one, what the device knows. */
   hint: (from: string, to: string, on: string) => Promise<RateHint | null>;
+  /** The open accounts of someone else that money can be sent to. */
+  targets: (userId: string) => Promise<OtherAccount[]>;
   waiting: WaitingList & Sender;
   signOut: () => void;
 };
@@ -55,53 +65,40 @@ export function useSession(): Session {
   if (!session) throw new Error('Not signed in');
   return session;
 }
-
-/** Keeps the newer of two versions of each record, so a slow answer never undoes a later change. Records are never deleted. */
-const newer = <T extends {version: number}>(known: T, next: T): T => next.version >= known.version ? next : known;
-function merge<T extends {version: number}>(known: T[], next: T[], id: (item: T) => string): T[] {
-  const all = new Map(known.map(item => [id(item), item]));
-  for (const item of next) all.set(id(item), newer(all.get(id(item)) ?? item, item));
-  return [...all.values()];
-}
-const accountId = (item: Account) => item.accountId, categoryId = (item: Category) => item.categoryId, rateId = (item: Rate) => item.rateId;
-/** The answer to a change has no balance, so the known one stays until the list is loaded again. */
-function withRecord(data: Data, record: Changed): Data {
-  if ('transactionId' in record || 'rateId' in record || 'budgetId' in record) return data;
-  // A super user also changes accounts of others, which are not in this list.
-  if ('accountId' in record) return record.ownerUserId !== data.user.userId ? data : {...data, accounts: merge(data.accounts, [{...data.accounts.find(item => item.accountId === record.accountId), ...record}], accountId)};
-  if ('categoryId' in record) return {...data, categories: merge(data.categories, [record], categoryId)};
-  return {...data, user: newer(data.user, record)};
+/** The address of a screen of the app that is open: one's own, or the other person's. */
+export const useTo = () => addressIn(useContext(SessionContext)?.other != null);
+/** Around what is said after a change of the other person's own records: whose they are. */
+export function useFor(): (message: ReactNode) => ReactNode {
+  const {other} = useSession(), sayParts = useSayParts();
+  return message => other?.control ? sayParts('doneFor', {name: other.person.displayName, message}) : message;
 }
 
 const REFRESH_AFTER_MS = 60_000, TRY_AGAIN_MS = 30_000, SEND_LOCK = 'mw-wallet-send';
 /** Before anything was loaded: `offline` is without an answer, `unavailable` with one that is of no use. */
-export type SessionState = {state: 'loading' | 'not_allowed' | 'unavailable' | 'offline'; waiting: WaitingList; reload: () => void} | {state: 'ready'; session: Omit<Session, 'signOut'>};
+export type SessionState = {state: 'loading' | 'not_allowed' | 'unavailable' | 'offline'; waiting: WaitingList; reload: () => void} | {state: 'ready'; session: Omit<Session, 'signOut'>; /** Calls the API as the signed-in person. */ call: Call};
 
 /** What the device keeps, in the form of what the API sends. */
-function fromDevice({person, accounts, categories, currencies}: FormRecord): Data {
-  const {userId} = person;
+function fromDevice({person, accounts, categories, currencies, defaultAccountId = null, order, incomeCategories = []}: FormRecord): Data {
+  const {userId} = person, of = (kind: Kind, items: FormRecord['categories']) => items.map(item => ({...item, kind, archivedAt: null, version: 0}));
   return {
-    user: {...person, displayName: '', email: '', isSuper: false, version: 0}, people: [], viewers: [], currencies, estimateCount: 0, netWorth: {total: null, rateOn: null, withoutRate: []},
-    accounts: accounts.map(item => ({...item, ownerUserId: userId, archivedAt: null, version: 0})), categories: categories.map(item => ({...item, kind: 'expense', archivedAt: null, version: 0})),
+    order: {...NO_ORDER, ...order}, user: {...person, defaultAccountId, displayName: '', email: '', isSuper: false, version: 0}, people: [], viewers: [], currencies, estimateCount: 0, netWorth: {total: null, rateOn: null, withoutRate: []},
+    accounts: accounts.map(item => ({...item, ownerUserId: userId, archivedAt: null, version: 0})), categories: [...of('expense', categories), ...of('income', incomeCategories)],
   };
 }
 const ratesFromDevice = ({rates}: FormRecord): Rate[] => rates.map(item => ({...item, rateId: `${item.currency} ${item.rateOn}`, removedAt: null, version: 0}));
 
 /**
  * Everything the signed-in person sees, held in memory only. It is gone when the component that uses this goes. `form` is
- * what the device keeps for the expense form, undefined while that is being read. With `hurry` nobody waits any longer for
+ * what the device keeps for the forms, undefined while that is being read. With `hurry` nobody waits any longer for
  * the first load, and the app opens with that.
  */
 export function useSessionData(origin: string, identity: Identity, form: FormRecord | null | undefined, hurry: boolean, ended: () => void): SessionState {
-  const [data, setData] = useState<Data | null>(null);
   const [state, setState] = useState<Exclude<SessionState['state'], 'ready'>>('loading');
   const [outdated, setOutdated] = useState(false), [offline, setOffline] = useState(() => !navigator.onLine), [answeredAt, setAnsweredAt] = useState<Date | null>(null);
-  const [rates, setRates] = useState<{list: Rate[] | null; failures: number}>({list: null, failures: 0}), latestRates = useRef(0);
-  const loadedAt = useRef(0), open = useRef(true), latest = useRef(0), listeners = useRef(new Set<Listener>()), who = useRef(identity);
+  const loadedAt = useRef(0), open = useRef(true), latest = useRef(0), who = useRef(identity);
   /** What the next load that succeeds has to do as well, whichever that is. */
   const next = useRef({tell: false, now: false});
   who.current = identity;
-  const tell = (record: Changed | null) => {for (const listener of listeners.current) listener(record)};
   const waiting = useWaitingList(identity.id, () => void latestRefresh.current());
   const [sending, setSending] = useState<string | null>(null), [stuck, setStuck] = useState(false), [busy, setBusy] = useState(false), [run, setRun] = useState<Sender['run']>(null), restUntil = useRef(0), running = useRef<Promise<boolean>>(Promise.resolve(false));
 
@@ -109,40 +106,30 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
   const watched = async <T,>(work: Promise<T>): Promise<T> => {
     try { return await work; } catch (error) {
       if (error instanceof Problem && error.status === 401 && open.current) ended();
-      if (error instanceof Problem && error.code === 'not_allowed') {setData(null); setState('not_allowed'); dropForm()}
+      if (error instanceof Problem && error.code === 'not_allowed') {book.clear(); setState('not_allowed'); dropForm()}
       throw error;
     }
   };
-  const call = <T,>(path: string, command?: Command, within?: number): Promise<T> => watched(callApi<T>(origin, who.current, path, command, within));
-  /** The list decides which rates there are; of one that is there, a later version is already known here at times. */
-  const loadRates = async () => {
-    if (!open.current) return;
-    const turn = ++latestRates.current;
-    try {
-      const {rates: list} = await call<{rates: Rate[]}>('/api/rates');
-      if (turn === latestRates.current) setRates(known => ({list: list.map(rate => newer(known.list?.find(item => item.rateId === rate.rateId) ?? rate, rate)), failures: 0}));
-    } catch { if (turn === latestRates.current) setRates(known => ({...known, failures: known.failures + 1})); }
-  };
+  const call: Call = (path, command, within) => watched(callApi(origin, who.current, path, command, within)), book = useBook(call, open), {data, rates, merchants, tell, loadRates, loadMerchants} = book;
   /**
-   * Loads everything again but the rates. Balances have no version, so only the answer to the latest question counts. Every
-   * load that succeeds, and nothing else, is followed by sending what waits: without one nothing is tried, so nothing is
-   * locked by a try that could not have worked. `now` is for a person who asked, and for a connection that came back.
+   * Loads everything again but the rates and the merchants. Balances have no version, so only the answer to the latest
+   * question counts. Every load that succeeds, and nothing else, is followed by sending what waits: without one nothing is
+   * tried, so nothing is locked by a try that could not have worked. `now` is for a person who asked, and for a connection
+   * that came back.
    */
   const load = async ({afterSaving = false, now = false} = {}): Promise<void> => {
     if (!open.current) return;
-    const turn = ++latest.current;
+    const turn = ++latest.current, since = book.orders();
     loadedAt.current = Date.now();
     if (now) next.current.now = true;
     try {
-      const [session, {accounts, estimateCount, netWorth}, {categories}] = await Promise.all([
-        call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts' | 'estimateCount' | 'netWorth'>>('/api/accounts'), call<Pick<Data, 'categories'>>('/api/categories')]);
+      const [session, {accounts, estimateCount, netWorth}, {categories, order}] = await Promise.all([
+        call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts' | 'estimateCount' | 'netWorth'>>('/api/accounts'), call<Pick<Data, 'categories' | 'order'>>('/api/categories')]);
       if (turn !== latest.current || !open.current) return;
       setOutdated(false);
       setOffline(false);
       setAnsweredAt(new Date());
-      const counted = (item: Account): Account => {const now = accounts.find(each => each.accountId === item.accountId); return now ? {...item, balance: now.balance, bahtValue: now.bahtValue, rateOn: now.rateOn, lastUsedAt: now.lastUsedAt, hasOpening: now.hasOpening} : item};
-      setData(known => known ? {...session, estimateCount, netWorth, user: newer(known.user, session.user), accounts: merge(known.accounts, accounts, accountId).map(counted), categories: merge(known.categories, categories, categoryId)}
-        : {...session, estimateCount, netWorth, accounts, categories});
+      book.take({...session, estimateCount, netWorth, accounts, categories, order}, since);
       const {tell: all, now: atOnce} = next.current;
       next.current = {tell: false, now: false};
       if (all) tell(null);
@@ -170,7 +157,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
       setStuck(stopped);
       if (saved.length || refused) setRun(known => ({saved: (known?.saved ?? 0) + saved.length, refused: (known?.refused ?? 0) + refused}));
       for (const record of saved) tell(record);
-      if (saved.length) {waiting.tell('saved'); await load({afterSaving: true})}
+      if (saved.length) {void loadMerchants(); waiting.tell('saved'); await load({afterSaving: true})}
       return stopped;
     };
     // One tab sends at a time. Without locks nothing goes wrong either: the same request is saved once.
@@ -179,6 +166,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
   /** What is on the screen is asked for again only once everything else was heard, so that without a connection it stays. */
   const refresh = async (now = false): Promise<void> => {
     void loadRates();
+    void loadMerchants();
     next.current.tell = true;
     await load({now});
   };
@@ -209,37 +197,16 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
   }, [identity.token]);
 
   // What the form needs is kept each time something of it was loaded or changed.
-  useEffect(() => {if (data && open.current) keepForm(device, who.current.id, {...data, rates: rates.list}).catch(() => {/* The app works without. */})}, [data, rates.list]);
+  useEffect(() => {if (data && open.current) keepForm(device, who.current.id, {...data, rates: rates.list, merchants}).catch(() => {/* The app works without. */})}, [data, rates.list, merchants]);
   const own = form?.uid === identity.id ? form : null, pairs = useRef<Pair[] | null>(null), kept = useMemo(() => own && {data: fromDevice(own), rates: ratesFromDevice(own)}, [own]);
   const known = data ?? (state !== 'not_allowed' && (offline || hurry) ? kept?.data : null), stored = !data;
   // Opened without a load, the app has only the rates of the device until others have come, or have failed to.
   const lent = useRef(false);
   if (known && stored) lent.current = true;
+  const names = merchants ?? own?.merchants, {entries} = waiting;
+  const written = useMemo(() => withTyped(names ?? [], entries.flatMap(({data}) => data.merchant ? [{name: String(data.merchant), categoryId: String(data.categoryId), on: String(data.occurredOn)}] : [])), [names, entries]);
   if (!known) return {state: form === undefined && state === 'offline' ? 'loading' : state, waiting, reload: () => {setState('loading'); void refresh()}};
-  const send = async (command: Command, within?: number): Promise<Changed> => {
-    try {
-      const {record} = await call<{record: Changed}>('/api/commands', command, within);
-      setData(known => known && withRecord(known, record));
-      tell(record);
-      if ('rateId' in record) {
-        setRates(known => ({...known, list: known.list && merge(known.list, [record], rateId)}));
-        void loadRates();
-      }
-      // A rate changes no balance, only what it is worth.
-      if ('transactionId' in record || 'rateId' in record) void latestLoad.current({afterSaving: true});
-      return record;
-    } catch (error) {
-      // What was to be changed is out of reach, perhaps because a role has gone.
-      if (error instanceof Problem && error.status === 404) void latestLoad.current();
-      if (error instanceof Problem && error.current) {
-        const {current} = error;
-        setData(known => known && withRecord(known, current));
-        if ('rateId' in current) setRates(known => ({...known, list: known.list && merge(known.list, [current], rateId)}));
-        tell(current);
-      }
-      throw error;
-    }
-  };
+  const send = book.sending((command, within) => call('/api/commands', command, within), afterSaving => void latestLoad.current({afterSaving}));
   const hint = async (from: string, to: string, on: string): Promise<RateHint | null> => {
     const answer = offline ? null : await call<RateHint | null>(`/api/rate-hint?${new URLSearchParams({from, to, on})}`).catch(() => null);
     const earlier = pairs.current ?? own?.pairs ?? [];
@@ -266,8 +233,8 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     edit: async (...change) => {const outcome = await waiting.edit(...change); soon(); return outcome},
     restore: async entry => {await waiting.restore(entry); soon()},
   };
-  return {state: 'ready', session: {...known, rates: {...rates, list: rates.list ?? (kept && lent.current && (stored || !rates.failures) ? kept.rates : null), load: loadRates}, send, read: call, refresh: () => void refresh(), outdated, offline: offline || stored, stored, loadedAt: answeredAt, hint, waiting: list,
-    watch: listener => {listeners.current.add(listener); return () => {listeners.current.delete(listener)}}}};
+  const targets = async (userId: string) => (await call<{accounts: OtherAccount[]}>(`/api/other-accounts?${new URLSearchParams({userId})}`)).accounts.filter(({archivedAt}) => !archivedAt);
+  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (stored || !rates.failures) ? kept.rates : null), load: loadRates}, merchants: written, send, read: path => call(path), refresh: () => void refresh(), outdated, offline: offline || stored, stored, loadedAt: answeredAt, hint, waiting: list, watch: book.watch}};
 }
 
 /** For a change that can also wait on the device: how long an answer may take, and what to do without one. `sent` is whether any try left the device. Once it is kept, nothing is asked of the person any more. */
@@ -297,7 +264,7 @@ export function useSaving(): Saving {
   useEffect(() => () => {if (waiting.current) look.current()}, []);
   const attempt = async (): Promise<Problem | null> => {
     const current = waiting.current;
-    if (!current || sending.current) return null;
+    if (!current || sending.current || !send) return null;
     sending.current = true;
     setStatus({busy: true, problem: null, pending: current.command});
     let failed: Problem | null = null;
@@ -317,7 +284,8 @@ export function useSaving(): Saving {
   };
   return {
     busy, problem, pending, retry: attempt,
-    save: (change, saved, without) => {
+    save: async (change, saved, without) => {
+      if (!send) return null;
       waiting.current ??= {command: {requestId: crypto.randomUUID(), ...change}, saved, without};
       return attempt();
     },
@@ -337,6 +305,6 @@ export function problemText({unknown, code, field, current}: Problem, t: Transla
   if (code === 'name_taken') return t('Choose a name not already in use.', 'ชื่อนี้มีอยู่แล้ว โปรดใช้ชื่ออื่น');
   if (code === 'opening_exists') return t('This account already has an opening balance.', 'บัญชีนี้มียอดเริ่มต้นแล้ว');
   if (code === 'no_change') return t('The balance is already correct.', 'ยอดตรงอยู่แล้ว');
-  if (code === 'invalid_request' && /^name|^note$/.test(field ?? '')) return t('Use only letters, numbers and common symbols.', 'ใช้เฉพาะตัวอักษร ตัวเลข และสัญลักษณ์ทั่วไป');
+  if (code === 'invalid_request' && /^name|^(note|merchant)$/.test(field ?? '')) return t('Use only letters, numbers and common symbols.', 'ใช้เฉพาะตัวอักษร ตัวเลข และสัญลักษณ์ทั่วไป');
   return t('Not saved. Try again.', 'ยังไม่ได้บันทึก ลองอีกครั้ง');
 }

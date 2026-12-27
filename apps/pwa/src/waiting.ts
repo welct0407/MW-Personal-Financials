@@ -1,11 +1,13 @@
-import type {Account, Category, Change, Command, Currency, Rate, RateHint, Transaction} from './records.ts';
+import type {Account, Category, Change, Command, Currency, Kind, Merchant, Order, Rate, RateHint, Transaction} from './records.ts';
 
-/* What this app keeps on the device: what the expense form needs, and expenses that are still to be sent. Nothing else. */
+/* What this app keeps on the device: what the forms for expenses and income need, and those that are still to be sent. Nothing else. */
 
 export const SCHEMA = 1;
+/** What can wait here until there is a connection. A transfer cannot. */
+export const canWait = (kind: string): kind is Kind => kind === 'expense' || kind === 'income';
 /** An answer to what the last exchange between two currencies was. */
 export type Pair = {from: string; to: string} & RateHint;
-/** What the expense form needs without a connection. One person's at a time, and never a balance or what something is worth. */
+/** What those forms need without a connection. One person's at a time, and never a balance or what something is worth. */
 export type FormRecord = {
   uid: string; schema: number; savedAt: string;
   person: {userId: string; defaultCurrency: string; language: 'en' | 'th'};
@@ -14,9 +16,11 @@ export type FormRecord = {
   currencies: Currency[];
   rates: Pick<Rate, 'currency' | 'rateOn' | 'currencyAmount' | 'bahtAmount'>[];
   pairs: Pair[];
+  /* Not in a record from before they came. They have no number of their own, so an earlier version still reads the rest. */
+  defaultAccountId?: string | null; merchants?: Merchant[]; order?: Partial<Order>; incomeCategories?: FormRecord['categories'];
 };
 /**
- * An expense on its way. `waiting`: no try has started. `maybe`: one has, and what became of it is not known, so nothing
+ * An expense or income on its way. `waiting`: no try has started. `maybe`: one has, and what became of it is not known, so nothing
  * about it may change. `refused`: the API said no, so nothing was saved.
  */
 export type Waiting = {
@@ -41,9 +45,9 @@ export class DeviceProblem extends Error {
 
 /** The entry as a transaction, to be shown and opened like one. */
 export const asTransaction = ({transactionId, data, typedAt}: Waiting, ownerUserId: string): Transaction => ({
-  transactionId, kind: 'expense', ownerUserId, counterpartyUserId: null, occurredOn: String(data.occurredOn), categoryId: String(data.categoryId), originalCurrency: String(data.originalCurrency), originalAmount: Number(data.originalAmount),
-  bahtAmount: data.bahtAmount === null ? null : Number(data.bahtAmount), isEstimate: data.isEstimate === true, note: data.note === null ? null : String(data.note), voidedAt: null, version: 0, createdAt: typedAt,
-  entries: [{lineNo: 1, accountId: String(data.accountId), amount: -Number(data.accountAmount)}],
+  transactionId, kind: data.kind === 'income' ? 'income' : 'expense', ownerUserId, counterpartyUserId: null, occurredOn: String(data.occurredOn), categoryId: String(data.categoryId), originalCurrency: String(data.originalCurrency), originalAmount: Number(data.originalAmount),
+  bahtAmount: data.bahtAmount === null ? null : Number(data.bahtAmount), isEstimate: data.isEstimate === true, merchant: data.merchant ? String(data.merchant) : null, note: data.note === null ? null : String(data.note), voidedAt: null, version: 0, createdAt: typedAt, enteredBy: null, changedBy: null,
+  entries: [{lineNo: 1, accountId: String(data.accountId), amount: (data.kind === 'income' ? 1 : -1) * Number(data.accountAmount)}],
 });
 
 /* ---------- What may happen to an entry. Each step looks at what is there first, and leaves it alone if that is not what it expects. ---------- */
@@ -59,8 +63,8 @@ const same = (a: Waiting, b: Waiting) => a.requestId === b.requestId && JSON.str
 export const listWaiting = (device: Device, uid: string) => device.change(kept => {const entries = known(kept, uid); return {result: {entries, newer: mine(kept, uid).length - entries.length}}});
 
 export type Typed = Pick<Waiting, 'transactionId' | 'requestId' | 'data' | 'labels'>;
-/** Keeps a new expense: `maybe` when a try has left the device, `waiting` when none has. */
-export const keepExpense = (device: Device, uid: string, typed: Typed, state: 'waiting' | 'maybe', typedAt = new Date().toISOString()) => device.change<void>(({waiting}) =>
+/** Keeps a new one: `maybe` when a try has left the device, `waiting` when none has. */
+export const keepEntry = (device: Device, uid: string, typed: Typed, state: 'waiting' | 'maybe', typedAt = new Date().toISOString()) => device.change<void>(({waiting}) =>
   waiting.some(({transactionId}) => transactionId === typed.transactionId) ? {result: undefined}
     : {put: [{...typed, uid, schema: SCHEMA, state, problem: null, typedAt, seq: Math.max(0, ...waiting.map(({seq}) => seq)) + 1}], result: undefined});
 /** A try starts. Null when there is nothing to try, or when `held` says that the person has it open. */
@@ -117,20 +121,23 @@ export const countPerson = (device: Device, uid: string) => device.change(kept =
 /* ---------- What the form needs ---------- */
 
 type FormSource = {
-  user: {userId: string; defaultCurrency: string; language: 'en' | 'th'}; accounts: readonly Account[]; categories: readonly Category[]; currencies: readonly Currency[];
-  /** Null when they could not be loaded: then those that are kept stay. */ rates: readonly Rate[] | null;
+  user: {userId: string; defaultCurrency: string; defaultAccountId?: string | null; language: 'en' | 'th'}; accounts: readonly Account[]; categories: readonly Category[]; currencies: readonly Currency[];
+  /** Null when they could not be loaded: then those that are kept stay. */ rates: readonly Rate[] | null; merchants?: readonly Merchant[] | null;
+  order?: Order;
 };
 /** Written field by field, so nothing else that the app knows ever comes along. */
-export function formRecord(uid: string, {user, accounts, categories, currencies, rates}: FormSource, before: FormRecord | null, savedAt = new Date().toISOString()): FormRecord {
-  const earlier = before?.uid === uid && before.schema === SCHEMA ? before : null;
+export function formRecord(uid: string, {user, accounts, categories, currencies, rates, merchants, order}: FormSource, before: FormRecord | null, savedAt = new Date().toISOString()): FormRecord {
+  const earlier = before?.uid === uid && before.schema === SCHEMA ? before : null, names = merchants?.map(item => ({name: item.name, lastOn: item.lastOn, count: item.count, categories: item.categories.map(({categoryId, count}) => ({categoryId, count}))})) ?? earlier?.merchants;
+  const of = (kind: Kind): FormRecord['categories'] => categories.filter(item => !item.archivedAt && item.kind === kind).map(item => ({categoryId: item.categoryId, nameEn: item.nameEn, nameTh: item.nameTh, icon: item.icon, sortOrder: item.sortOrder, recentCount: item.recentCount ?? 0}));
   return {
     uid, schema: SCHEMA, savedAt,
     person: {userId: user.userId, defaultCurrency: user.defaultCurrency, language: user.language},
     accounts: accounts.filter(item => !item.archivedAt && item.ownerUserId === user.userId).map(item => ({accountId: item.accountId, name: item.name, accountType: item.accountType, currency: item.currency, lastUsedAt: item.lastUsedAt ?? null})),
-    categories: categories.filter(item => !item.archivedAt && item.kind === 'expense').map(item => ({categoryId: item.categoryId, nameEn: item.nameEn, nameTh: item.nameTh, icon: item.icon, sortOrder: item.sortOrder, recentCount: item.recentCount ?? 0})),
+    categories: of('expense'),
     currencies: currencies.map(item => ({code: item.code, exponent: item.exponent, nameEn: item.nameEn, nameTh: item.nameTh})),
     rates: rates?.filter(item => !item.removedAt).map(item => ({currency: item.currency, rateOn: item.rateOn, currencyAmount: item.currencyAmount, bahtAmount: item.bahtAmount})) ?? earlier?.rates ?? [],
     pairs: earlier?.pairs ?? [],
+    defaultAccountId: user.defaultAccountId ?? null, ...(names && {merchants: names}), ...(order && {order: {expense: [...order.expense], income: [...order.income]}}), incomeCategories: of('income'),
   };
 }
 export const keepForm = (device: Device, uid: string, source: FormSource) => device.change<void>(({form}) => ({form: formRecord(uid, source, form), result: undefined}));

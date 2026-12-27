@@ -8,7 +8,43 @@ export const row = (page: Page, name: string | RegExp) => page.getByRole('main')
 export const done = (page: Page) => expect(page.locator('dialog')).toHaveCount(0);
 export const status = (page: Page, text: string) => page.getByRole('status').filter({hasText: text});
 export const balance = (page: Page, account: string) => expect(row(page, account).getByRole('link'));
-export const add = (page: Page) => page.getByRole('button', {name: 'Add Transaction'}).first();
+export const add = (page: Page, kind: 'Expense' | 'Income' = 'Expense') => page.getByRole('button', {name: `Add ${kind}`, exact: true}).first();
+/** Whether there is a sidebar, with everything that is under More on a phone. */
+const wide = (page: Page) => (page.viewportSize()?.width ?? 0) > 1050;
+/** Opens a screen by its name: a tab, a row of the sidebar or, on a phone, a row under More. */
+export async function goTo(page: Page, screen: 'Overview' | 'Transactions' | 'More' | 'Budgets' | 'Accounts' | 'Settings') {
+  const bar = page.getByRole('navigation'), link = bar.getByRole('link', {name: screen, exact: true});
+  await expect(bar).toBeVisible();
+  if (wide(page) || ['Overview', 'Transactions', 'More'].includes(screen)) return link.click();
+  await bar.getByRole('link', {name: 'More', exact: true}).click();
+  await page.getByRole('main').getByRole('link', {name: screen, exact: true}).click();
+}
+/** Opens the form for a transfer, on a phone from More. */
+export async function addTransfer(page: Page, transfer = 'Transfer', more = 'More') {
+  if (wide(page)) return page.getByRole('navigation').getByRole('button', {name: transfer, exact: true}).click();
+  await page.getByRole('navigation').getByRole('link', {name: more, exact: true}).click();
+  await page.getByRole('main').getByRole('button', {name: transfer, exact: true}).click();
+}
+/** Opens another person's app, to look at it or with full control. */
+export async function openWallet(page: Page, {userId}: Person, control = false) {
+  const way = page.locator(`#view-${userId}`);
+  // Beside a wide screen the row is in Settings.
+  await page.evaluate(to => {location.hash = to}, wide(page) ? 'settings' : 'more');
+  await way.click();
+  // The choice can be where the row was. So soon after the first tap it counts as a double tap, and does nothing.
+  await expect(async () => {
+    const choice = sheet(page).getByRole('button').nth(control ? 1 : 0);
+    if (await choice.count()) await choice.click();
+    await expect(page.locator('.view-strip')).toBeVisible({timeout: 1_000});
+  }).toPass();
+}
+/** Chooses a category on the form, or behind its More. */
+export async function choose(page: Page, category: string) {
+  const here = sheet(page).getByRole('radio', {name: category});
+  if (await here.count()) return here.click();
+  await sheet(page).getByRole('button', {name: /^More/}).click();
+  await sheet(page).last().getByRole('button', {name: category}).click();
+}
 
 /**
  * Opens the app. The database is shared by all tests, so everyone else on the list is left out, except these. The rates
@@ -21,9 +57,10 @@ export async function open(page: Page, person: Person, screen = 'accounts', othe
   await expect(page.getByRole('navigation')).toBeVisible();
 }
 export async function leaveOut(page: Page, others: Person[] = [], currencies: string[] = []) {
-  await page.route('**/api/rates', async route => {
-    const response = await route.fetch(), {rates} = await response.json();
-    await route.fulfill({response, json: {rates: rates.filter((rate: {currency: string}) => currencies.includes(rate.currency))}});
+  // Also as someone else asks for them.
+  for (const path of ['**/api/rates', '**/api/rates?as=*']) await page.route(path, async route => {
+    const response = await route.fetch(), {rates, ...rest} = await response.json();
+    await route.fulfill({response, json: {...rest, rates: rates?.filter((rate: {currency: string}) => currencies.includes(rate.currency))}});
   });
   await page.route('**/api/session', async route => {
     const response = await route.fetch(), body = await response.json();
@@ -33,7 +70,7 @@ export async function leaveOut(page: Page, others: Person[] = [], currencies: st
   });
 }
 export async function addAccount(page: Page, name: string, {type = 'Bank', currency = 'THB', opening = ''} = {}) {
-  await page.getByRole('main').getByRole('button', {name: 'Add Account'}).click();
+  await page.getByRole('button', {name: 'Add Account', exact: true}).first().click();
   await sheet(page).getByLabel('Name', {exact: true}).fill(name);
   await sheet(page).getByLabel('Type').selectOption(type);
   await sheet(page).getByRole('combobox', {name: 'Currency'}).selectOption(currency);
@@ -78,7 +115,7 @@ export const brokenAmounts = (page: Page, codes: string[] = []) => page.evaluate
       const range = document.createRange();
       range.setStart(node, index);
       range.setEnd(node, index + amount.length);
-      const boxes = [...range.getClientRects()], card = (parent.closest('.card, .rows, .save-wide, .action-sheet-group, .sheet-body') ?? document.documentElement).getBoundingClientRect();
+      const boxes = [...range.getClientRects()], card = (parent.closest('.card, .rows, .action-sheet-group, .sheet-body') ?? document.documentElement).getBoundingClientRect();
       found++;
       if (new Set(boxes.map(box => Math.round(box.top))).size > 1 || boxes.some(box => box.left < card.left - .5 || box.right > card.right + .5)) broken.push(`${amount} in ${parent.className || parent.tagName}`);
     }
@@ -92,10 +129,12 @@ export const brokenAmounts = (page: Page, codes: string[] = []) => page.evaluate
   return {found: found > 0, broken};
 }, codes);
 
+/** Another width can mean other tabs, or none beside a sidebar. The app draws them once it has heard of it. */
+export const drawn = (page: Page) => expect(page.locator('nav a')).toHaveCount(wide(page) ? 5 : 3);
 /** Whether the page or the sheet in front is wider than the screen, and texts that end outside of what they stand in. */
-export const misfits = (page: Page) => page.evaluate(() => {
+export const misfits = async (page: Page) => {await drawn(page); return page.evaluate(() => {
   const front = document.querySelector('dialog:modal') ?? document.body;
   const wide = [document.documentElement, front].some(node => node.scrollWidth > node.clientWidth);
-  const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .segments span, .save-wide, .note, .viewer p, label, .summary p, .summary button, .months select, .budget-row, .primary-button')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
+  const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .choices button, .segments span, .note, .view-strip span, .for-person, .adder, nav a, label, .summary p, .summary button, .months select, .budget-row, .primary-button')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
   return {wide, cut};
-});
+})};

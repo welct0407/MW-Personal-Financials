@@ -1,5 +1,5 @@
 import type {Page} from '@playwright/test';
-import {add, addAccount, brokenAmounts, done, misfits, open, other, press, row, sheet, status, title} from './ledger.ts';
+import {add, addAccount, brokenAmounts, choose, done, goTo, misfits, open, openWallet, other, press, row, sheet, status, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, test, unique} from './people.ts';
 import {month, monthName, seed} from './seed.ts';
 
@@ -12,13 +12,12 @@ const field = (page: Page, name: string) => sheet(page).getByRole('textbox', {na
 const card = (page: Page) => page.getByRole('main').locator('.summary').last(), link = (page: Page, name: string) => row(page, name).getByRole('link');
 /** Waits until the figures of the month on the screen are there. */
 const ready = (page: Page) => expect(page.locator('main [aria-busy=true], main .connecting')).toHaveCount(0);
-async function spend(page: Page, amount: string, category: string, {refund = false, note = ''} = {}) {
+async function spend(page: Page, amount: string, category: string, {note = ''} = {}) {
   await add(page).click();
   await page.keyboard.type(amount);
-  await sheet(page).getByRole('radio', {name: category}).click();
-  if (refund) await sheet(page).getByRole('switch', {name: 'Refund'}).check();
+  await choose(page, category);
   if (note) await sheet(page).getByLabel('Note').fill(note);
-  await sheet(page).locator('.save-wide').click();
+  await sheet(page).locator('[type=submit]').click();
   await done(page);
 }
 /** Every change that the page sends, as "category amount" or "budget id amount", with its request id. */
@@ -41,7 +40,7 @@ test('a month from the first budget to the next one, with net worth and the icon
   await expect(card(page)).toContainText('0 THB');
 
   // The first budget. The first field has the focus, and the digits are grouped as they are typed.
-  await page.getByRole('link', {name: 'Budgets', exact: true}).click();
+  await goTo(page, 'Budgets');
   await expect(page.getByRole('heading', {name: 'No Budgets'})).toBeVisible();
   await page.getByRole('button', {name: 'Set Budgets'}).click();
   await expect(sheet(page)).toContainText(`Applies from ${monthName(now)} until you change it.`);
@@ -57,7 +56,9 @@ test('a month from the first budget to the next one, with net worth and the icon
 
   // An expense, a refund, and an expense without a budget.
   await spend(page, '4600.50', 'Food');
-  await spend(page, '300', 'Food', {refund: true});
+  // Money that came back before the app stopped taking it in.
+  await seed(person, async at => at.refund(await at.named(bank), 30_000));
+  await page.reload();
   await spend(page, '250', 'Groceries');
   await expect(link(page, 'Food')).toHaveAccessibleName('Food & dining, 4,301 of 6,000 Thai baht spent, 1,699 Thai baht left');
   await expect(card(page)).toHaveText(/^1,699 THB1,699 Thai baht Left/);
@@ -136,7 +137,7 @@ test('a month from the first budget to the next one, with net worth and the icon
   await expect(sheet(page).getByRole('combobox', {name: 'Currency'})).toHaveValue(dollars);
   await sheet(page).getByLabel(`Amount in ${dollars}`).fill('100');
   await sheet(page).getByLabel('Equals in Baht').fill('3600');
-  await sheet(page).locator('.save-wide').click();
+  await sheet(page).locator('[type=submit]').click();
   await done(page);
   await expect(worth).toContainText('9,516 THB');
   await expect(worth).not.toContainText('Not included');
@@ -362,7 +363,7 @@ test('figures that do not load are not shown, and net worth stands without them'
   await page.unroute('**/api/budget?*');
   await page.getByRole('button', {name: 'Try Again'}).click();
   await expect(card(page)).toContainText('6,000 THB');
-  await page.getByRole('link', {name: 'Budgets', exact: true}).click();
+  await goTo(page, 'Budgets');
   await expect(link(page, 'Food')).toBeVisible();
   // While the next month loads, what is there cannot be changed under its name. Then it fails, and the old figures go.
   const slow = Promise.withResolvers<void>();
@@ -447,7 +448,7 @@ test('back from a category the person is at its row again, once the figures are 
     const figures = Promise.withResolvers<void>();
     await page.route('**/api/budget?*', async route => {await figures.promise; await route.continue()});
     await page.getByRole('link', {name: 'Back'}).click();
-    await expect(title(page)).toHaveText(/^Budgets/);
+    await expect(title(page)).toHaveText('Budgets');
     await expect(title(page)).toBeFocused();
     return async () => {figures.resolve(); await ready(page); await page.unroute('**/api/budget?*')};
   };
@@ -455,7 +456,7 @@ test('back from a category the person is at its row again, once the figures are 
     await expect(link(page, name)).toBeFocused();
     const box = await link(page, name).boundingBox();
     expect(box?.y).toBeGreaterThan(70);
-    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan(700 - 80);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan(700 - 130);
   };
   await (await thereAndBack('Entertainment'))();
   await seen('Entertainment');
@@ -468,14 +469,13 @@ test('back from a category the person is at its row again, once the figures are 
   await expect(page.getByLabel('Month', {exact: true})).toHaveValue(month());
   await ready(page);
   await expect(page.locator('body')).toBeFocused();
-  const give = await thereAndBack('Travel'), settings = page.getByRole('link', {name: 'Settings'});
+  const give = await thereAndBack('Travel'), settings = page.getByRole('navigation').getByRole('link', {name: 'More'});
   await settings.focus();
   await give();
   await expect(link(page, 'Travel')).toBeVisible();
   await expect(settings).toBeFocused();
   // The same in the view of the other person.
-  await page.goto('/#settings');
-  await page.getByRole('button', {name: `View ${sam.name}’s Accounts`}).click();
+  await openWallet(page, sam);
   await page.locator('a.summary').click();
   await (await thereAndBack('Shopping'))();
   await seen('Shopping');
@@ -591,9 +591,10 @@ test('an icon is chosen for a category and seen wherever the category is', async
   expect(await drawing(row(page, 'Food & dining'))).toBe(meals);
   await expect(row(page, 'Opening Balance').locator('.tile-plain')).toBeVisible();
   await add(page).click();
-  const more = sheet(page).getByRole('combobox', {name: 'More'}), choice = sheet(page).locator('.choices label').filter({has: page.getByRole('combobox', {name: 'More'})});
-  await more.selectOption({label: pets});
-  expect(await drawing(choice)).toBe(pet);
+  await sheet(page).getByRole('button', {name: 'More categories'}).click();
+  expect(await drawing(sheet(page).last().getByRole('button', {name: pets}))).toBe(pet);
+  await sheet(page).last().getByRole('button', {name: pets}).click();
+  expect(await drawing(sheet(page).getByRole('button', {name: `${pets}, more categories`}))).toBe(pet);
   await press(page, 'Cancel');
   await page.getByRole('button', {name: 'Discard Changes'}).click();
   await page.goto('/#budgets');
@@ -625,33 +626,36 @@ test('the month of the other person is for reading only', async ({page}) => {
   await open(page, alex, 'settings', [sam]);
   const commands = sent(page), asked: string[] = [];
   page.on('request', request => {if (request.url().includes('/api/budget?')) asked.push(new URL(request.url()).search)});
-  await page.getByRole('button', {name: `View ${sam.name}’s Accounts`}).click();
-  await expect(page).toHaveURL(/#view$/);
-  await expect(page.getByRole('radio', {name: 'Overview'})).toBeChecked();
+  await openWallet(page, sam);
+  await expect(page).toHaveURL(/#view\/overview$/);
+  await expect(title(page)).toHaveText('Overview');
   const worth = page.locator('.summary').first(), nothing = async () => {
     await expect(page.locator('main button, main [role=switch]').filter({hasNotText: /^$/})).toHaveCount(0);
-    await expect(page.locator('body')).not.toContainText(/Edit Budget|Set Budget|Add \w+ Rate|Estimates to Confirm|777|1,234|456/);
+    await expect(page.locator('body')).not.toContainText(/Edit Budget|Set Budget|Add \w+ Rate|777|1,234|456/);
   };
   await expect(worth).toContainText('3,700 THB');
   await expect(worth).toContainText('Not included: Foreign.');
   await expect(link(page, 'Food')).toHaveAccessibleName('Food & dining, 4,800 of 5,000 Thai baht spent, 200 Thai baht left');
   await nothing();
   await card(page).click();
-  await expect(title(page)).toHaveText(`Budgets, Viewing ${sam.name}, read only`);
+  await expect(title(page)).toHaveText('Budgets');
   await expect(page).toHaveURL(new RegExp(`#view/budgets/${month()}$`));
   await nothing();
   await page.getByRole('button', {name: 'Previous Month'}).click();
   await expect(link(page, 'Family')).toContainText('1,500 THB');
   await link(page, 'Family').click();
-  await expect(title(page)).toHaveText(`Family, Viewing ${sam.name}, read only`);
+  await expect(title(page)).toHaveText('Family');
   await expect(page.getByRole('main').getByRole('listitem')).toHaveText(/Family.*Wallet.*−1,500 THB/);
-  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+  // The record is all that can be opened, and only to be read.
+  await page.getByRole('main').getByRole('button').click();
+  await expect(sheet(page).getByRole('button')).toHaveText(['Close', 'Exit']);
+  await press(page, 'Close');
   await page.getByRole('link', {name: 'Back'}).click();
   await expect(page).toHaveURL(new RegExp(`#view/budgets/${month(-1)}$`));
   await page.getByRole('button', {name: 'Previous Month'}).click();
   await expect(page.getByText(`${sam.name} has no budgets for this month.`)).toBeVisible();
-  await page.getByRole('link', {name: 'Back'}).click();
-  await expect(page).toHaveURL(/#view$/);
+  await page.getByRole('navigation').getByRole('link', {name: 'Overview'}).click();
+  await expect(page).toHaveURL(/#view\/overview$/);
   await expect(link(page, 'Food')).toBeVisible();
   expect(commands).toEqual([]);
   expect(new Set(asked.map(search => new URLSearchParams(search).get('as')))).toEqual(new Set([sam.userId]));
@@ -664,7 +668,7 @@ test('the month of the other person is for reading only', async ({page}) => {
   await page.unroute('**/api/budget?*');
   await page.route('**/api/budget?*', route => route.fulfill({status: 404, json: {code: 'not_found', requestId: 'x'}, headers}));
   await page.getByRole('button', {name: 'Try Again'}).click();
-  await expect(status(page, `You can no longer view ${sam.name}’s accounts.`)).toBeVisible();
+  await expect(status(page, `You can no longer open ${sam.name}’s wallet.`)).toBeVisible();
   await expect(page.locator('body')).not.toContainText('Ramen');
 });
 
@@ -695,7 +699,7 @@ test('estimates are said on Budgets, and Back from them goes to where they were 
   await page.getByRole('link', {name: 'Back'}).click();
   await expect(title(page)).toHaveText('Overview');
   await expect(way).toBeFocused();
-  await page.getByRole('link', {name: 'Budgets', exact: true}).click();
+  await goTo(page, 'Budgets');
   await expect(page.getByText('Includes 1 estimate')).toBeVisible();
 });
 
@@ -745,8 +749,7 @@ for (const language of ['en', 'th'] as const) {
     await expect(sheet(page).locator('small').filter({hasText: '30,000,000,000 THB'})).toBeVisible();
     await fits('one budget');
     await sheet(page).locator('.sheet-cancel').click();
-    await page.goto('/#settings');
-    await main.locator(`#view-${sam.userId}`).click();
+    await openWallet(page, sam);
     await expect(main.locator('.budget-row')).toHaveCount(3);
     await fits('overview in the view');
     await main.locator('a.summary').click();
@@ -754,7 +757,7 @@ for (const language of ['en', 'th'] as const) {
     await expect(main.locator('.budget-row').first()).toBeVisible();
     await fits('budgets in the view');
     await main.locator('.budget-row').first().click();
-    await expect(main.locator('.money-plain').first()).toContainText('THB');
+    await expect(main.locator('li button.money').first()).toContainText('THB');
     await fits('one category in the view');
   });
 

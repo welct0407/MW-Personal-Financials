@@ -2,11 +2,12 @@ import {useState} from 'react';
 import type {Account, Change, Transaction} from './api.ts';
 import {type Amount, NO_AMOUNT} from './amount.ts';
 import {Sheet} from './dialogs.tsx';
-import {AmountField, cleanName, DayField, dayFits, Group, Segments, TextField, Trouble} from './fields.tsx';
+import {AmountField, DayField, dayFits, Group, NoteField, Segments, Trouble} from './fields.tsx';
 import {useLanguage} from './language.tsx';
 import {isDebt, useLedger} from './money.tsx';
 import {localDay} from './months.ts';
 import {isDeleted, problemText, useSaving} from './session.tsx';
+import {cleanNote} from './typed.ts';
 import {useSay, type Word} from './wording.ts';
 
 export type Sign = '+' | '-';
@@ -25,7 +26,7 @@ type BalanceSheetProps = {mode: 'opening' | 'correction'; account: Account; tran
 type Values = {amount: Amount; sign: Sign | null; date: string; note: string};
 /** The opening balance of an account, or a correction to its real balance. Later only the difference can be changed. */
 export function BalanceSheet({mode, account, transaction, close, saved, deleted}: BalanceSheetProps) {
-  const {t} = useLanguage(), say = useSay(), {exact, signed, balance, exponent, toField} = useLedger(), {currency} = account, now = account.balance ?? 0, {text: held, word} = balance(account, exact);
+  const {t} = useLanguage(), say = useSay(), {exact, signed, balance, exponent, toField, history} = useLedger(), changes = transaction && history(transaction), {currency} = account, now = account.balance ?? 0, {text: held, word} = balance(account, exact);
   const [base, setBase] = useState(transaction ?? null), [newId] = useState(() => crypto.randomUUID());
   const correcting = mode === 'correction' && !base;
   const start = (from: Transaction | null): Values => from ? {amount: toField(Math.abs(from.entries[0].amount), currency), sign: from.entries[0].amount < 0 ? '-' : '+', date: from.occurredOn, note: from.note ?? ''}
@@ -41,7 +42,7 @@ export function BalanceSheet({mode, account, transaction, close, saved, deleted}
   const submit = () => {
     if (base && !changed) return close();
     if (units === null) return;
-    const details = {transactionId: base?.transactionId ?? newId, occurredOn: date, accountId: account.accountId, note: cleanName(values.note) || null, ...(correcting ? {targetBalance: units} : {accountAmount: units})};
+    const details = {transactionId: base?.transactionId ?? newId, occurredOn: date, accountId: account.accountId, note: cleanNote(values.note) || null, ...(correcting ? {targetBalance: units} : {accountAmount: units})};
     const save: Change = base ? {operation: 'transaction.update', data: details, expectedVersion: base.version} : {operation: 'transaction.create', data: {...details, kind: mode === 'opening' ? 'opening' : 'adjustment'}};
     void saving.save(save, record => {close(); saved(record as Transaction)});
   };
@@ -49,7 +50,7 @@ export function BalanceSheet({mode, account, transaction, close, saved, deleted}
   const title = mode === 'opening' ? base ? say('editOpening') : say('setOpening') : base ? say('editCorrection') : say('correctBalance');
   /** Deleted on another device: nothing is left to save or delete here. */
   const deletedElsewhere = problem !== null && isDeleted(problem);
-  return <Sheet title={title} action={deletedElsewhere ? null : t('Save', 'บันทึก')} ready={ready && settled || saving.busy} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
+  return <Sheet title={title} action={deletedElsewhere ? null : t('Save', 'บันทึก')} spoken={amount.units === null ? undefined : say('saveAmount', {amount: exact(amount.units, currency)})} ready={ready && settled || saving.busy} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
     {!noteProblem && <Trouble saving={saving} loadLatest={latest}/>}
     {correcting && <p className="note note-above">{say('appShows', {amount: [held, word].filter(Boolean).join(' · ')})}</p>}
     {mode === 'correction' && base ? <Segments<Sign> className="segments-kind" label={say('correction')} value={sign} options={[['+', say('spokenIn')], ['-', say('spokenOut')]]} change={value => change({sign: value})}/>
@@ -58,8 +59,8 @@ export function BalanceSheet({mode, account, transaction, close, saved, deleted}
       <AmountField label={mode === 'correction' ? base ? say('amount') : say('realBalance') : isDebt(account) && sign === '-' ? say('amountOwed') : say('opening')} value={amount} currency={currency} exponent={exponent(currency)} first={!base} change={value => change({amount: value})}/>
       {!correcting && <DayField label={mode === 'opening' ? say('asOf') : say('date')} value={date} change={value => change({date: value})}/>}
     </Group>
-    {!deletedElsewhere && <button className="primary-button save-wide" type="submit" disabled={!(ready && settled || saving.busy)} aria-busy={saving.busy}>{amount.units === null ? t('Save', 'บันทึก') : say('saveAmount', {amount: exact(amount.units, currency)})}</button>}
-    <Group><TextField wide label={say('note')} value={values.note} maxLength={200} error={noteProblem} change={value => change({note: value})}/></Group>
+    <Group><NoteField value={values.note} error={noteProblem} change={value => change({note: value})}/></Group>
+    {changes && <p className="note history">{changes}</p>}
     {base && !deletedElsewhere && <DeleteRow disabled={!settled || saving.busy} choose={() => void saving.save(deleting(base), record => {close(); deleted(record as Transaction)})}/>}
   </Sheet>;
 }
