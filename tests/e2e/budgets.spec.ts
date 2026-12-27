@@ -310,23 +310,20 @@ test.describe('while several budgets are saved', () => {
     expect(await saved(person)).toEqual(['200000', '200100', '200200']);
   });
 
-  test('leaving the screen while they are sent stops after the one on its way, and says nothing is saved', async ({page, person}) => {
+  test('Back while they are sent changes nothing: the form stays, and all are saved', async ({page, person}) => {
     await start(page, person);
     const commands = sent(page), slow = Promise.withResolvers<void>();
     await page.route('**/api/commands', async route => {await slow.promise; await route.continue()});
     await saveAll(page);
     await expect.poll(() => commands.length).toBe(1);
     await page.evaluate(() => {location.hash = '#accounts'});
-    await done(page);
-    const answer = page.waitForResponse('**/api/commands');
+    await expect(page).toHaveURL(/#budgets/);
+    await expect(sheet(page)).toBeVisible();
     slow.resolve();
-    await answer;
-    await page.getByRole('link', {name: 'Budgets', exact: true}).click();
-    await expect(link(page, 'Food')).toContainText('2,000 THB');
-    await expect(link(page, 'Groceries')).toContainText('1,000 THB');
-    await expect(complete(page)).toHaveCount(0);
-    expect(commands).toHaveLength(1);
-    expect(await saved(person)).toEqual(['200000', '100000', '100000']);
+    await done(page);
+    await expect(complete(page)).toBeVisible();
+    expect(commands).toHaveLength(3);
+    expect(await saved(person)).toEqual(['200000', '200100', '200200']);
   });
 
   test('ending a budget without an answer: trying again ends it, once', async ({page, person}) => {

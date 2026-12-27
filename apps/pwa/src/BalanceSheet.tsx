@@ -7,7 +7,7 @@ import {useLanguage} from './language.tsx';
 import {isDebt, useLedger} from './money.tsx';
 import {localDay} from './months.ts';
 import {isDeleted, problemText, useSaving} from './session.tsx';
-import {useSay} from './wording.ts';
+import {useSay, type Word} from './wording.ts';
 
 export type Sign = '+' | '-';
 export const withSign = (units: number, sign: Sign): number => sign === '-' && units ? -units : units;
@@ -64,7 +64,7 @@ export function BalanceSheet({mode, account, transaction, close, saved, deleted}
   </Sheet>;
 }
 export const deleting = ({transactionId, version}: Transaction): Change => ({operation: 'transaction.void', data: {transactionId}, expectedVersion: version});
-export function DeleteRow({disabled, choose}: {disabled: boolean; choose: () => void}) {
+export function DeleteRow({disabled, word = 'deleteTransaction', choose}: {disabled: boolean; word?: Word; choose: () => void}) {
   const say = useSay();
-  return <Group><button className="row row-action row-destructive" type="button" disabled={disabled} onClick={choose}>{say('deleteTransaction')}</button></Group>;
+  return <Group><button className="row row-action row-destructive" type="button" disabled={disabled} onClick={choose}>{say(word)}</button></Group>;
 }

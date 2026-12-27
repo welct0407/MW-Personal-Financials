@@ -1,4 +1,4 @@
-import {type ReactNode, useEffect, useRef, useState} from 'react';
+import {type ReactNode, useContext, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import type {Change, Rate} from './api.ts';
 import {type Amount, BAHT, NO_AMOUNT, SATANG} from './amount.ts';
@@ -8,6 +8,7 @@ import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {dayText, Spoken, useLedger} from './money.tsx';
 import {localDay} from './months.ts';
+import {OfflineContext, OfflineHere, useAway} from './offline.tsx';
 import {byCurrency, daysBetween, farFrom, isOld, rateOfDay, usualAmount} from './rates.ts';
 import {isDeleted, type Saving, useSaving, useSession} from './session.tsx';
 import {useSay, useSayParts} from './wording.ts';
@@ -23,9 +24,9 @@ export function RateText({rate: {currency, currencyAmount, bahtAmount}}: {rate: 
 const SHOWN = 3;
 /** Everybody's rates by currency. The trip's currency is on top, because it has the newest rate. */
 export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding: boolean) => void}) {
-  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), {rates: {list, failed, load}} = useSession(), {currencyName} = useLedger();
+  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), {rates: {list, failures, load}} = useSession(), {currencyName} = useLedger();
   const [editing, setEditing] = useState<Rate | null>(null), [all, setAll] = useState<string[]>([]), [removed, setRemoved] = useState<Rate | null>(null), [text, setText] = useState<ReactNode>(null);
-  const groups = byCurrency(list ?? []), today = localDay();
+  const groups = byCurrency(list ?? []), today = localDay(), offline = useContext(OfflineContext), failed = failures > 0, away = useAway(failures);
   const open = (rate: Rate) => flushSync(() => {setRemoved(null); setText(null); setEditing(rate)});
   // The "+" is in the top bar, outside this screen. What was just done is over then, too.
   useEffect(() => {if (adding) {setRemoved(null); setText(null)}}, [adding]);
@@ -35,8 +36,9 @@ export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding:
       {text && <div className="card notice"><p>{text}</p></div>}
     </div>
     <p className="note note-above">{say('ratesShared')}</p>
-    {failed && <div className="card notice" role="alert"><p>{say('ratesFailed')}</p><button className="secondary-button" type="button" onClick={() => void load()}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
-    {!list && !failed && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
+    {(offline || away) && !list && <OfflineHere/>}
+    {failed && !away && <div className="card notice" role="alert"><p>{say('ratesFailed')}</p><button className="secondary-button" type="button" onClick={() => void load()}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
+    {!list && !failed && !offline && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
     {list && !groups.length && <div className="card empty-state"><h2>{say('noRates')}</h2><p>{say('noRatesNote')}</p><button className="primary-button" type="button" onClick={() => flushSync(() => setAdding(true))}>{say('addRate')}</button></div>}
     {groups.map(rates => {
       const [{currency}] = rates, shown = all.includes(currency) ? rates : rates.slice(0, SHOWN), count = String(rates.length);

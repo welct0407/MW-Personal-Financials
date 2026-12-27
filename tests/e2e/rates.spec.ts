@@ -558,6 +558,8 @@ for (const language of ['en', 'th'] as const) {
     await whole('next month');
     await page.locator('.months button').first().click();
     await main.locator('.budget-row').first().click();
+    // The figures and the list are two answers, and only this screen has the row with the budget.
+    await expect(main.locator('.fact')).toBeVisible();
     await expect(main.locator('.money').first()).toBeVisible();
     await whole('one category');
     await main.locator('.row-action').click();

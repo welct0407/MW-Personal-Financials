@@ -139,11 +139,11 @@ test('nothing personal stays on the device, and signing out clears the screen', 
   const kept = await page.evaluate(async () => {
     const cached = [];
     for (const key of await caches.keys()) for (const request of await (await caches.open(key)).keys()) cached.push(request.url);
-    return {cached, local: {...localStorage}, session: {...sessionStorage}, databases: (await indexedDB.databases()).length};
+    return {cached, local: {...localStorage}, session: {...sessionStorage}, databases: (await indexedDB.databases()).map(({name}) => name)};
   });
   expect(kept.cached.filter(url => url.startsWith(API_ORIGIN))).toEqual([]);
   // The test sign-in's own entry stands in for Google's.
-  expect({local: kept.local, session: kept.session, databases: kept.databases}).toEqual({local: {'test-sign-in': person.email}, session: {}, databases: 0});
+  expect({local: kept.local, session: kept.session, databases: kept.databases}).toEqual({local: {'test-sign-in': person.email}, session: {}, databases: ['mw-wallet']});
   await page.getByRole('link', {name: 'Settings'}).click();
   await page.getByRole('button', {name: 'Sign Out'}).click();
   await expect(sheet(page).getByRole('button', {name: 'Cancel'})).toBeFocused();
@@ -350,7 +350,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     answer = {status: 401, code: 'session_invalid'};
     await page.getByRole('link', {name: 'Settings'}).click();
     await page.getByLabel('Default Currency').selectOption('USD');
-    await expect(page.getByRole('status')).toContainText('Your sign-in has ended.');
+    await expect(page.getByRole('status').filter({hasText: 'Your sign-in has ended.'})).toBeVisible();
     await expect(page.locator('body')).not.toContainText(person.name);
   });
 });

@@ -1,50 +1,101 @@
 import {type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {device} from './device.ts';
 import {deviceLanguage, type Language, LanguageContext, useLanguage} from './language.tsx';
+import {useLeaving} from './leaving.tsx';
 import {SessionContext, useSessionData} from './session.tsx';
 import {codeOf, type Identity, type SignIn, startSignIn} from './sign-in.ts';
 import {usePwaUpdate} from './usePwaUpdate.ts';
+import {type FormRecord, listWaiting, readForm} from './waiting.ts';
+import {dropForm, type WaitingList} from './waiting-list.ts';
+import {useSay} from './wording.ts';
 import {Workspace} from './Workspace.tsx';
 
 type Phase = 'starting' | 'unavailable' | 'signed_out' | 'sign_out_failed';
 
+/** How long someone who may type an expense waits for the first load, how long the device may take to say what it keeps, and how long signing out may take. */
+const OPEN_AFTER_MS = 5_000, READ_WITHIN_MS = 2_000, SIGN_OUT_WITHIN_MS = 8_000;
+const later = <T,>(ms: number, value: T) => new Promise<T>(resolve => {setTimeout(() => resolve(value), ms)});
+
+/**
+ * The person as the device knows them, for as long as the sign-in has not said who is there. On an iPhone that can take
+ * minutes when requests hang. It opens the expense form and nothing else: without a token nothing can be asked or sent.
+ */
+const asKnown = new Map<string, Identity>();
+function knownPerson(id: string): Identity {
+  const known = asKnown.get(id) ?? {id, email: null, token: () => Promise.reject(new Error('Not signed in yet'))};
+  asKnown.set(id, known);
+  return known;
+}
+
 export function App() {
   const update = usePwaUpdate();
-  const [phase, setPhase] = useState<Phase>('starting'), [identity, setIdentity] = useState<Identity | null>(null), [ended, setEnded] = useState(false);
+  const [phase, setPhase] = useState<Phase>('starting'), [identity, setIdentity] = useState<Identity | null>(null), [ended, setEnded] = useState<'plain' | 'waiting' | null>(null);
   const [language, setLanguage] = useState<Language>(deviceLanguage);
-  const signIn = useRef<SignIn>(null);
+  // What the device keeps for the expense form, read once. Undefined until then.
+  const [form, setForm] = useState<FormRecord | null | undefined>(undefined), [hurry, setHurry] = useState(false), online = useOnline();
+  const signIn = useRef<SignIn>(null), leaving = useRef(0);
   useEffect(() => {
     if (!__WEB_CONFIG__) return;
     let stop: (() => void) | undefined, closed = false;
+    const read = readForm(device).catch(() => null);
+    void Promise.race([read, later(READ_WITHIN_MS, null)]).then(kept => {if (!closed) setForm(kept)});
+    // A slow device still gets it, only later. Whose it is, is looked at wherever it is used.
+    void read.then(kept => {if (!closed && kept) setForm(now => now ?? kept)});
+    const timer = setTimeout(() => setHurry(true), OPEN_AFTER_MS);
     startSignIn(__WEB_CONFIG__).then(started => {
       if (closed) return;
       signIn.current = started;
       stop = started.watch(next => {
         setIdentity(next);
-        if (next) setEnded(false);
-        else setPhase(now => now === 'sign_out_failed' ? now : 'signed_out');
+        // Form data belongs to who is signed in, and goes with the sign-in.
+        dropForm(next?.id);
+        if (next) setEnded(null);
+        else {
+          setForm(null);
+          setPhase(now => now === 'sign_out_failed' ? now : 'signed_out');
+        }
       }, () => setPhase('unavailable'));
     }, () => {if (!closed) setPhase('unavailable')});
-    return () => {closed = true; stop?.()};
+    return () => {closed = true; clearTimeout(timer); stop?.()};
   }, []);
   useLayoutEffect(() => {document.documentElement.lang = language}, [language]);
   /** Removing the identity takes the whole signed-in app, and what it holds in memory, away at once. */
-  const signOut = useCallback((after: 'asked' | 'ended') => {
+  const signOut = useCallback((after: 'asked' | 'ended', id?: string) => {
     setIdentity(null);
-    setEnded(after === 'ended');
+    setForm(null);
+    dropForm();
     setPhase('signed_out');
-    signIn.current?.signOut().catch(() => setPhase('sign_out_failed'));
+    setEnded(after === 'ended' ? 'plain' : null);
+    // What waits stays for this person. That it does is said without a name.
+    if (after === 'ended' && id) listWaiting(device, id).then(({entries}) => {if (entries.length) setEnded(now => now && 'waiting')}, () => {});
+    const mine = ++leaving.current, signedOut = signIn.current?.signOut() ?? Promise.reject(new Error('Not started'));
+    // Without a network the sign-in may not even have started. Then the person is told, and not signed out in name only.
+    Promise.race([signedOut, later(SIGN_OUT_WITHIN_MS, null).then(() => {throw new Error('Too late')})]).catch(() => {if (mine === leaving.current) setPhase('sign_out_failed')});
+    signedOut.then(() => {if (mine === leaving.current) setPhase('signed_out')}, () => {});
   }, []);
 
-  const card = update && <UpdateCard update={update}/>;
+  // While the sign-in is still looking, the form data says whose device this is: it is removed whenever that person leaves.
+  const person = identity ?? (form && (phase === 'unavailable' || (phase === 'starting' && (!online || hurry))) ? knownPerson(form.uid) : null);
   return <LanguageContext value={language}>
-    {identity && __WEB_CONFIG__ ? <SignedIn key={identity.id} origin={__WEB_CONFIG__.apiOrigin} identity={identity} signOut={signOut} setLanguage={setLanguage} update={card}/>
-      : <SignedOut phase={__WEB_CONFIG__ ? phase : 'not_configured'} ended={ended} signIn={() => signIn.current?.signIn() ?? Promise.reject(new Error('Not started'))} signOut={signOut} update={card}/>}
+    {person && __WEB_CONFIG__ ? <SignedIn key={person.id} origin={__WEB_CONFIG__.apiOrigin} identity={person} form={form} hurry={hurry} signOut={signOut} setLanguage={setLanguage} update={update}/>
+      : <SignedOut phase={__WEB_CONFIG__ ? phase : 'not_configured'} ended={ended} online={online} signIn={() => signIn.current?.signIn() ?? Promise.reject(new Error('Not started'))} signOut={signOut} update={update && <UpdateCard update={update}/>}/>}
   </LanguageContext>;
 }
+/** Whether the browser thinks that there is a network. It can be wrong when it says yes. */
+function useOnline(): boolean {
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const look = () => setOnline(navigator.onLine);
+    addEventListener('online', look);
+    addEventListener('offline', look);
+    return () => {removeEventListener('online', look); removeEventListener('offline', look)};
+  }, []);
+  return online;
+}
 
-function UpdateCard({update}: {update: () => void}) {
-  const {t} = useLanguage();
-  return <div className="card notice" role="status"><p>{t('A new version is ready.', 'มีเวอร์ชันใหม่พร้อมใช้งาน')}</p><button className="primary-button" type="button" onClick={update}>{t('Update Now', 'อัปเดตเลย')}</button></div>;
+function UpdateCard({update, waits}: {update: () => void; /** Expenses are waiting on this device. */ waits?: boolean}) {
+  const {t} = useLanguage(), say = useSay();
+  return <div className="card notice" role="status"><p>{t('A new version is ready.', 'มีเวอร์ชันใหม่พร้อมใช้งาน')}{waits && ` ${say('updateKeeps')}`}</p><button className="primary-button" type="button" onClick={update}>{t('Update Now', 'อัปเดตเลย')}</button></div>;
 }
 
 /** One message in the middle of the screen, for everyone who is not (yet) in the app. */
@@ -62,9 +113,9 @@ function Gate({title, children, update}: {title: string; children: ReactNode; up
   </main>;
 }
 
-type SignedOutProps = {phase: Phase | 'not_configured'; ended: boolean; signIn: () => Promise<void>; signOut: (after: 'asked') => void; update: ReactNode};
-function SignedOut({phase, ended, signIn, signOut, update}: SignedOutProps) {
-  const {t} = useLanguage();
+type SignedOutProps = {phase: Phase | 'not_configured'; ended: 'plain' | 'waiting' | null; online: boolean; signIn: () => Promise<void>; signOut: (after: 'asked') => void; update: ReactNode};
+function SignedOut({phase, ended, online, signIn, signOut, update}: SignedOutProps) {
+  const {t} = useLanguage(), say = useSay();
   const [waiting, setWaiting] = useState(false), [failed, setFailed] = useState<string | null>(null);
   if (phase === 'not_configured') return <Gate title={t('Sign-In Is Not Set Up', 'ยังไม่ได้ตั้งค่าการลงชื่อเข้าใช้')} update={update}><p>{t('This copy of the app was built without its settings. Open the app from its usual address.', 'แอปเวอร์ชันนี้สร้างขึ้นโดยไม่มีการตั้งค่า โปรดเปิดแอปจากที่อยู่เว็บที่ใช้ประจำ')}</p></Gate>;
   if (phase === 'unavailable') return <Outage retry={() => location.reload()} update={update}/>;
@@ -73,6 +124,7 @@ function SignedOut({phase, ended, signIn, signOut, update}: SignedOutProps) {
     <button className="primary-button" type="button" onClick={() => signOut('asked')}>{t('Try Again', 'ลองอีกครั้ง')}</button>
   </Gate>;
   if (phase === 'starting') return <Connecting update={update}/>;
+  if (!online && !ended) return <First text={say('firstText')} retry={() => location.reload()} update={update}/>;
   const start = () => {
     setWaiting(true);
     setFailed(null);
@@ -80,7 +132,7 @@ function SignedOut({phase, ended, signIn, signOut, update}: SignedOutProps) {
   };
   return <Gate title={__APP_NAME__} update={update}>
     <p>{t('Track accounts, spending and budgets together.', 'ดูบัญชี รายจ่าย และงบประมาณร่วมกัน')}</p>
-    <div role="status">{ended && !failed && <p>{t('Your sign-in has ended. Sign in again.', 'การลงชื่อเข้าใช้สิ้นสุดแล้ว โปรดลงชื่อเข้าใช้อีกครั้ง')}</p>}</div>
+    <div role="status">{ended && !failed && <p>{ended === 'waiting' ? say('endedWaiting') : t('Your sign-in has ended. Sign in again.', 'การลงชื่อเข้าใช้สิ้นสุดแล้ว โปรดลงชื่อเข้าใช้อีกครั้ง')}</p>}</div>
     <button className="google-button" type="button" aria-disabled={waiting} aria-describedby={failed ? 'sign-in-problem' : undefined} onClick={() => {if (!waiting) start()}}>
       <svg viewBox="0 0 48 48" aria-hidden="true">
         <path fill="#ea4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
@@ -109,22 +161,38 @@ function Outage({retry, update}: {retry: () => void; update: ReactNode}) {
   </Gate>;
 }
 
-type SignedInProps = {origin: string; identity: Identity; signOut: (after: 'asked' | 'ended') => void; setLanguage: (language: Language) => void; update: ReactNode};
-function SignedIn({origin, identity, signOut, setLanguage, update}: SignedInProps) {
-  const {t} = useLanguage();
-  const current = useSessionData(origin, identity, () => signOut('ended'));
-  const language = current.state === 'ready' ? current.session.user.language : null;
+/** Nothing can be typed yet: this device has to be online once. The app goes on by itself when it is. */
+function First({text, retry, update}: {text: string; retry: () => void; update: ReactNode}) {
+  const {t} = useLanguage(), say = useSay();
+  return <Gate title={say('firstTitle')} update={update}><p>{text}</p><button className="primary-button" type="button" onClick={retry}>{t('Try Again', 'ลองอีกครั้ง')}</button></Gate>;
+}
+
+type SignedInProps = {origin: string; identity: Identity; form: FormRecord | null | undefined; hurry: boolean; signOut: (after: 'asked' | 'ended', id?: string) => void; setLanguage: (language: Language) => void; update: (() => void) | null};
+function SignedIn({origin, identity, form, hurry, signOut, setLanguage, update}: SignedInProps) {
+  const say = useSay();
+  const current = useSessionData(origin, identity, form, hurry, () => signOut('ended', identity.id));
+  const language = current.state === 'ready' ? current.session.user.language : null, {entries} = current.state === 'ready' ? current.session.waiting : current.waiting;
   // Before the screen is painted, so it never appears in the wrong language first.
   useLayoutEffect(() => {
     if (!language) return;
     setLanguage(language);
     return () => setLanguage(deviceLanguage);
   }, [language, setLanguage]);
-  if (current.state === 'ready') return <SessionContext value={{...current.session, signOut: () => signOut('asked')}}><Workspace update={update}/></SessionContext>;
-  if (current.state === 'loading') return <Connecting update={update}/>;
-  if (current.state === 'unavailable') return <Outage retry={current.reload} update={update}/>;
+  const card = update && <UpdateCard update={update} waits={entries.length > 0}/>;
+  if (current.state === 'ready') return <SessionContext value={{...current.session, signOut: () => signOut('asked')}}><Workspace update={card}/></SessionContext>;
+  if (current.state === 'loading') return <Connecting update={card}/>;
+  if (current.state === 'offline') return <First text={say('firstLoad')} retry={current.reload} update={card}/>;
+  if (current.state === 'unavailable') return <Outage retry={current.reload} update={card}/>;
+  return <NoAccess email={identity.email} waiting={current.waiting} signOut={() => signOut('asked')} update={card}/>;
+}
+/** What was typed stays here until the person signs out, which asks about it. */
+function NoAccess({email, waiting, signOut, update}: {email: string | null; waiting: WaitingList; signOut: () => void; update: ReactNode}) {
+  const {t} = useLanguage(), say = useSay(), {ask, failed, question} = useLeaving({waiting, offline: false, plainly: true, signOut}), count = waiting.entries.length;
   return <Gate title={t('This Account Has No Access', 'บัญชีนี้ไม่มีสิทธิ์เข้าใช้')} update={update}>
-    <p>{identity.email}</p>
-    <button className="primary-button" type="button" onClick={() => signOut('asked')}>{t('Sign Out', 'ออกจากระบบ')}</button>
+    <p>{email}</p>
+    {count > 0 && <p>{say(count === 1 ? 'noAccessOne' : 'noAccessMany', {count: String(count)})}</p>}
+    <button className="primary-button" type="button" onClick={ask}>{t('Sign Out', 'ออกจากระบบ')}</button>
+    {failed && <p className="gate-problem" role="alert">{say('notRemoved')}</p>}
+    {question}
   </Gate>;
 }

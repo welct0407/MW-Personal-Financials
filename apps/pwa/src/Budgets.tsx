@@ -7,6 +7,7 @@ import {Group} from './fields.tsx';
 import {Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {categoryName, Spoken, useLedger} from './money.tsx';
+import {OfflineHere, useAway} from './offline.tsx';
 import {AHEAD, FIRST_MONTH, monthChoices, monthLater, monthText} from './months.ts';
 import type {Watch} from './TransactionList.tsx';
 import {useSay, useSayParts, type Word} from './wording.ts';
@@ -17,10 +18,10 @@ import {useSay, useSayParts, type Word} from './wording.ts';
 /** The month of the signed-in person. */
 export const readMonth = (read: <T>(path: string) => Promise<T>) => (month: string) => read<BudgetMonth>(`/api/budget?${new URLSearchParams({month})}`);
 export type Reading = {ask: (month: string) => Promise<BudgetMonth>; watch: Watch};
-/** `figures` are of the month before while the next ones load, and are gone when that fails. */
-export type Figures = {figures: BudgetMonth | null; failed: boolean; busy: boolean; retry: () => void};
+/** `figures` are of the month before while the next ones load, and are gone when that fails. `away`: it failed for want of a connection. */
+export type Figures = {figures: BudgetMonth | null; failed: boolean; away: boolean; busy: boolean; retry: () => void};
 export function useMonth(month: string, reading: Reading): Figures {
-  const [state, setState] = useState<Omit<Figures, 'retry'>>({figures: null, failed: false, busy: true});
+  const [state, setState] = useState<{figures: BudgetMonth | null; failures: number; busy: boolean}>({figures: null, failures: 0, busy: true}), away = useAway(state.failures);
   // Try Again goes away with the notice, once there are figures again. Then the focus moves on.
   const again = useRef(false), {figures} = state;
   useEffect(() => {if (figures && again.current) {again.current = false; returnFocus()}}, [figures]);
@@ -30,8 +31,8 @@ export function useMonth(month: string, reading: Reading): Figures {
     setState(known => ({...known, busy: true}));
     try {
       const figures = await reading.ask(month);
-      if (mine === turn.current) setState({figures, failed: false, busy: false});
-    } catch { if (mine === turn.current) setState({figures: null, failed: true, busy: false}); }
+      if (mine === turn.current) setState({figures, failures: 0, busy: false});
+    } catch { if (mine === turn.current) setState(({failures}) => ({figures: null, failures: failures + 1, busy: false})); }
   };
   const latest = useRef({load, watch: reading.watch});
   latest.current = {load, watch: reading.watch};
@@ -41,7 +42,7 @@ export function useMonth(month: string, reading: Reading): Figures {
     const stop = latest.current.watch((record: Changed | null) => {if (!record || 'transactionId' in record || 'budgetId' in record) void latest.current.load()});
     return () => {turn.current++; stop()};
   }, [month]);
-  return {...state, retry: () => {again.current = true; void load()}};
+  return {figures, failed: state.failures > 0, away, busy: state.busy, retry: () => {again.current = true; void load()}};
 }
 /** The category that was open last, with its month, until the person is back at its row. */
 export type LastOpen = RefObject<{categoryId: string; month: string} | null>;
@@ -58,9 +59,10 @@ export function useBackAtRow(figures: BudgetMonth | null, last: LastOpen) {
     row.focus({preventScroll: true});
   }, [figures, last]);
 }
-/** What stands where the figures would be. */
-export function NoFigures({figures, failed, busy, retry}: Figures) {
+/** What stands where the figures would be. `text` is for a screen that has something else as well. */
+export function NoFigures({figures, failed, away, busy, retry, text}: Figures & {text?: Word}) {
   const {t} = useLanguage(), say = useSay();
+  if (away) return <OfflineHere text={text}/>;
   if (failed) return <div className="card notice" role="alert"><p>{say('budgetsFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={() => {if (!busy) retry()}}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>;
   return figures ? null : <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>;
 }
@@ -144,8 +146,8 @@ function Months({month, now, choose, announced}: MonthsProps) {
 }
 
 export type Edit = (figures: BudgetMonth, categoryId?: string) => void;
-type BudgetsProps = {month: string; now: string; reading: Reading; last: LastOpen; choose: (month: string) => void; address: string; /** Without it the budgets are for reading only. */ edit?: Edit; /** Said when there are none and none can be set. */ none?: string};
-export function Budgets({month, now, reading, last, choose, address, edit, none}: BudgetsProps) {
+type BudgetsProps = {/** Said about the figures, so not where they could not be loaded. */ about?: ReactNode; month: string; now: string; reading: Reading; last: LastOpen; choose: (month: string) => void; address: string; /** Without it the budgets are for reading only. */ edit?: Edit; /** Said when there are none and none can be set. */ none?: string};
+export function Budgets({month, now, reading, last, choose, address, edit, none, about}: BudgetsProps) {
   const {language} = useLanguage(), {baht} = useLedger(), say = useSay(), inOrder = useInOrder(), state = useMonth(month, reading), {figures, busy} = state;
   const name = monthText(month, language), plan = figures && summaryOf(figures).plan, spent = figures?.categories.filter(({count, budget}) => count && budget === null) ?? [];
   const figure = figures && (plan ? `${baht(Math.abs(plan.left)).spoken} ${say(plan.left < 0 ? 'over' : 'left')}` : `${baht(figures.totals.spent).spoken} ${say('spentWord')}`);
@@ -153,6 +155,7 @@ export function Budgets({month, now, reading, last, choose, address, edit, none}
   /** Old figures under the name of the next month are to look at only. */
   const waiting = figures?.month !== month, set = () => {if (figures && !waiting) edit?.(figures)};
   return <>
+    {!state.failed && about}
     <Months month={month} now={now} choose={choose} announced={waiting ? '' : `${name}, ${figure}`}/>
     <NoFigures {...state}/>
     {figures && <div aria-busy={busy || undefined}>

@@ -88,6 +88,8 @@ export function useLedger() {
     signed: (units: number, code: string) => `${units < 0 ? MINUS : '+'}${exact(units, code)}`,
     /** Names the amount that the Save button named, or no amount where the two would not be the same. */
     savedText: (units: number, code: string) => code === BAHT && units % SATANG ? say('savedPlain') : say('saved', {amount: money(units, code)}),
+    /** The same for one that is kept on this device for now. */
+    keptText: (units: number, code: string, word: 'savedHere' | 'noReplyKept') => code === BAHT && units % SATANG ? say('savedHerePlain') : say(word, {amount: money(units, code)}),
     /** Baht that can be below zero, such as after a refund. The two `bare` ones are without the currency. */
     baht: (units: number) => {
       const [seen, heard] = shownUnits(units, BAHT) < 0 ? [MINUS, `${say('spokenMinus')} `] : ['', ''], bare = digits(units, BAHT);

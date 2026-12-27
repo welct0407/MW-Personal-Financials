@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B4 (B4: budgets, net worth, category icons) are complete. The DEV version is online since 26 December 2026 and holds B4 since 27 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B4 (B4: budgets, net worth, category icons) are complete. Batch B5 (adding an expense without a connection) is built and under review, tested on temporary databases and browsers only: it is not online yet. Owner approval, 27 December 2026: push to DEV after it is finished. The DEV version is online since 26 December 2026 and holds B4 since 27 December 2026, with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, and B4 with V4, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -71,7 +71,7 @@ Recommendations from Archie unless marked as an owner decision above.
 - Edits carry an expected version. Deletes are voids.
 - An append-only audit table is written by trigger.
 - Every command has a client request id. The same id and payload returns the stored result; the same id with a different payload is refused.
-- Only adding an expense works offline. Archived accounts leave the pickers but do not block a queued entry.
+- Only adding an expense works without a connection (B5). Archived accounts leave the pickers but do not block a queued entry.
 
 ## Tables
 
@@ -100,7 +100,7 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 | B2 | Opening balances, income, expense, refund, transfer, adjustment, foreign-currency entries, balances; edit and void | Balance equals the sum of entries; a stale version is refused; a void changes the balance and leaves an audit row |
 | B3 | Rates table and screen, baht value of foreign accounts, list of estimates to confirm, THB shown without decimals | A rate is stored by date and a second live one for the same day is refused; an estimate leaves the list when confirmed; a stored rate beats an older own pair |
 | B4 | Budgets, spending, net worth, category icons, Overview | A budget applies until replaced and setting a month never touches a later one; past months do not move when a rate changes; net worth shows its oldest rate date and names accounts left out; the category screen lists exactly what its figure adds up |
-| B5 | Offline | An offline expense syncs once; a repeated request id returns the stored result; an archived account does not block a queued entry |
+| B5 | Adding an expense without a connection | An offline expense is sent once, even after a lost reply or a closed app; a repeated request id returns the stored result; an archived account does not block a waiting entry; nothing of another person is shown or sent |
 
 ## User experience direction (Echo)
 
@@ -308,7 +308,7 @@ Archie's design for Byte, read against the code as built at 98f9a6e. Owner appro
 
 - No `fx_rates` table in B2 (it arrives in B3, below). Each transaction stores the actual amounts in every currency involved, so its rate is implied.
 - The app prefills a converted amount from the last transaction with the same currency pair; the first time, the person types it.
-- Later: B3 rates and estimates (built, see its section); B4 budgets and net worth (built, see its section); B5 offline.
+- Later: B3 rates and estimates (built, see its section); B4 budgets and net worth (built, see its section); B5 adding an expense without a connection (built, see its section).
 
 ### `V2__transactions.sql`
 
@@ -401,7 +401,7 @@ Reads:
 
 ### Client and screens
 
-- Memory: accounts with balances and categories stay in session data; the open list's pages are held only while that screen is open; nothing is stored on the device.
+- Memory: accounts with balances and categories stay in session data; the open list's pages are held only while that screen is open; nothing of this is stored on the device. The only things the device keeps are in the B5 section: what the expense form needs, and expenses still to be sent.
 - Refresh: after every successful save, reload accounts and the first page of the open list (command responses carry no balances). The return-to-app refresh covers the other person's changes. An open form learns of a change only at save: it shows "Changed on another device." with Load Latest, and the person saves again. If the record was deleted, only Cancel is left.
 - Accounts show their balance in their own currency; no baht total on Accounts; net worth is on Overview (B4). Account detail shows the person's own transactions, "Correct balance", and "Set opening balance" when none exists.
 - Add account offers an optional opening amount and date, as a second command; if it fails the account remains and the detail screen offers it again.
@@ -501,6 +501,90 @@ Archie's design, built by Byte; Echo's spec has the wording, English and Thai. O
 
 - V4 with the old API and website: the old API names its columns, so the new column is invisible; its category updates keep a stored icon; starting categories moving to version 2 cause one `version_conflict` on an open screen. New API with the old website only adds fields. New website with the old API is not supported.
 - Tests: V1 to V4 apply from empty and on V3 data; budget policies, limits, income category refused, super-view refusal, audit rows; icon list in the API equals the website's (a unit test); month figures and net worth examples; transactions behind a figure equal the budget figure; browser tests for Overview, setting, ending and undoing budgets, and icons.
+
+## B5 build design (built, under review)
+
+Archie's design, built by Byte; Echo's spec has the wording. Only the website changes: no migration and no API change, because request ids are kept for good, a repeated id with the same body returns the first result, a changed body answers 409 `request_id_reused`, a refused command leaves no row, and the transaction id is made on the device and is the table's key, so one expense can never be saved twice. Not online yet; release is the website alone.
+
+### What the device keeps
+
+IndexedDB database `mw-wallet`, version 1, in the app's own origin, written through one wrapper (`device.ts`) so a write counts only when the browser has confirmed it. No encryption: the key would lie in the same storage, and the phone already encrypts app storage. Nothing else is kept: no balances, baht values, net worth, transactions, budgets, estimates, income categories, archived items, the other person's data or tokens.
+
+| Store | Holds |
+| --- | --- |
+| `form` (one person's at a time) | Default currency and language; own open accounts (id, name, type, currency, last use); live expense categories (names, icon, order, recent count); currencies; live rates; up to 20 last exchange pairs the form fetched while online; the time saved |
+| `waiting` (one record per expense) | Transaction id (made on the device, never changes); whose it is; the request id every try uses; the exact `transaction.create` data; names for showing it; state; the last refusal (code, field); order and time typed |
+
+When it is removed:
+
+| Event | Form data | Waiting expenses |
+| --- | --- | --- |
+| Each successful online load | Replaced | — |
+| The server saves an expense | — | That one removed |
+| The person deletes one (Undo is offered) | — | That one removed |
+| Sign-out, after the question | Removed | Removed |
+| Sign-in ended | Removed | Kept for that person |
+| Access withdrawn | Removed | Kept; the screen says how many and offers Sign Out, which asks first |
+| Another person signs in | The earlier person's removed | The earlier person's kept, never shown, never sent as anyone else |
+
+There is no time limit. Records carry `schema: 1`; one written by a newer version is neither shown nor sent nor lost, and the app says an update is needed.
+
+### States of a waiting expense
+
+| State | Meaning | Edit and delete |
+| --- | --- | --- |
+| `waiting` | No try has started | Free; the request id stays |
+| `maybe` ("Checking if this was sent") | A try has started and no clear answer is known | Locked until the outcome is known |
+| `refused` | The server said no; nothing was saved | Free; an edit takes a new request id and returns it to `waiting` |
+
+`maybe` is written and confirmed before the request leaves, and never goes back to `waiting`: only a clear answer ends it. A refusal of a `maybe` entry proves the earlier try was not saved, because a saved one answers the repeat with the stored result first. Every change of state reads the state first and stops if it is not the one expected, so two tabs cannot both win.
+
+### When and how sending happens
+
+Only while the app is open: iOS gives web apps no background sending. A run follows every successful load of the app's data (after sign-in, when the connection returns, on return to the app, after a save), the 30 second retry while expenses wait, and "Send Now". It takes the Web Lock `mw-wallet-send` where the browser has one, so one tab sends at a time, and sends one expense at a time in the order typed, with the stored request id. An entry open in a tab is not sent from that tab.
+
+| Answer | Result |
+| --- | --- |
+| 200, new or repeated | Entry removed; lists updated |
+| 400, 404, 409, 413, 415 | `refused` with the reason; the next entry goes on |
+| 401 | Run stops; sign-in ended; entries stay |
+| 403 `not_allowed` | Run stops; entries stay |
+| No answer, timeout, 408, 429, 5xx, other 403 | Run stops; entry stays `maybe`; next try not before 30 seconds (Send Now at once) |
+
+A crash anywhere is safe: before the `maybe` write nothing was sent; after it the repeat returns the stored result. The date is the device's local date when typed and is sent as it is: a clock more than a day ahead is refused on `occurredOn` ("check the date"); an archived account or category is accepted, as elsewhere.
+
+### Starting without a connection
+
+The service worker already serves the app. Firebase restores the sign-in from the device. With form data on the device, the app opens the expense form, and says so, when the browser reports no connection, when the sign-in has not answered within 5 seconds, or when loading fails without an answer; a device that needs more than 2 seconds to read its form data opens the form when it has it. Every other screen says it needs a connection, and figures show when they were loaded. Without form data the outage screen stays.
+
+Why: before this, the app waited for the sign-in to check the token over the network. Measured in browsers with the network refused or hanging: before, the outage screen came after about 2 seconds when refused, 20 to 62 seconds when hanging, and an iPhone-like browser was still "Connecting" after 200 seconds; after, the form is offered after 0.1 to 1.2 seconds offline and about 5.5 seconds when requests hang. Real iPhones are not measured.
+
+### Choices told to the owner without objection
+
+- Only adding an expense is offline: no income, transfer, edit of a saved entry, rate, budget or master data.
+- Unsent expenses stay when the sign-in has ended or access was withdrawn; the app never deletes them by itself.
+- Signing out with unsent expenses names how many and offers "Delete and Sign Out" or Cancel. When connected, a send is tried first, for at most 8 seconds. Signing out itself waits at most 8 seconds before saying it failed.
+- Another person on the device never sees the earlier person's expenses; they wait hidden until that person signs in again.
+- Sending only while the app is open, said once on the Waiting to Send list ("Not in your figures yet. Sent while the app is open and online.").
+- Back from a changed form asks first.
+
+### Screens
+
+A "Waiting to Send" group on Transactions with a count and each entry's state (waiting, "Sending", "Checking if this was sent", or not accepted with the reason); "Send Now"; "1 expense was not accepted" with "Check"; figure screens say "{count} expenses waiting to send are not included"; an offline note in the top bar and "You're Offline" on screens that need a connection; saving offline says "Saved on this device. Waiting to send."; with no answer online "No reply yet. {amount} is kept on this device."; the update card says waiting expenses are kept. The super view shows none of this.
+
+### Limits
+
+- Not tried on a real iPhone or iPad: opening signed in with flight mode on, an expense surviving a closed app and a restart, one send after the connection returns, after more than an hour (expired token) and a week, nothing sent while the app is closed.
+- An expense saved online is on the device only after 8 seconds without an answer: closing the app while Save still turns may lose it, so wait for the message.
+- When a network is there but does not answer at the start, the app stays offline until Google's sign-in script answers or fails; closing and reopening the app starts it again.
+- A private window keeps storage only until it closes and the app cannot tell; the system can clear storage (Safari after seven days without a visit, except for an app on the Home Screen; the app asks for persistent storage). Cleared storage also removes the sign-in.
+- A rollback to a website without B5 never opens the database: waiting expenses stay on the devices, unseen and unsent, until B5 or later is back.
+- Access withdrawn cannot be noticed offline.
+- Installed app and Safari have separate storage on iOS, so each has its own list; nothing can be sent twice.
+
+### Tests
+
+Unit: every state move and forbidden move, compare-and-set, each answer of the table, the same request id on every try, another person's records never sent, exactly the fields listed in the form data, removal on each event. API (unchanged behaviour, pinned): repeat saves once, changed body refused, refused leaves no row, same transaction id under a new request id refused, a date 30 days back accepted and two days ahead refused. Browser (Chromium and WebKit): offline start, keep and send, kill before and after the request left, lost reply, online save with no answer, two tabs, refusal, edit and delete, sign-out question, sign-in ended, another person, access withdrawn, storage unavailable, clock and zone, update with entries waiting.
 
 ## Login across the two apps
 

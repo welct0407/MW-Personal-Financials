@@ -46,6 +46,8 @@ async function steps(owner: Awaited<ReturnType<typeof connectOwner>>, userId: st
     rate: async (currency: string, day: string, amount: number, baht: number) => {
       await owner.query('INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $6)', [randomUUID(), currency, day, amount, baht, userId]);
     },
+    /** The person's expenses as they are stored, in the order they came: "2026-12-24 1200 JPY 28200 Ramen". */
+    expenses: async (): Promise<string[]> => (await owner.query("SELECT concat_ws(' ', to_char(occurred_on, 'YYYY-MM-DD'), original_amount, original_currency, baht_amount, note) AS text FROM app.transactions WHERE owner_user_id = $1 AND kind = 'expense' ORDER BY created_at, transaction_id", [userId])).rows.map(({text}) => text),
     /** What is stored of the person's budgets: "2026-12 800000" by category, the latest change last. */
     budgets: async (): Promise<Record<string, string[]>> => Object.fromEntries((await owner.query(`SELECT c.name_en AS name, array_agg(to_char(b.starts_on, 'YYYY-MM') || ' ' || coalesce(b.amount::text, 'none') ORDER BY b.starts_on) AS rows
       FROM app.budgets b JOIN app.categories c USING (category_id) WHERE b.owner_user_id = $1 GROUP BY 1`, [userId])).rows.map(({name, rows}) => [name, rows])),

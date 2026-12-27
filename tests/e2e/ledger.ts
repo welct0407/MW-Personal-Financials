@@ -15,6 +15,12 @@ export const add = (page: Page) => page.getByRole('button', {name: 'Add Transact
  * are everybody's, so of those only the ones for these currencies are there.
  */
 export async function open(page: Page, person: Person, screen = 'accounts', others: Person[] = [], currencies: string[] = []) {
+  await leaveOut(page, others, currencies);
+  await page.goto(`/#${screen}`);
+  await signIn(page, person.email);
+  await expect(page.getByRole('navigation')).toBeVisible();
+}
+export async function leaveOut(page: Page, others: Person[] = [], currencies: string[] = []) {
   await page.route('**/api/rates', async route => {
     const response = await route.fetch(), {rates} = await response.json();
     await route.fulfill({response, json: {rates: rates.filter((rate: {currency: string}) => currencies.includes(rate.currency))}});
@@ -25,9 +31,6 @@ export async function open(page: Page, person: Person, screen = 'accounts', othe
     if (body.viewers) body.viewers = body.viewers.filter((item: {displayName: string}) => others.some(other => other.name === item.displayName));
     await route.fulfill({response, json: body});
   });
-  await page.goto(`/#${screen}`);
-  await signIn(page, person.email);
-  await expect(page.getByRole('navigation')).toBeVisible();
 }
 export async function addAccount(page: Page, name: string, {type = 'Bank', currency = 'THB', opening = ''} = {}) {
   await page.getByRole('main').getByRole('button', {name: 'Add Account'}).click();

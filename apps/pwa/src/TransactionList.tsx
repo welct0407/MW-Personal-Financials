@@ -6,6 +6,7 @@ import {useLanguage} from './language.tsx';
 import {extended, type Filter, type Loaded, refreshed, shown} from './ledger.ts';
 import {dayText, Spoken, useLedger} from './money.tsx';
 import {localDay} from './months.ts';
+import {OfflineHere, useAway} from './offline.tsx';
 import {useSay} from './wording.ts';
 
 const PAGE = 50;
@@ -15,7 +16,7 @@ type Asked = {ask: (query: string) => Promise<TransactionPage>; filter: Filter; 
 
 /** Transactions a page at a time. Use it in a component with a key that names the filter: another filter is another list. */
 export function useTransactions({ask, filter, watch}: Asked) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null), [failed, setFailed] = useState<'first' | 'more' | null>(null), [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState<Loaded | null>(null), [{failed, failures}, setFailed] = useState<{failed: 'first' | 'more' | null; failures: number}>({failed: null, failures: 0}), [busy, setBusy] = useState(false), away = useAway(failures);
   // Only the answer to the latest question counts.
   const turn = useRef(0), changes = useRef(0);
   const load = async (part: 'first' | 'more', cursor?: string | null) => {
@@ -25,8 +26,8 @@ export function useTransactions({ask, filter, watch}: Asked) {
       const page = await ask(query.toString());
       if (mine !== turn.current) return;
       setLoaded(known => part === 'more' && known ? extended(known, page) : refreshed(known, page, since, filter));
-      setFailed(null);
-    } catch { if (mine === turn.current) setFailed(part); }
+      setFailed({failed: null, failures: 0});
+    } catch { if (mine === turn.current) setFailed(({failures}) => ({failed: part, failures: failures + 1})); }
     if (mine === turn.current) setBusy(false);
   };
   const latest = useRef({load, watch});
@@ -42,7 +43,7 @@ export function useTransactions({ask, filter, watch}: Asked) {
     });
     return () => {turn.current++; stop()};
   }, []);
-  return {items: loaded && shown(loaded, filter), more: loaded?.next ? () => void load('more', loaded.next) : null, failed, busy, retry: () => void load(failed ?? 'first', failed === 'more' ? loaded?.next : null)};
+  return {items: loaded && shown(loaded, filter), more: loaded?.next ? () => void load('more', loaded.next) : null, failed, away, busy, retry: () => void load(failed ?? 'first', failed === 'more' ? loaded?.next : null)};
 }
 
 type ListProps = Asked & {
@@ -60,7 +61,7 @@ export function TransactionList({inAccount, open, control, empty, ...asked}: Lis
   return <Days {...list} empty={empty} row={item => <Item key={item.transactionId} transaction={item} inAccount={inAccount} tap={open?.(item) ?? null} control={control?.(item)}/>}/>;
 }
 /** The transactions under their days, and below them what is still to come. */
-export function Days({items, more, failed, busy, retry, empty, row}: ReturnType<typeof useTransactions> & {empty: ReactNode; row: (transaction: Transaction) => ReactNode}) {
+export function Days({items, more, failed, away, busy, retry, empty, row}: ReturnType<typeof useTransactions> & {empty: ReactNode; row: (transaction: Transaction) => ReactNode}) {
   const {language} = useLanguage(), say = useSay(), days = new Map<string, Transaction[]>();
   for (const item of items ?? []) days.set(item.occurredOn, [...days.get(item.occurredOn) ?? [], item]);
   const heading = (day: string) => day === localDay() ? say('today') : day === localDay(new Date(), -1) ? say('yesterday') : dayText(day, language);
@@ -69,7 +70,8 @@ export function Days({items, more, failed, busy, retry, empty, row}: ReturnType<
     {[...days].map(([day, inDay]) => <Group key={day} title={heading(day)} list>
       {inDay.map(row)}
     </Group>)}
-    {failed && <div className="card notice" role="alert"><p>{say('loadFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={() => {if (!busy) retry()}}>{language === 'th' ? 'ลองอีกครั้ง' : 'Try Again'}</button></div>}
+    {away && <OfflineHere/>}
+    {failed && !away && <div className="card notice" role="alert"><p>{say('loadFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={() => {if (!busy) retry()}}>{language === 'th' ? 'ลองอีกครั้ง' : 'Try Again'}</button></div>}
     {!items && !failed && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
     {more && !failed && <button className="secondary-button show-more" type="button" aria-busy={busy} onClick={() => {if (!busy) more()}}>{busy && <span className="spinner" aria-hidden="true"/>}{say('showMore')}</button>}
   </>;
@@ -78,14 +80,15 @@ function Item({transaction, inAccount, tap, control}: {transaction: Transaction;
   const row = <Row transaction={transaction} inAccount={inAccount}/>;
   return tap ? <li><button className="row money" type="button" onClick={tap}>{row}<Icon name="next"/></button></li> : <li className="row money money-plain">{row}{control}</li>;
 }
-export function Row({transaction, inAccount}: {transaction: Transaction; inAccount?: string}) {
-  const ledger = useLedger(), say = useSay(), {icon, title, spokenTitle, details, lines: [first, second]} = ledger.describe(transaction, inAccount);
-  const estimate = transaction.isEstimate ? say('estimate') : null;
+/** `first` starts the small line. `state` stands where the second amount and the estimate do. */
+export function Row({transaction, inAccount, first: start, state}: {transaction: Transaction; inAccount?: string; first?: string; state?: string}) {
+  const ledger = useLedger(), say = useSay(), {icon, title, spokenTitle, details: about, lines: [first, second]} = ledger.describe(transaction, inAccount);
+  const estimate = transaction.isEstimate ? say('estimate') : null, details = start ? [start, ...about] : about;
   return <>
     <Tile {...icon}/>
     <span className="row-text"><span>{spokenTitle ? <Spoken text={title} spoken={spokenTitle}/> : title}</span>{details.length > 0 && <small>{details.join(' · ')}</small>}</span>
     <span className="row-value"><Spoken text={ledger.lineText(first)} spoken={ledger.lineSpoken(first)}/>
-      {(second || estimate) && <small>{second && <Spoken text={ledger.lineText(second)} spoken={ledger.lineSpoken(second)}/>}{second && estimate && ' · '}{estimate}</small>}
+      {state ? <small>{state}</small> : (second || estimate) && <small>{second && <Spoken text={ledger.lineText(second)} spoken={ledger.lineSpoken(second)}/>}{second && estimate && ' · '}{estimate}</small>}
     </span>
   </>;
 }

@@ -7,11 +7,12 @@ import {Icon} from './Icon.tsx';
 import {dayText, Spoken, useLedger} from './money.tsx';
 import {useSaving, useSession} from './session.tsx';
 import {TransactionList} from './TransactionList.tsx';
+import type {Waiting} from './waiting.ts';
 import {useLanguage} from './language.tsx';
 import {useSay} from './wording.ts';
 
 /** Everything that opens over the person's own screens. */
-export type Sheets = {sheet: 'entry'; transaction?: Transaction; accountId?: string} | {sheet: 'balance'; mode: 'opening' | 'correction'; account: Account; transaction?: Transaction}
+export type Sheets = {sheet: 'entry'; transaction?: Transaction; accountId?: string} | {sheet: 'waiting'; entry: Waiting} | {sheet: 'balance'; mode: 'opening' | 'correction'; account: Account; transaction?: Transaction}
   | {sheet: 'account'; account?: Account; hint?: string} | {sheet: 'received'; transaction: Transaction} | {sheet: 'rate'; currency: string} | {sheet: 'budgets'; figures: BudgetMonth; only?: string};
 export type Open = (sheet: Sheets) => void;
 
@@ -45,11 +46,12 @@ export function ToConfirm() {
   return estimateCount > 0 && <Group><a className="row" href="#estimates" id={TO_CONFIRM}><span className="row-text"><Spoken text={say('toConfirm')} spoken={say('toConfirmSpoken', {count})}/></span><span className="row-value" aria-hidden="true">{count}</span><Icon name="next"/></a></Group>;
 }
 /** All transactions, or those of one account, or the deleted ones. */
-export function Transactions({open, add}: {open: Open; add: () => void}) {
+export function Transactions({open, add, children}: {open: Open; add: () => void; /** What waits to be sent stands before what is shown. */ children: ReactNode}) {
   const say = useSay(), {accounts} = useLedger(), {language, t} = useLanguage(), [show, setShow] = useState('');
   const sorted = [...accounts].sort((a, b) => Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)) || a.name.localeCompare(b.name, language));
   const filter: Filter = show === 'deleted' ? {show} : show ? {accountId: show} : {};
   return <>
+    {children}
     {!show && <ToConfirm/>}
     <Group><SelectField label={say('show')} value={show} change={setShow}
       options={[['', say('allAccounts')], ...sorted.map(account => [account.accountId, account.archivedAt ? `${account.name} · ${t('Archived', 'เก็บถาวร')}` : account.name] as const), ['deleted', say('deletedItems')]]}/></Group>

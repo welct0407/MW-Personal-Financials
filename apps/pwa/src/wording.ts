@@ -195,6 +195,65 @@ export const words = {
   // ---------- Viewing another person ----------
   overviewTab: ['Overview', 'ภาพรวม'],
   viewNoBudgets: ['{name} has no budgets for this month.', 'เดือนนี้ {name} ไม่มีงบประมาณ'],
+
+  // ---------- Without a connection ----------
+  offline: ['Offline', 'ออฟไลน์'], // the pill in the top bar, on every screen
+  offlineSpoken: ['Offline. You can still add expenses.', 'ออฟไลน์ ยังเพิ่มรายจ่ายได้'], // announced once when it appears; also the pill's spoken text
+  onlineSpoken: ['Online again', 'กลับมาออนไลน์แล้ว'], // announced only, nothing to see. Not when `sentOne` or `sentMany` follows.
+  offlineTitle: ['You’re Offline', 'คุณออฟไลน์อยู่'], // one card for each tab that has nothing to show
+  offlineOverview: ['Net worth and budgets appear when you are online. You can add expenses now.', 'มูลค่าสุทธิและงบประมาณจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายได้'],
+  offlineTransactions: ['Earlier transactions appear when you are online. You can add expenses now.', 'รายการก่อนหน้าจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายได้'],
+  offlineBudgets: ['Budgets appear when you are online.', 'งบประมาณจะแสดงเมื่อออนไลน์'],
+  offlineAccounts: ['Accounts and balances appear when you are online.', 'บัญชีและยอดคงเหลือจะแสดงเมื่อออนไลน์'],
+  offlineHere: ['This appears when you are online.', 'ส่วนนี้จะแสดงเมื่อออนไลน์'], // any other part that cannot load: another month, Show More, Categories, Rates
+  offlineSettings: ['Settings can be changed when you are online.', 'เปลี่ยนการตั้งค่าได้เมื่อออนไลน์'],
+  figuresFrom: ['Figures from {time}.', 'ตัวเลขเมื่อ {time}'], // the connection dropped with figures on screen. {time} "14:32", or "24 Dec, 14:32" when not today
+  noAccountOffline: ['Add an account first. That needs a connection.', 'เพิ่มบัญชีก่อน ต้องเชื่อมต่ออินเทอร์เน็ต'],
+  firstTitle: ['Connect to Get Started', 'เชื่อมต่อเพื่อเริ่มใช้งาน'], // new device or signed out
+  firstText: ['Sign in once with a connection. After that you can add expenses offline.', 'ลงชื่อเข้าใช้ครั้งแรกขณะมีอินเทอร์เน็ต หลังจากนั้นเพิ่มรายจ่ายแบบออฟไลน์ได้'],
+  firstLoad: ['Open the app once with a connection. After that you can add expenses offline.', 'เปิดแอปครั้งแรกขณะมีอินเทอร์เน็ต หลังจากนั้นเพิ่มรายจ่ายแบบออฟไลน์ได้'], // signed in, but nothing is stored here
+
+  // ---------- Adding an expense ----------
+  savesHere: ['Offline: saved on this device, sent when you are online.', 'ออฟไลน์: บันทึกไว้ในอุปกรณ์นี้ และส่งเมื่อออนไลน์'], // under the wide Save button, before saving
+  savedHere: ['{amount} saved on this device. Waiting to send.', 'บันทึก {amount} ไว้ในอุปกรณ์นี้แล้ว รอส่ง'],
+  savedHerePlain: ['Saved on this device. Waiting to send.', 'บันทึกไว้ในอุปกรณ์นี้แล้ว รอส่ง'], // where `savedPlain` is used today
+  noRateOffline: ['No rate for {currency} on this device. Enter your best guess.', 'ไม่มีอัตราของ {currency} ในอุปกรณ์นี้ กรอกยอดโดยประมาณ'],
+  notStored: ['Could not save on this device. Keep this open and save again when you are online.', 'บันทึกในอุปกรณ์นี้ไม่ได้ เปิดหน้านี้ไว้ แล้วบันทึกอีกครั้งเมื่อออนไลน์'],
+  formOffline: ['You’re offline. Keep this open and save when you are online.', 'คุณออฟไลน์อยู่ เปิดหน้านี้ไว้ แล้วบันทึกเมื่อออนไลน์'], // every other form
+
+  // ---------- Waiting expenses ----------
+  waiting: ['Waiting to Send', 'รอส่ง'], // group on Transactions, row on Overview
+  waitingSpoken: ['Waiting to send, {count}', 'รอส่ง {count} รายการ'],
+  waitingNote: ['Not in your figures yet. Sent while the app is open and online.', 'ยังไม่รวมในตัวเลข ส่งเมื่อเปิดแอปและออนไลน์'],
+  notCountedOne: ['1 expense waiting to send is not included.', 'ยังไม่รวมรายจ่ายที่รอส่ง 1 รายการ'],
+  notCounted: ['{count} expenses waiting to send are not included.', 'ยังไม่รวมรายจ่ายที่รอส่ง {count} รายการ'], // Overview, Budgets, Accounts, one account
+  sending: ['Sending', 'กำลังส่ง'], // small word at the right of a row
+  noReplyYet: ['Checking if this was sent. It cannot be changed yet.', 'กำลังตรวจสอบว่าส่งแล้วหรือยัง ยังแก้ไขไม่ได้'],
+  sendNow: ['Send Now', 'ส่งเลย'],
+  sentOne: ['1 expense sent', 'ส่งรายจ่าย 1 รายการแล้ว'], sentMany: ['{count} expenses sent', 'ส่งรายจ่าย {count} รายการแล้ว'],
+  deleteExpense: ['Delete Expense', 'ลบรายจ่าย'], waitingDeleted: ['Expense deleted', 'ลบรายจ่ายแล้ว'], waitingRestored: ['Expense restored', 'กู้คืนรายจ่ายแล้ว'],
+  alreadySent: ['Already sent. Open it in Transactions to change it.', 'ส่งแล้ว เปิดในหน้ารายการเพื่อแก้ไข'], // it was sent while its sheet was open
+
+  noReplyKept: ['No reply yet. {amount} is kept on this device.', 'ยังไม่ได้รับการตอบกลับ เก็บ {amount} ไว้ในอุปกรณ์นี้แล้ว'], // saved online, but no answer came
+  waitingNewer: ['Update the app to see expenses waiting on this device.', 'อัปเดตแอปเพื่อดูรายจ่ายที่รออยู่ในอุปกรณ์นี้'], // storage written by a newer version
+
+  // ---------- Not accepted ----------
+  refusedOne: ['1 expense was not accepted', 'มีรายจ่าย 1 รายการที่ส่งไม่ผ่าน'], refusedMany: ['{count} expenses were not accepted', 'มีรายจ่าย {count} รายการที่ส่งไม่ผ่าน'],
+  check: ['Check', 'ตรวจสอบ'], // button beside it, leads to Transactions
+  refusedDate: ['Not accepted: check the date.', 'ส่งไม่ผ่าน: ตรวจสอบวันที่'],
+  refusedOther: ['Not accepted. Check the details and save again, or delete it.', 'ส่งไม่ผ่าน ตรวจสอบรายละเอียดแล้วบันทึกอีกครั้ง หรือลบ'],
+
+  // ---------- Signing out, sign-in ended, access withdrawn, new version ----------
+  leaveOne: ['1 expense is waiting on this device. Signing out deletes it.', 'มีรายจ่าย 1 รายการรออยู่ในอุปกรณ์นี้ หากออกจากระบบ รายการนี้จะถูกลบ'],
+  leaveMany: ['{count} expenses are waiting on this device. Signing out deletes them.', 'มีรายจ่าย {count} รายการรออยู่ในอุปกรณ์นี้ หากออกจากระบบ รายการเหล่านี้จะถูกลบ'],
+  leaveOffline: ['Signing in again needs a connection.', 'การลงชื่อเข้าใช้อีกครั้งต้องใช้อินเทอร์เน็ต'], // second sentence of the question while offline, also with nothing waiting
+  deleteAndLeave: ['Delete and Sign Out', 'ลบและออกจากระบบ'],
+  endedWaiting: ['Your sign-in has ended. Expenses waiting on this device are kept. Sign in again to send them.', 'การลงชื่อเข้าใช้สิ้นสุดแล้ว รายจ่ายที่รอส่งยังอยู่ในอุปกรณ์นี้ ลงชื่อเข้าใช้อีกครั้งเพื่อส่ง'],
+  noAccessOne: ['1 expense is waiting on this device. It stays here until you sign out.', 'มีรายจ่าย 1 รายการรออยู่ในอุปกรณ์นี้ และจะอยู่จนกว่าจะออกจากระบบ'],
+  noAccessMany: ['{count} expenses are waiting on this device. They stay here until you sign out.', 'มีรายจ่าย {count} รายการรออยู่ในอุปกรณ์นี้ และจะอยู่จนกว่าจะออกจากระบบ'],
+  updateKeeps: ['Expenses waiting to send are kept.', 'รายจ่ายที่รอส่งจะยังอยู่'], // under "A new version is ready.", only when some are waiting
+  // Signing out stops when the device does not let go of them.
+  notRemoved: ['Could not delete the expenses on this device. You are still signed in. Try again.', 'ลบรายจ่ายในอุปกรณ์นี้ไม่ได้ คุณยังลงชื่อเข้าใช้อยู่ ลองอีกครั้ง'],
 } satisfies Record<string, Label>;
 
 export type Word = keyof typeof words;

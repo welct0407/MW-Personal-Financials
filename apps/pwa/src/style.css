@@ -394,6 +394,21 @@ a.summary:active { background: var(--fill-pressed) }
 .viewer { margin-top: 12px } }
 @media (forced-colors:active) { .viewer,.viewer button { border: 1px solid ButtonText } }
 
+/* ---------- Without a connection ---------- */
+/* In the top bar on every screen, before the round buttons. A state, not a button: flat, neutral, never red. */
+.offline-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px 4px 10px; border-radius: 16px; background: var(--fill-muted); color: var(--label); font-size: min(var(--type-subhead),20px); font-weight: 600; white-space: nowrap }
+.offline-pill .icon { width: 18px; height: 18px }
+/* On the narrowest screens the title needs the room once it stands in the bar: the drawing stays, the word is only spoken. */
+@media (max-width:360px) { .app[data-title-collapsed] .offline-pill { padding-inline: 7px }
+.app[data-title-collapsed] .offline-pill>span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
+/* Under the wide Save button. */
+.save-note { margin: -8px 16px 16px; color: var(--label-secondary); font-size: var(--type-footnote); text-align: center }
+/* A waiting expense: what happened to it stands below the whole row, inside the button, so it is read with it. */
+.waiting .row-note,.waiting .row-error { flex: 1 0 100%; padding-bottom: 0; text-align: left }
+@media (forced-colors:active) { .offline-pill { border: 1px solid CanvasText } }
+/* A screen says once that parts of it could not be loaded. */
+.offline-here ~ .offline-here { display: none }
+
 /* Windows High Contrast removes shadows and backgrounds, so controls and bars get a system border. */
 @media (forced-colors: active) { .primary-button, .secondary-button, .round-button, .google-button, .sheet-cancel, .switch, .segments, dialog, nav { border: 1px solid ButtonText; } }
 @media (min-width: 1051px) and (forced-colors: active) { nav a[aria-current] { forced-color-adjust: none; background: SelectedItem; color: SelectedItemText; } }

@@ -310,7 +310,9 @@ test('what is not certain is said: a lost answer, balances that did not load, an
   await add(page).click();
   await page.keyboard.type('30');
   await sheet(page).getByRole('radio', {name: 'Food'}).click();
-  await press(page, 'Save 30 THB');
+  // A new expense would go to the waiting list (offline.spec.ts). A refund cannot.
+  await sheet(page).getByRole('switch', {name: 'Refund'}).check();
+  await press(page, 'Save Refund 30 THB');
   await expect(sheet(page).getByRole('alert')).toContainText('No reply');
   balancesFail = true;
   await press(page, 'Try Again');
@@ -320,7 +322,7 @@ test('what is not certain is said: a lost answer, balances that did not load, an
   balancesFail = false;
   await page.getByRole('button', {name: 'Try Again'}).click();
   await expect(status(page, 'Balances could not be updated.')).toHaveCount(0);
-  await balance(page, bank).toContainText('70 THB');
+  await balance(page, bank).toContainText('130 THB');
   // Deleted on the person's other device while it is open here.
   await page.getByRole('link', {name: 'Transactions'}).click();
   await row(page, 'Food').getByRole('button').click();
@@ -331,7 +333,7 @@ test('what is not certain is said: a lost answer, balances that did not load, an
     await done(elsewhere);
   });
   await sheet(page).getByLabel('Note').fill('Lunch');
-  await press(page, 'Save 30 THB');
+  await press(page, 'Save Refund 30 THB');
   await expect(sheet(page).getByRole('alert')).toHaveText('Deleted on another device.');
   await onlyCancel(page);
   await press(page, 'Cancel');

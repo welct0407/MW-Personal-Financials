@@ -246,6 +246,52 @@ test('a refused change leaves nothing behind, and its request id still works onc
   assert.equal((await run('account.create', account('Taken'))).status, 200);
   assert.equal((await run('account.restore', {accountId: taken.accountId}, 2)).body.code, 'name_taken');
 });
+/* What an expense that waited on a device relies on: the same request is sent again, perhaps days later, until it is answered. */
+test('an expense sent again, at the same moment or later, is saved once and answered with the stored record', async () => {
+  const {command, transactionId, accountId} = await waitingExpense('Sent again'), [first, second] = await Promise.all([post(command), post(command)]), rows = () => count('transactions WHERE transaction_id = $1', [transactionId]);
+  assert.deepEqual([first.status, second.status, [first.body.replayed, second.body.replayed].sort()], [200, 200, [false, true]]);
+  assert.deepEqual(first.body.record, second.body.record);
+  // Even after the transaction was changed, the answer is the first one, and the change stays.
+  assert.equal((await run('transaction.void', {transactionId}, 1)).body.record.version, 2);
+  const later = await post(command);
+  assert.deepEqual([later.status, later.body.replayed, later.body.record], [200, true, first.body.record]);
+  assert.deepEqual([await rows(), await count('entries WHERE account_id = $1', [accountId]), await count("transactions WHERE transaction_id = $1 AND version = 2 AND voided_at IS NOT NULL", [transactionId])], [1, 1, 1]);
+});
+test('the request id of a saved expense is no good for another one, nor its transaction id for another request', async () => {
+  const {command, transactionId} = await waitingExpense('Reused'), amounts = {originalAmount: 700, accountAmount: 700, bahtAmount: 700};
+  assert.equal((await post(command)).status, 200);
+  const changed = await post({...command, data: {...command.data, ...amounts}});
+  assert.deepEqual([changed.status, changed.body.code], [409, 'request_id_reused']);
+  // The table's own key: a second guard that needs no stored request.
+  const again = await post({...command, requestId: randomUUID(), data: {...command.data, ...amounts}});
+  assert.deepEqual([again.status, again.body.code, again.body.field], [400, 'invalid_request', 'transactionId']);
+  assert.equal(await count('transactions WHERE transaction_id = $1 AND original_amount = 12000', [transactionId]), 1);
+});
+test('a refused expense leaves no trace, so the same request id is free once its date is right', async () => {
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const {command, transactionId} = await waitingExpense('Dates'), {requestId, data} = command;
+  const ahead = await post({...command, data: {...data, occurredOn: day(2)}});
+  assert.deepEqual([ahead.status, ahead.body.code, ahead.body.field], [400, 'invalid_request', 'occurredOn']);
+  assert.deepEqual([await count('commands WHERE request_id = $1', [requestId]), await count('transactions WHERE transaction_id = $1', [transactionId])], [0, 0]);
+  // One that waited for a month is as good as any, and a day ahead is another time zone.
+  const late = await post({...command, data: {...data, occurredOn: day(-30)}});
+  assert.deepEqual([late.status, late.body.record.occurredOn], [200, day(-30)]);
+  assert.equal((await post((await waitingExpense('Dates, east', day(1))).command)).status, 200);
+});
+test('an expense is accepted in an account and a category that were archived while it waited', async () => {
+  const {command, accountId, categoryId} = await waitingExpense('Archived meanwhile');
+  assert.equal((await run('account.archive', {accountId}, 1)).status, 200);
+  assert.equal((await run('category.archive', {categoryId}, 1)).status, 200);
+  assert.equal((await post(command)).status, 200);
+});
+/** An expense as a device keeps it, in an account and a category of its own. */
+async function waitingExpense(name: string, occurredOn = new Date().toISOString().slice(0, 10)) {
+  const {accountId, ...rest} = account(name), categoryId: string = randomUUID(), transactionId: string = randomUUID();
+  await run('account.create', {accountId, ...rest});
+  await run('category.create', {categoryId, kind: 'expense', nameEn: name, nameTh: null, icon: ''});
+  return {accountId, categoryId, transactionId, command: {requestId: randomUUID() as string, operation: 'transaction.create',
+    data: {transactionId, kind: 'expense', occurredOn, accountId, note: null, categoryId, originalCurrency: 'THB', originalAmount: 12_000, accountAmount: 12_000, bahtAmount: 12_000, isEstimate: false}}};
+}
 test('badly formed requests are refused with the field', async () => {
   const good = account('Never made'), id = {accountId: good.accountId};
   const cases: [string, unknown, string, unknown?][] = [

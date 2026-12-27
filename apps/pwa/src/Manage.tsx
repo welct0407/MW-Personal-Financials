@@ -6,6 +6,7 @@ import {ArchivedGroup, ArchivedNotice} from './archive.tsx';
 import {Group, SwitchRow} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
+import {OfflineHere, useAway} from './offline.tsx';
 import {useSession} from './session.tsx';
 import {useSay} from './wording.ts';
 
@@ -15,17 +16,16 @@ import {useSay} from './wording.ts';
  */
 export function Manage({person, ended}: {person: Person; ended: () => void}) {
   const {t} = useLanguage(), say = useSay(), {read, watch} = useSession(), name = {name: person.displayName};
-  const [accounts, setAccounts] = useState<OtherAccount[] | null>(null), [failed, setFailed] = useState(false), [editing, setEditing] = useState<OtherAccount | 'new' | null>(null);
-  const [archived, setArchived] = useState<OtherAccount | null>(null), [showArchived, setShowArchived] = useState(false), turn = useRef(0);
+  const [accounts, setAccounts] = useState<OtherAccount[] | null>(null), [failures, setFailures] = useState(0), [editing, setEditing] = useState<OtherAccount | 'new' | null>(null);
+  const [archived, setArchived] = useState<OtherAccount | null>(null), [showArchived, setShowArchived] = useState(false), turn = useRef(0), failed = failures > 0, away = useAway(failures);
   const load = async () => {
     const mine = ++turn.current;
-    setFailed(false);
     try {
       const answer = await read<{accounts: OtherAccount[]}>(`/api/other-accounts?${new URLSearchParams({userId: person.userId})}`);
-      if (mine === turn.current) setAccounts(answer.accounts);
+      if (mine === turn.current) {setAccounts(answer.accounts); setFailures(0)}
     } catch (error) {
       if (mine !== turn.current) return;
-      if (error instanceof Problem && error.status === 404) ended(); else setFailed(true);
+      if (error instanceof Problem && error.status === 404) ended(); else setFailures(known => known + 1);
     }
   };
   const changed = (record: Changed | null) => {
@@ -47,7 +47,8 @@ export function Manage({person, ended}: {person: Person; ended: () => void}) {
   return <>
     <ArchivedNotice item={archived} done={() => setArchived(null)}/>
     <p className="note note-above">{say('manageNote', name)}</p>
-    {failed && <div className="card notice" role="alert"><p>{say('theirAccountsFailed', name)}</p><button className="secondary-button" type="button" onClick={() => void load()}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
+    {away && !accounts && <OfflineHere/>}
+    {failed && !away && <div className="card notice" role="alert"><p>{say('theirAccountsFailed', name)}</p><button className="secondary-button" type="button" onClick={() => {setFailures(0); void load()}}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
     {!accounts && !failed && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
     {accounts && !live.length && <div className="card empty-state"><p>{say('theirAccountsNone', name)}</p></div>}
     <ByType accounts={live} row={account => <button className="row" type="button" onClick={() => {setArchived(null); setEditing(account)}}><span className="row-text">{account.name}</span><span className="row-value">{account.currency}</span><Icon name="next"/></button>}/>

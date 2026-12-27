@@ -31,7 +31,7 @@ export function Overview({worth, month, state, last, budgets, category, setBudge
   useBackAtRow(figures, last);
   return <>
     {worth}
-    {(worth || state.failed) && <NoFigures {...state}/>}
+    {(worth || state.failed) && <NoFigures {...state} text="offlineBudgets"/>}
     {figures && <div aria-busy={busy || undefined}>
       <MonthCard figures={figures} title address={some || !setBudgets ? address : undefined} action={!some && setBudgets && <button className="secondary-button" type="button" disabled={figures.month !== month} onClick={setBudgets}>{say('setBudgets')}</button>}/>
       {watched.length > 0 && <Group title={say('watch')} list><CategoryRows items={watched.slice(0, WATCHED)} month={figures.month} address={category} more={watched.length > WATCHED && <a className="row" href={address}><span className="row-text">{say('watchMore')}</span><Icon name="next"/></a>}/></Group>}

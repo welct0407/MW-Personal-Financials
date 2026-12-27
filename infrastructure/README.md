@@ -57,7 +57,7 @@ IMAGE=asia-southeast1-docker.pkg.dev/clever-oasis-508610-n7/mw-personal-financia
    - A person signs in with Google, adds a synthetic account and transaction, and sees them again after a reload.
    - **The same sign-in on a real iPhone, in Safari and from the Home Screen.** No automated test covers it.
 
-**Going back.** Web: `node scripts/publish-hosting.mjs rollback <replaced version>`. API: put the earlier digest back in `dev.tfvars` and apply. A migration stays; a defect in it gets a new migration.
+**Going back.** Web: `node scripts/publish-hosting.mjs rollback <replaced version>`. API: put the earlier digest back in `dev.tfvars` and apply. A migration stays; a defect in it gets a new migration. Before going back from B5 to an earlier website, say so to both people: expenses waiting on their devices stay there but are not sent until B5 or later is back.
 
 ## Undoing DEV completely
 
