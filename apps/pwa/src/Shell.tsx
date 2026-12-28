@@ -49,7 +49,9 @@ export function Shell({place: {id, tab}, wide, at, opener, title: name, named, o
     <header className="topbar" ref={bar}>
       {other && <Strip other={other}/>}
       {/* A new one on each screen, so it does not keep the focus over what is said there first. */}
-      {inside ? behind && <a key={at} className="round-button" href={behind} aria-label={t('Back', 'กลับ')}><Icon name="back"/></a> : <img className="app-icon" src="/icons/icon-192.png" alt=""/>}
+      {inside && behind && <a key={at} className="round-button" href={behind} aria-label={t('Back', 'กลับ')}><Icon name="back"/></a>}
+      {/* As in the loan app: on every screen, but not beside Back where the bar is narrow. */}
+      <img className="app-icon" src="/icons/icon-192.png" alt=""/>
       <h1 ref={heading} tabIndex={-1}>{name}</h1>
       <div className="topbar-actions"><OfflinePill/>{actions}</div>
     </header>

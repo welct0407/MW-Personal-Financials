@@ -1,4 +1,4 @@
-import {goTo, open, title} from './ledger.ts';
+import {goTo, open, openWallet, title} from './ledger.ts';
 import {addPerson, expect, signIn, test} from './people.ts';
 import {month, seed} from './seed.ts';
 
@@ -96,7 +96,7 @@ for (const language of ['en', 'th'] as const) test(`at the end of every screen n
   for (const [width, height, size] of [[320, 568, '212.5%'], [375, 667, ''], [844, 390, ''], [820, 1106, '212.5%'], [1180, 746, '212.5%']] as const) {
     await page.setViewportSize({width, height});
     await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
-    for (const screen of ['overview', 'transactions', 'more', 'budgets', 'accounts', 'settings', 'categories', 'rates', 'estimates']) {
+    for (const screen of ['overview', 'transactions', 'more', 'budgets', 'accounts', 'settings', 'categories', 'rates', 'net-worth']) {
       if (screen === 'more' && width > 1050) continue;
       await page.evaluate(to => {location.hash = to}, screen);
       await expect(page.locator('.connecting, [aria-busy=true]')).toHaveCount(0);
@@ -137,15 +137,15 @@ for (const language of ['en', 'th'] as const) test(`the names of the tabs stay w
   }
 });
 
-test('budgets and estimates keep the tab they were opened from, accounts are always under More', async ({page, person}) => {
+test('budgets keep the tab they were opened from, net worth is always under Overview, accounts are always under More', async ({page, person}) => {
   let bank = '';
-  await seed(person, async at => {bank = await at.account('Bank', {opening: 1_000_000}); await at.spend(bank, 5_000, `${month()}-01`, {merchant: 'Guess', estimate: true}); await at.budget(month(), 50_000)});
+  await seed(person, async at => {bank = await at.account('Bank', {opening: 1_000_000}); await at.spend(bank, 5_000, `${month()}-01`); await at.budget(month(), 50_000)});
   await page.setViewportSize({width: 440, height: 850});
   await page.goto('/');
   await signIn(page, person.email);
   await expect(page.locator('.summary')).toHaveCount(2);
   const tab = page.locator('nav a[aria-current]'), to = (hash: string) => page.evaluate(next => {location.hash = next}, hash), category = await seed(person, at => at.idOf('Food & dining'));
-  for (const [screen, fromOverview, otherwise] of [['budgets', 'Overview', 'More'], [`budget/${category}/${month()}`, 'Overview', 'More'], ['estimates', 'Overview', 'Transactions'], ['accounts', 'More', 'More'], [`account/${bank}`, 'More', 'More'], ['settings', 'More', 'More']]) {
+  for (const [screen, fromOverview, otherwise] of [['budgets', 'Overview', 'More'], [`budget/${category}/${month()}`, 'Overview', 'More'], ['net-worth', 'Overview', 'Overview'], ['accounts', 'More', 'More'], [`account/${bank}`, 'More', 'More'], ['settings', 'More', 'More']]) {
     for (const [from, lit] of [['overview', fromOverview], ['transactions', otherwise], ['more', otherwise]]) {
       await to(from);
       await expect(tab).toHaveText(from === 'overview' ? 'Overview' : from === 'more' ? 'More' : 'Transactions');
@@ -185,4 +185,65 @@ test('Categories are under More or in the sidebar, no longer in Settings, and an
   await expect(title(page)).toHaveText('Settings');
   await expect(main.getByRole('link', {name: 'Exchange Rates'})).toBeVisible();
   await expect(main).not.toContainText(/Categories|Manage/);
+  // The list of estimates was part of Transactions. Back does not lead to the old address again.
+  await page.goto('/#estimates');
+  await expect(page).toHaveURL(/#transactions$/);
+  await expect(title(page)).toHaveText('Transactions');
+  await expect(page.getByText('No Transactions')).toBeVisible();
+});
+
+for (const language of ['en', 'th'] as const) test(`the logo stands at the start of the bar, as in the loan app, and everything in the bar fits beside it (${language})`, async ({page, context}) => {
+  test.slow();
+  const alex = await addPerson(language, {called: 'Alex', isSuper: true}), sam = await addPerson(language, {called: 'Sam'}), bank = await seed(alex, async at => {await at.account('Cash'); return at.account('Household savings account', {opening: 1_000_000})}), theirs = await seed(sam, async at => {await at.account('Purse'); return at.account('Household savings account', {opening: 1_000_000})});
+  const logo = page.locator('.topbar .app-icon');
+  /** What is wrong in the bar with its title in it: too far left or right, over one another, or cut. Offline and in the other person's app, too. */
+  const look = () => page.evaluate(() => {
+    const bar = document.querySelector('.topbar') as HTMLElement, name = bar.querySelector('h1') as HTMLElement, wrong: string[] = [];
+    const parts = [...bar.querySelectorAll(':scope > :not(.view-strip, .topbar-actions), .topbar-actions > *')].filter(node => node.checkVisibility()).map(node => ({what: node.className || node.tagName, box: node.getBoundingClientRect()}));
+    parts.forEach(({what, box}, index) => {
+      if (box.left < 11.5 || box.right > innerWidth - 11.5) wrong.push(`${what} is at the edge`);
+      if (index && box.left < parts[index - 1].box.right - .5) wrong.push(`${what} is over ${parts[index - 1].what}`);
+      if (Math.abs(box.top + box.height / 2 - (parts[0].box.top + parts[0].box.height / 2)) > 2) wrong.push(`${what} is in another line`);
+    });
+    if (name.scrollWidth > name.clientWidth + 1) wrong.push(`cut: ${name.textContent}`);
+    return wrong;
+  });
+  await open(page, alex, 'overview', [sam]);
+  for (const mode of ['own', 'offline', 'read only', 'full control', 'full control, offline']) {
+    await context.setOffline(false);
+    await expect(page.locator('.offline-pill')).toHaveCount(0);
+    if (mode === 'read only' || mode === 'full control') {
+      await page.setViewportSize({width: 1280, height: 800});
+      await page.evaluate(() => {document.documentElement.style.fontSize = ''; document.documentElement.style.fontFamily = ''});
+      if (mode === 'full control') {await page.locator('.view-exit').click(); await expect(page.locator('.view-strip')).toHaveCount(0)}
+      await openWallet(page, sam, mode === 'full control');
+    }
+    if (mode.endsWith('offline')) {await context.setOffline(true); await expect(page.locator('.offline-pill')).toHaveCount(1)}
+    const base = mode === 'own' || mode === 'offline' ? '' : 'view/', account = base ? theirs : bank;
+    // Each screen is opened once, because WebKit stops answering to many changes of the address in a short time.
+    for (const screen of ['overview', 'transactions', 'more', 'accounts', `account/${account}`]) {
+      await page.setViewportSize({width: 320, height: 667});
+      await page.evaluate(to => {location.hash = to}, base + screen);
+      for (const font of ['', '"DejaVu Sans"']) for (const [width, size] of [[320, ''], [320, '212.5%'], [375, ''], [375, '212.5%'], [390, '212.5%'], [430, '212.5%'], [820, ''], [1280, '']] as const) {
+        if (screen === 'more' && width > 1050) continue;
+        await page.setViewportSize({width, height: 667});
+        await page.evaluate(([size, font]) => {document.documentElement.style.fontSize = size; document.documentElement.style.fontFamily = font}, [size, font]);
+        const where = `${mode}, ${screen.split('/')[0]}, ${width} px, text ${size || '100%'} ${font}`, inside = !['overview', 'transactions', 'more'].includes(screen) && width <= 1050;
+        await expect(page.locator('.topbar > .round-button'), where).toHaveCount(inside || screen.startsWith('account/') ? 1 : 0);
+        if (inside) await expect(logo, where).toBeHidden();
+        else {
+          const side = width > 1050 ? 36 : 32;
+          await expect(logo, where).toBeVisible();
+          // It comes with the wide layout, a moment after the window has changed.
+          await expect(logo, where).toBeVisible();
+          expect(await logo.boundingBox(), where).toMatchObject({width: side, height: side, ...(!screen.startsWith('account/') && {x: width > 1050 ? 16 : 12})});
+        }
+        // The title is in the bar once the large one has gone under it, and the pill is short then on the smallest screens.
+        await page.evaluate(() => {document.querySelector('.app')?.setAttribute('data-title-collapsed', '')});
+        // The name of an account can be longer than any bar.
+        const found = (await look()).filter(what => !(screen.startsWith('account/') && what.startsWith('cut')));
+        expect(found, where).toEqual([]);
+      }
+    }
+  }
 });

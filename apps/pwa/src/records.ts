@@ -35,7 +35,7 @@ export type Entry = {lineNo: number; accountId: string; amount: number; accountN
  * transfer went to, who gets it without the sender's own line.
  */
 export type Transaction = {transactionId: string; kind: TransactionKind; ownerUserId: string; counterpartyUserId: string | null; occurredOn: string; categoryId: string | null; originalCurrency: string | null; originalAmount: number | null; bahtAmount: number | null;
-  isEstimate: boolean; merchant: string | null; /** Can have several lines. */ note: string | null; voidedAt: string | null; version: number; createdAt: string; entries: Entry[];
+  /** An earlier version of the app marked amounts it had worked out. Nothing says so any more, and new entries are never marked. */ isEstimate: boolean; merchant: string | null; /** Can have several lines. */ note: string | null; voidedAt: string | null; version: number; createdAt: string; entries: Entry[];
   /** Someone else who entered it, or made its last change. Null when that was its owner, and for the receiver of a transfer. */ enteredBy: string | null; changedBy: string | null};
 export type TransactionPage = {transactions: Transaction[]; nextCursor: string | null};
 /** The rate of a day: two amounts of the same value, the second in whole baht. Both people share it. The Bank of Thailand published it or, without a `source`, someone wrote it down. */
@@ -50,7 +50,7 @@ export type Budget = {budgetId: string; categoryId: string; month: string; amoun
  * there when the budget starts in this very month, `until` when another one follows.
  */
 export type MonthCategory = {categoryId: string; budget: number | null; budgetId: string | null; version: number | null; from: string | null; until: string | null; spent: number; count: number; /** Someone else who set this budget. */ changedBy: string | null};
-export type BudgetMonth = {month: string; categories: MonthCategory[]; totals: {budget: number; spent: number}; estimateCount: number};
+export type BudgetMonth = {month: string; categories: MonthCategory[]; totals: {budget: number; spent: number}};
 
 export type Change = {operation: string; data: Record<string, string | number | boolean | null | string[]>; expectedVersion?: number};
 export type Command = Change & {requestId: string};

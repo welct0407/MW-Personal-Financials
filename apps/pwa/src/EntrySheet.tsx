@@ -7,7 +7,7 @@ import {startAccount} from './choices.ts';
 import {type Amount, BAHT, NO_AMOUNT, settleAmount} from './amount.ts';
 import {DeleteQuestion, DeleteRow, deleting} from './BalanceSheet.tsx';
 import {leaveControl, Sheet} from './dialogs.tsx';
-import {AmountField, AmountInput, DayField, dayFits, Group, NoteField, Segments, SelectField, SwitchRow, Trouble, useAmountProblem} from './fields.tsx';
+import {AmountField, AmountInput, DayField, dayFits, Group, NoteField, Segments, SelectField, Trouble, useAmountProblem} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {dayText, marks, useLedger} from './money.tsx';
@@ -32,8 +32,6 @@ type Values = {
   toUserId: string; toAccountId: string; date: string; note: string;
   /** What the account was charged or got, or what a transfer brings, when that is in another currency. */
   other: Typed | null; baht: Typed | null;
-  /** What the person chose with the switch. Without a choice, an amount the app worked out is an estimate. */
-  estimate: boolean | null;
 };
 
 /** The last exchange of each pair up to a day, asked once. No answer is the same as none: it never holds up the person typing. */
@@ -94,32 +92,31 @@ function useTheirs() {
 
 /** How long a new expense waits for an answer before it is kept on the device. */
 const ANSWER_WITHIN_MS = 8_000;
-type EntrySheetProps = {/** What a new one is. */ kind?: EntryKind; transaction?: Transaction; /** One that waits on this device, instead of a transaction. */ entry?: Waiting; kept?: (text: string) => void; removed?: (entry: Waiting) => void; accountId?: string; /** Starts at the amount that was estimated, which the first digit replaces. */ correcting?: boolean; close: () => void; saved: (record: Transaction) => void; deleted: (record: Transaction) => void};
+type EntrySheetProps = {/** What a new one is. */ kind?: EntryKind; transaction?: Transaction; /** One that waits on this device, instead of a transaction. */ entry?: Waiting; kept?: (text: string) => void; removed?: (entry: Waiting) => void; accountId?: string; close: () => void; saved: (record: Transaction) => void; deleted: (record: Transaction) => void};
 /** Adds or changes an expense, a refund, income or a transfer. */
-export function EntrySheet({kind: asked = 'expense', transaction, entry: opened, kept, removed, accountId, correcting, close, saved, deleted}: EntrySheetProps) {
+export function EntrySheet({kind: asked = 'expense', transaction, entry: opened, kept, removed, accountId, close, saved, deleted}: EntrySheetProps) {
   const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), rateDay = useRateDay(), {user, people, other: theirApp, currencies, offline, waiting, rates: {list: rates}} = useSession(), [choosing, setChoosing] = useState<'category' | 'merchant' | null>(null), {accounts, categories, accountOf, nameOf, exact, exponent, toField, keptText, history, defaultAccountId} = useLedger();
   const [base, setBase] = useState(() => opened ? asTransaction(opened, user.userId) : transaction ?? null), [newId] = useState(() => crypto.randomUUID()), [asking, setAsking] = useState(false);
-  const amountId = useId(), otherId = useId(), bahtId = useId(), noteId = useId(), amountProblem = useAmountProblem(), {theirs, last, load, findLast} = useTheirs();
+  const amountId = useId(), otherId = useId(), bahtId = useId(), noteId = useId(), rateNoteId = useId(), amountProblem = useAmountProblem(), {theirs, last, load, findLast} = useTheirs();
   // One that waits is saved on the device only. `hitch` is why the device could not do what was asked.
   const [entry, setEntry] = useState(opened ?? null), [hitch, setHitch] = useState<'failed' | 'locked' | 'changed' | 'deleted' | null>(null), [keeping, setKeeping] = useState(false);
   // Accounts used last come first, in the order they had when the sheet opened.
   const [ordered] = useState(() => accounts.filter(account => !account.archivedAt).sort((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '') || a.name.localeCompare(b.name)));
   const field = (units: number, currency: string): Typed => ({value: toField(units, currency), currency});
   const start = (from: Transaction | null): Values => {
-    if (!from) return {amount: NO_AMOUNT, currency: asked === 'transfer' ? '' : user.defaultCurrency, accountId: startAccount(ordered, accountId, defaultAccountId), category: '', merchant: '', toUserId: '', toAccountId: '', date: localDay(), note: '', other: null, baht: null, estimate: null};
+    if (!from) return {amount: NO_AMOUNT, currency: asked === 'transfer' ? '' : user.defaultCurrency, accountId: startAccount(ordered, accountId, defaultAccountId), category: '', merchant: '', toUserId: '', toAccountId: '', date: localDay(), note: '', other: null, baht: null};
     const [line, second] = from.entries, own = accountOf(line.accountId)?.currency ?? BAHT, transfer = from.kind === 'transfer';
     const amount = transfer ? field(-line.amount, own) : field(from.originalAmount ?? 0, from.originalCurrency ?? own);
-    // A real amount counts as typed. An estimate is worked out again when what it depends on changes.
-    const other = from.isEstimate ? null : transfer ? field(second.amount, accountOf(second.accountId)?.currency ?? second.currency ?? own) : field(Math.abs(line.amount), own);
+    const other = transfer ? field(second.amount, accountOf(second.accountId)?.currency ?? second.currency ?? own) : field(Math.abs(line.amount), own);
+    // An amount that the app worked out follows when what it depends on is changed. Any other was typed, and stays.
+    const by = byRates(rates ?? [], amount.currency, other.currency, from.occurredOn), follows = from.isEstimate || Boolean(by && amount.value.units && suggest(amount.value.units, other.currency, by) === other.value.units);
     return {amount: amount.value, currency: amount.currency, accountId: line.accountId,
       category: from.categoryId ?? '', merchant: from.merchant ?? '', toUserId: from.counterpartyUserId ?? '', toAccountId: second?.accountId ?? '',
-      date: from.occurredOn, note: from.note ?? '', other, baht: from.bahtAmount === 0 ? field(0, BAHT) : null, estimate: null};
+      date: from.occurredOn, note: from.note ?? '', other: follows ? null : other, baht: from.bahtAmount === 0 ? field(0, BAHT) : null};
   };
   const [first, setFirst] = useState(() => start(base)), [values, setValues] = useState(first);
   const saving = useSaving(), {problem} = saving, conflict = problem?.current as Transaction | undefined, settled = !saving.pending && !conflict;
   const change = (part: Partial<Values>) => {if (!saving.pending && !keeping) {setValues(known => ({...known, ...part})); if (settled) saving.clear(); if (hitch === 'failed') setHitch(null)}};
-  /** For what the other amounts depend on: an amount that the app works out again is an estimate again. */
-  const changeBasis = (part: Partial<Values>) => change({...part, ...(!values.other && {estimate: null})});
 
   // A saved entry stays what it is. A refund has the same form as an expense, but no merchant: money that came back was not spent there.
   const kind: EntryKind = !base ? asked : base.kind === 'transfer' || base.kind === 'income' ? base.kind : 'expense', refund = base?.kind === 'refund';
@@ -144,8 +141,8 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
     const toAmount = transfer ? to === (accountOf(second?.accountId ?? '')?.currency ?? second?.currency) ? second?.amount : undefined : to === lineCurrency ? Math.abs(line.amount) : to === BAHT ? base.bahtAmount : undefined;
     return toAmount ? {fromAmount, toAmount, occurredOn: base.occurredOn} : null;
   };
-  // Their own last exchange is only asked for where it can matter.
-  const asks = (to: string) => {const rate = byRates(rates ?? [], from, to, day); return !stored(to) && (!rate || isOld(rate.on, day))};
+  // Their own last exchange is only asked for where there is no rate.
+  const asks = (to: string) => !stored(to) && !byRates(rates ?? [], from, to, day);
   const hint = useHints(day, [two && asks(into) ? [from, into] : null, needsBaht && asks(BAHT) ? [from, BAHT] : null]);
   // The rate of the very day comes from the bank, unless it is there already. A transaction that keeps its own proportion needs none.
   const finding = useFinding(day, dayFits(date) ? [...new Set([...(two && !stored(into) ? [from, into] : []), ...(needsBaht && !stored(BAHT) ? [from] : [])])].filter(code => isOnline(code) && !rateOfDay(rates ?? [], code, day)) : []);
@@ -162,8 +159,6 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
     return units === null ? NO_AMOUNT : toField(units, to);
   };
   const typedOther = two && values.other?.currency === into, other = two ? worked(values.other, into, known, 1) : null, baht = needsBaht ? worked(values.baht, BAHT, knownBaht, 0) : null;
-  /** Nothing to go by, and no bank to look at: whatever is typed is a guess. */
-  const guess = offline && two && !known, estimate = two && (values.estimate ?? (guess || (!typedOther && other?.units !== null)));
 
   const {category} = values, cleaned = cleanNote(values.note), offered = useOffered(kind === 'income' ? 'income' : 'expense', category), changed = JSON.stringify(values) !== JSON.stringify(first);
   const accountAmount = two && !transfer ? other?.units : amount.units;
@@ -189,7 +184,7 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
     if (!amount.units || !account || !accountAmount) return;
     // From here on it is the person's choice: if it is refused, nothing else takes its place by itself.
     if (target) setValues({...values, toAccountId: target.accountId});
-    const details: Change['data'] = {transactionId: base?.transactionId ?? newId, occurredOn: date, accountId: account.accountId, note: cleaned || null, ...(kind === 'expense' && !refund && {merchant: values.merchant || null}), accountAmount, isEstimate: estimate,
+    const details: Change['data'] = {transactionId: base?.transactionId ?? newId, occurredOn: date, accountId: account.accountId, note: cleaned || null, ...(kind === 'expense' && !refund && {merchant: values.merchant || null}), accountAmount, isEstimate: false,
       ...(transfer ? {toAccountId: target?.accountId ?? '', toAmount: other ? other.units : amount.units}
         : {categoryId: category, originalCurrency: from, originalAmount: amount.units, bahtAmount: from === BAHT ? amount.units : own === BAHT ? accountAmount : baht?.units ?? null})};
     if (keeps) {
@@ -235,9 +230,9 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
 
   /** The same digits, read in the decimals of another currency. */
   const reread = (currency: string) => exponent(currency) === exponent(from) ? {} : {amount: settleAmount(amount, exponent(currency), marks)};
-  const chooseAccount = (id: string) => changeBasis({accountId: id, ...(id === values.toAccountId && {toAccountId: ''}), ...(transfer && reread(accountOf(id)?.currency ?? from))});
-  const choosePerson = (userId: string) => {load(userId); if (userId) findLast(userId); changeBasis({toUserId: userId, toAccountId: ''})};
-  const typeOther = (value: Amount) => change({other: into ? {value, currency: into} : null, ...(values.estimate === null && guess ? {estimate: true} : !typedOther && other?.units !== null && {estimate: null})});
+  const chooseAccount = (id: string) => change({accountId: id, ...(id === values.toAccountId && {toAccountId: ''}), ...(transfer && reread(accountOf(id)?.currency ?? from))});
+  const choosePerson = (userId: string) => {load(userId); if (userId) findLast(userId); change({toUserId: userId, toAccountId: ''})};
+  const typeOther = (value: Amount) => change({other: into ? {value, currency: into} : null});
 
   const noteProblem = problem?.field === 'note' ? problemText(problem, t) : null, merchantProblem = problem?.field === 'merchant' ? problemText(problem, t) : null, wrong = amountProblem(amount), busy = saving.busy || keeping, open = ready && settled && hitch !== 'changed' && hitch !== 'deleted' || busy;
   const explained = transfer && toUserId ? noteId : undefined, name = {name: person};
@@ -271,12 +266,12 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
     if (!two || known === undefined || typedOther) return null;
     if (!known && offline) return say('noRateOffline', {currency: foreign});
     if (!known) return rates ? say('noRate', {currency: [from, into].find(code => code !== BAHT && !rateOf(rates, code, day)) ?? foreign}) : say('firstTime', {currency: foreign});
-    if (!amount.units || !estimate) return null;
+    // What it was saved with needs no word.
+    if (!amount.units || known.source === 'entry') return null;
     const [first, second] = known.rates, older = known.rates.find(rate => rate.rateOn === known.on);
-    if (known.source === 'entry') return say('estimateSaved');
-    if (!older) return isOld(known.on, day) ? say('estimateOldOwn', {currency: foreign, ...dayOf(known.on)}) : say('estimateOn', {currency: foreign});
-    if (isOld(older.rateOn, day)) return sayParts('estimateOld', {rate: <RateText rate={older}/>, days: dayOf(older.rateOn).days, date: rateDay(older)});
-    return second ? sayParts('estimateTwo', {rate: <RateText rate={first}/>, date: rateDay(first), rate2: <RateText rate={second}/>, date2: rateDay(second)}) : sayParts('estimateRate', {rate: <RateText rate={first}/>, date: rateDay(first)});
+    if (!older) return say(isOld(known.on, day) ? 'fromLastOld' : 'fromLast', {currency: foreign, ...dayOf(known.on)});
+    if (isOld(older.rateOn, day)) return sayParts('fromRateOld', {rate: <RateText rate={older}/>, days: dayOf(older.rateOn).days, date: rateDay(older)});
+    return second ? sayParts('fromRates', {rate: <RateText rate={first}/>, date: rateDay(first), rate2: <RateText rate={second}/>, date2: rateDay(second)}) : sayParts('fromRate', {rate: <RateText rate={first}/>, date: rateDay(first)});
   })();
   /** The amount is there, and the other one follows as soon as its rate does. */
   const getting = finding && amount.units && (known === undefined && !typedOther || knownBaht === undefined && values.baht?.currency !== BAHT) ? say('gettingRate') : null;
@@ -288,19 +283,16 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
     <div className="amount" style={{'--chars': amount.text.length} as CSSProperties}>
       <label htmlFor={amountId}>{transfer ? say('amountSent') : say('amount')}</label>
       {transfer ? <span className="amount-currency">{from}</span> : <span className="amount-currency chooses"><span aria-hidden="true">{from}</span><Icon name="choose"/>
-        <select aria-label={say('currency')} value={values.currency} onChange={event => changeBasis({currency: event.target.value, ...reread(event.target.value)})}><CurrencyOptions list={currencies}/></select></span>}
-      <AmountInput id={amountId} value={amount} exponent={exponent(from)} first={!base} describedBy={wrong ? `${amountId}-error` : undefined} change={value => changeBasis({amount: value})}/>
+        <select aria-label={say('currency')} value={values.currency} onChange={event => change({currency: event.target.value, ...reread(event.target.value)})}><CurrencyOptions list={currencies}/></select></span>}
+      <AmountInput id={amountId} value={amount} exponent={exponent(from)} first={!base} describedBy={wrong ? `${amountId}-error` : undefined} change={value => change({amount: value})}/>
       {wrong && <p className="row-error" id={`${amountId}-error`} role="alert">{wrong}</p>}
     </div>
-    {other && into && <>
-      <AmountField id={otherId} first={correcting && 'all'} label={transfer ? toUserId ? say('theyReceive', name) : say('amountReceived') : say(kind === 'income' || refund ? 'paidInto' : 'charged', {account: account?.name ?? ''})} value={other} currency={into} exponent={exponent(into)} change={typeOther}/>
-      <SwitchRow label={say('estimate')} on={estimate} change={on => change({estimate: on})}/>
-    </>}
+    {other && into && <AmountField id={otherId} label={transfer ? toUserId ? say('theyReceive', name) : say('amountReceived') : say(kind === 'income' || refund ? 'paidInto' : 'charged', {account: account?.name ?? ''})} value={other} currency={into} exponent={exponent(into)} describedBy={currencyNote ? rateNoteId : undefined} emptied={() => {if (values.other) change({other: null})}} change={typeOther}/>}
     {baht && <AmountField id={bahtId} label={say('bahtValue')} value={baht} currency={BAHT} exponent={exponent(BAHT)} change={value => change({baht: {value, currency: BAHT}})}/>}
     {adding && (draft || (!offline && !finding)) && (draft ? <InlineRate key={`${adding} ${day}`} currency={adding} day={day} rateId={draft.rateId} value={draft.value} change={value => setRateDraft({...draft, value})}/>
       : <button className="row row-action" type="button" onClick={() => flushSync(() => {setRateDone(null); setRateDraft({value: NO_AMOUNT, currency: adding, day, rateId: crypto.randomUUID()})})}>{day === localDay() ? say('addRateToday') : say('addRateFor', {date: dayText(day, language)})}</button>)}
   </>;
-  const notes = <>{rateNote && <span>{rateNote}</span>}{bahtNote && <span>{bahtNote}</span>}{sharedNote && <span id={noteId}>{sharedNote}</span>}</>, noted = rateNote || bahtNote || sharedNote ? notes : undefined;
+  const notes = <>{rateNote && <span id={rateNoteId}>{rateNote}</span>}{bahtNote && <span>{bahtNote}</span>}{sharedNote && <span id={noteId}>{sharedNote}</span>}</>, noted = rateNote || bahtNote || sharedNote ? notes : undefined;
   /** Deleted on another device: nothing is left to save or delete here. */
   const deletedElsewhere = problem !== null && isDeleted(problem);
   // "You" is whoever holds the device, so in the other person's app they have their name.
@@ -317,7 +309,7 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
       {toUserId && !theirs?.accounts && (theirs?.failed || !targets.length) && <div className="row">{theirs?.failed ? <div className="trouble" role="alert"><p>{say('theirAccountsFailed', name)}</p><button className="secondary-button" type="button" onClick={() => load(toUserId)}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>
         : <span className="connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</span>}</div>}
       {targets.length > 0 && <SelectField label={say('toAccount')} value={target?.accountId ?? ''} placeholder={say('choose')} options={targets.map(item => [item.accountId, toUserId ? otherText(item) : `${item.name} · ${item.currency}`])}
-        error={gone && <p className="row-error" role="alert">{say('theirAccountGone')}</p>} change={id => changeBasis({toAccountId: id})}/>}
+        error={gone && <p className="row-error" role="alert">{say('theirAccountGone')}</p>} change={id => change({toAccountId: id})}/>}
       {!targets.length && (toUserId ? theirs?.accounts && <p className="row">{say('theirAccountsNone', name)}</p> : <p className="row">{say('oneAccount')}</p>)}
       {amounts}
     </Group> : <>

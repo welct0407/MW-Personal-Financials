@@ -9,6 +9,7 @@ import type {Translate} from './language.tsx';
 import type {Identity} from './sign-in.ts';
 import {type FormRecord, hintFrom, keepForm, keepPair, type Pair, type Run, sendWaiting, withPair} from './waiting.ts';
 import {dropForm, useWaitingList, type WaitingList} from './waiting-list.ts';
+import {type Heard, type Loan, useLoan} from './loan.ts';
 import {localDay} from './months.ts';
 import {FIND_WITHIN_MS, isOnline} from './rates.ts';
 import {addressIn} from './screens.ts';
@@ -34,6 +35,8 @@ export type Session = Data & {
   find: ((currencies: string[], on: string) => Promise<Rate[]>) | null;
   /** The app has just been opened, and the rates of today for the person's accounts are on their way. */
   finding: boolean;
+  /** The person's own loan profit. It comes apart from everything else, after it. */
+  loan: Loan;
   /** What the person wrote as a merchant before, with what still waits here. It comes apart from the rest, too, and nothing is said when it does not. */
   merchants: Merchant[];
   /** Looks again at everything on the screen. */
@@ -90,7 +93,7 @@ export type SessionState = {state: 'loading' | 'not_allowed' | 'unavailable' | '
 function fromDevice({person, accounts, categories, currencies, defaultAccountId = null, order, incomeCategories = []}: FormRecord): Data {
   const {userId} = person, of = (kind: Kind, items: FormRecord['categories']) => items.map(item => ({...item, kind, archivedAt: null, version: 0}));
   return {
-    order: {...NO_ORDER, ...order}, user: {...person, defaultAccountId, displayName: '', email: '', isSuper: false, version: 0}, people: [], viewers: [], currencies, estimateCount: 0, netWorth: {total: null, rateOn: null, withoutRate: []},
+    order: {...NO_ORDER, ...order}, user: {...person, defaultAccountId, displayName: '', email: '', isSuper: false, version: 0}, people: [], viewers: [], currencies, netWorth: {total: null, rateOn: null, withoutRate: []},
     accounts: accounts.map(item => ({...item, ownerUserId: userId, archivedAt: null, version: 0})), categories: [...of('expense', categories), ...of('income', incomeCategories)],
   };
 }
@@ -119,7 +122,9 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
       throw error;
     }
   };
-  const call: Call = (path, body, within) => watched(callApi(origin, who.current, path, body, within)), book = useBook(call, open), {data, rates, merchants, tell, loadRates, takeRates, loadMerchants} = book;
+  /** How often the connection went. */
+  const lostTimes = useRef(0);
+  const call: Call = (path, body, within) => watched(callApi(origin, who.current, path, body, within)), book = useBook(call, open), {load: loadLoan, ...loan} = useLoan(call, open), {data, rates, merchants, tell, loadRates, takeRates, loadMerchants} = book;
   /** What each currency and day came to. */
   const found = useRef(new Map<string, Promise<Rate[]>>()), latestTake = useRef(takeRates), lookedOn = useRef(''), [finding, setFinding] = useState(false);
   /**
@@ -128,32 +133,37 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
    * tried, so nothing is locked by a try that could not have worked. `now` is for a person who asked, and for a connection
    * that came back.
    */
-  const load = async ({afterSaving = false, now = false} = {}): Promise<void> => {
-    if (!open.current) return;
-    const turn = ++latest.current, since = book.orders();
+  const load = async ({afterSaving = false, now = false} = {}): Promise<Heard> => {
+    if (!open.current) return 'failed';
+    const turn = ++latest.current, since = book.orders(), losses = lostTimes.current;
     loadedAt.current = Date.now();
     if (now) next.current.now = true;
     try {
-      const [session, {accounts, estimateCount, netWorth}, {categories, order}] = await Promise.all([
-        call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts' | 'estimateCount' | 'netWorth'>>('/api/accounts'), call<Pick<Data, 'categories' | 'order'>>('/api/categories')]);
-      if (turn !== latest.current || !open.current) return;
+      const [session, {accounts, netWorth}, {categories, order}] = await Promise.all([
+        call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts' | 'netWorth'>>('/api/accounts'), call<Pick<Data, 'categories' | 'order'>>('/api/categories')]);
+      // A later question has its own answer.
+      if (turn !== latest.current || !open.current) return 'loaded';
       setOutdated(false);
-      setOffline(false);
+      // An answer that was still on its way when the connection went does not mean that it is back.
+      if (losses === lostTimes.current) setOffline(false);
       setAnsweredAt(new Date());
-      book.take({...session, estimateCount, netWorth, accounts, categories, order}, since);
+      book.take({...session, netWorth, accounts, categories, order}, since);
       const today = localDay(), held = accounts.filter(({archivedAt, currency}) => !archivedAt && isOnline(currency));
       if (held.length && lookedOn.current !== today) {lookedOn.current = today; void findToday(held, today)}
       const {tell: all, now: atOnce} = next.current;
       next.current = {tell: false, now: false};
       if (all) tell(null);
       running.current = sendAll(atOnce).catch(() => /* The device has nothing to say, so nothing was tried. */ false);
+      return 'loaded';
     } catch (error) {
-      if (turn !== latest.current) return;
+      if (turn !== latest.current) return 'loaded';
       const answered = error instanceof Problem && error.status > 0;
-      if (!answered || error.unknown) {setOffline(true); next.current.tell = true}
+      const lost = !answered || error.unknown;
+      if (lost) {setOffline(true); next.current.tell = true}
       if (afterSaving) setOutdated(true);
       // When a refresh fails, what is on the screen stays.
       setState(now => now === 'not_allowed' ? now : answered ? 'unavailable' : 'offline');
+      return lost ? 'offline' : 'failed';
     }
   };
   const find: NonNullable<Session['find']> = async (currencies, on) => {
@@ -207,7 +217,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     void loadRates();
     void loadMerchants();
     next.current.tell = true;
-    await load({now});
+    await loadLoan(await load({now}));
   };
   latestTake.current = takeRates;
   const latestLoad = useRef(load), latestRefresh = useRef(refresh), trying = useRef(true);
@@ -223,7 +233,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     const seen = () => document.visibilityState === 'visible';
     // The other person may have changed something while the app was in the background.
     const returned = () => {if (seen() && (trying.current || Date.now() - loadedAt.current > REFRESH_AFTER_MS)) void latestRefresh.current()};
-    const lost = () => setOffline(true), back = () => void latestRefresh.current(true), again = setInterval(() => {if (trying.current && seen()) void latestRefresh.current()}, TRY_AGAIN_MS);
+    const lost = () => {lostTimes.current++; setOffline(true)}, back = () => void latestRefresh.current(true), again = setInterval(() => {if (trying.current && seen()) void latestRefresh.current()}, TRY_AGAIN_MS);
     document.addEventListener('visibilitychange', returned);
     addEventListener('offline', lost);
     addEventListener('online', back);
@@ -274,7 +284,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     restore: async entry => {await waiting.restore(entry); soon()},
   };
   const targets = async (userId: string) => (await call<{accounts: OtherAccount[]}>(`/api/other-accounts?${new URLSearchParams({userId})}`)).accounts.filter(({archivedAt}) => !archivedAt);
-  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (stored || !rates.failures) ? kept.rates : null), load: loadRates}, find: offline || stored ? null : find, finding, merchants: written, send, read: path => call(path), refresh: () => void refresh(), outdated, offline: offline || stored, stored, loadedAt: answeredAt, hint, waiting: list, watch: book.watch}};
+  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (stored || !rates.failures) ? kept.rates : null), load: loadRates}, find: offline || stored ? null : find, finding, merchants: written, loan, send, read: path => call(path), refresh: () => void refresh(), outdated, offline: offline || stored, stored, loadedAt: answeredAt, hint, waiting: list, watch: book.watch}};
 }
 
 /** For a change that can also wait on the device: how long an answer may take, and what to do without one. `sent` is whether any try left the device. Once it is kept, nothing is asked of the person any more. */

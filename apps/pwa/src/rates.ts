@@ -16,9 +16,9 @@ export const isOld = (on: string, day: string): boolean => daysBetween(on, day) 
 
 /**
  * `from` was worth `to`, both in smallest units, on the day `on`. It comes from the transaction itself, from rates (two of
- * them when neither currency is baht), from the person's last real exchange, or from one that was only estimated or valued.
+ * them when neither currency is baht), or from the person's last entry with these two currencies.
  */
-export type Proportion = {source: 'entry' | 'rate' | 'exchange' | 'valued'; from: bigint; to: bigint; on: string; rates: Rate[]};
+export type Proportion = {source: 'entry' | 'rate' | 'last'; from: bigint; to: bigint; on: string; rates: Rate[]};
 const fromHint = (source: Proportion['source'], {fromAmount, toAmount, occurredOn}: RateHint): Proportion => ({source, from: BigInt(fromAmount), to: BigInt(toAmount), on: occurredOn, rates: []});
 
 /** The rate that holds on a day: the last one up to it. */
@@ -39,21 +39,18 @@ export type Known = {
   from: string; to: string; day: string;
   /** The two amounts that the transaction being edited was saved with. */
   entry?: RateHint | null;
-  /** The person's own last exchange up to that day. */
+  /** The person's own last exchange up to that day. Only used where there is no rate. */
   own?: RateHint | null;
   /** Empty also when they could not be loaded. */
   rates: readonly Rate[];
 };
 /**
- * A transaction keeps its own proportion. Otherwise a fresh rate comes first. An old one
- * gives way to a real exchange that is newer, or of the same day. An estimate only helps where there is nothing else.
+ * A transaction keeps its own proportion. Otherwise it is the rate of the day or, without one, the last before it. What the
+ * person exchanged last only helps where no rate is to be had.
  */
 export function likely({from, to, day, entry, own, rates}: Known): Proportion | null {
   if (entry) return fromHint('entry', entry);
-  const rate = byRates(rates, from, to, day);
-  if (rate && !isOld(rate.on, day)) return rate;
-  if (own?.isReal && (!rate || own.occurredOn >= rate.on)) return fromHint('exchange', own);
-  return rate ?? (own ? fromHint('valued', own) : null);
+  return byRates(rates, from, to, day) ?? (own ? fromHint('last', own) : null);
 }
 /**
  * The amount to suggest, `least` or more. Baht is suggested without satang, but the amount a transaction was saved with is

@@ -2,7 +2,7 @@ import type {Account, Category, Changed, Currency, NetWorth, Order, Person, Rate
 
 /* What is known of one person's money, and how it takes in what comes later. */
 
-export type Data = {user: User; people: Person[]; viewers: Viewer[]; currencies: Currency[]; accounts: Account[]; categories: Category[]; order: Order; /** The person's own entries with an estimated amount. */ estimateCount: number; netWorth: NetWorth};
+export type Data = {user: User; people: Person[]; viewers: Viewer[]; currencies: Currency[]; accounts: Account[]; categories: Category[]; order: Order; netWorth: NetWorth};
 
 /** Keeps the newer of two versions of each record, so a slow answer never undoes a later change. Records are never deleted. */
 export const newer = <T extends {version: number}>(known: T, next: T): T => next.version >= known.version ? next : known;

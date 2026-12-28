@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B7 are complete (B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B7 since 28 December 2026 (database V6), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B7 are complete; B8 (net worth page and loan profit, no estimates, default account inside the account, logo) is built and not online yet (B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B7 since 28 December 2026 (database V6), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -23,7 +23,7 @@ Approved (26 December 2026): creating `main`, building batch B1 including the ve
 - **Login.** The same two user accounts as the loan app, as two separate apps (option A below). The owner accepted that login is not automatic between the two.
 - **Go-ahead.** Create `main`; build B1 including the version-one tables, tested only on a temporary database.
 - **Version one.** Accounts, income and expenses, transfers, categories, monthly budgets, net worth.
-- **Later.** Statement import, slip reading, investments, AI chat, a read-only link to the loan app.
+- **Later.** Statement import, slip reading, investments, AI chat; the read-only link to the loan app is partly done in B8 (DEV only, one number; PROD later).
 
 ## Stack and reasons
 
@@ -44,7 +44,7 @@ PWA limits: no home-screen widgets and no automatic bank notifications. Entries 
 ## First-version scope
 
 In: accounts, income and expenses, transfers, categories, monthly budgets, net worth, English and Thai.
-Later: statement import, slip reading, investments, AI chat, a read-only link to the loan app.
+Later: statement import, slip reading, investments, AI chat; the read-only link to the loan app exists for DEV since B8 (loan profit in net worth), PROD later.
 
 ## Who sees what
 
@@ -442,6 +442,8 @@ Archie's design, built by Byte. On DEV since 27 December 2026. Release order: da
 
 ### Order of rules for a suggested amount
 
+B8 replaced this order and removed estimates from the website; see the B8 section. What follows is B3 to B7.
+
 All amounts are whole smallest units; one rounding, half away from zero, at the end; the website converts, the API never does. For an entry dated D needing an amount in another currency:
 1. Editing: the transaction's own stored pair.
 2. A stored rate dated D or up to 7 days before (`FRESH_DAYS` in `apps/pwa/src/rates.ts`); for a pair without baht both rates must be that fresh.
@@ -454,7 +456,7 @@ A suggestion that rounds to 0 is left empty. Currency to baht goes straight to w
 
 - Rates: reached from Settings; one shared list by currency with the latest rate and date; add, correct, remove with Undo; a second rate for the same currency and date replaces the first after saying so. A rate more than 20% from the nearest one is warned about, never blocked. B7: an online rate says "Bank of Thailand" on the list, and one note says which currencies come online. A missing or old rate can also be added inside the entry form. No rates screen in a super view.
 - Accounts: an own non-baht account shows its baht value on its detail screen with the rate and its date, or says there is no rate; no total.
-- Estimates: a count and the list of own live estimates, opened from Transactions; Confirm accepts the amount in one step, or the entry opens to type the real amount; Undo restores the mark. A received transfer is never listed.
+- Estimates (up to B7; the B8 website has no Estimates screen, mark, count or filter): a count and the list of own live estimates, opened from Transactions; Confirm accepts the amount in one step, or the entry opens to type the real amount; Undo restores the mark. A received transfer is never listed.
 - THB without decimals everywhere (see the owner decision). Each amount is rounded once from its exact value, never from rounded parts. Exact satang show only in the field, its Save button and Correct Balance.
 - Privacy: until B6 the rates list held only what a person typed as a rate; from B7 it also holds what the Bank of Thailand published, which is public and the same for everybody, and never an amount or a person; `estimateCount`, `bahtValue` and `rateOn` come from the person's own rows only; the website offers no "save my last pair as a rate". If `/api/rates` fails, entry still works with the own-pair hint.
 
@@ -629,7 +631,7 @@ Additive, run by the owner role, with a lock limit of 5 seconds; it fails whole 
 - Category: the first five of the person's order, then "More", which opens a sheet with all the others. Cancel or Back closes only the sheet.
 - Merchant: its own sheet with often-used names for the category, a field, and "Add" for a new name; works offline from the list kept on the device.
 - Categories: Edit turns the list into a sorting list; drag by the handle, or the handle as a button with Move to Top, Up, Down, Bottom; a line under the fifth place says what the form shows; no Edit offline.
-- Accounts: a "Default Account" row (hidden with one open account); the list marks the default.
+- Accounts: a "Default Account" row (hidden with one open account); the list marks the default. B8 moved the row into the account's own screen.
 - The other person: "Open <name>'s Wallet", then an action sheet "Read Only" or "Full Control" or Cancel. Read only shows a black strip "Viewing <name>, read only" and Exit in place of the two buttons. Full control shows a yellow strip "Full control: <name>" with Exit, a yellow band "For <name>, in their records" on every form, and the name at the start of every message. The wording of the screens is in Echo's page.
 - Double tap: for half a second, a second tap close to the first does nothing in a sheet or question that has just opened, so it neither takes the focus from Amount nor chooses anything.
 
@@ -708,6 +710,51 @@ One column, `fx_rates.source`, empty or `bot` (check `fx_rates_source_check`); e
 V6, then the API, then the website. The B6 API and website run on V6 unchanged (tested). Going back to the B6 API leaves the column unused; online rates already stored stay as rates. V6 is never undone.
 
 Tests: V6 on empty and on V5 data; a typed rate wins; a removed one stays away; weekend days; two requests at once; failed, wrong and late answers; the nine and not the three; the conversions; form suggestion, fallback and no overwrite; net worth after opening. Results are in the change note.
+
+## B8 build design
+
+Batch B8 (28 December 2026). Built in the working tree on top of B7; not online yet. DEV holds B7 with V6. **No migration is needed**: nothing needs V7 and no column is dropped or changed. The B7 website keeps working on the B8 API.
+
+### Owner decisions, 28 December 2026
+
+- No more estimates in the website. A rate found online, or typed, is used; an amount is fixed when the entry is saved.
+- A net worth page behind the Net Worth card, and the default account's balance on the card.
+- The default account is set inside the account, not on the Accounts list.
+- The app logo is shown in the top bar, as in the loan app.
+- Loan profit in net worth, read from the loan app (below). The other person's app, read only and full control, includes that person's own loan profit, as for any user.
+
+### No estimates in the website
+
+- The website drops the estimate switch, marks, count, filter and the Estimates screen, and always sends `isEstimate: false`.
+- The API keeps every estimate part unchanged for the live B7 website: `transactions.is_estimate`, `transaction.confirm`, `estimateCount`, `show=estimates`, `rate_pairs.is_real`. Old rows keep their amounts, flag and month figures; nothing reads the flag on screen. A waiting entry typed on B7 with the flag is sent as it is. The API can drop these once no B7 website is in use (not now).
+- **New order for a suggested amount:** the entry's own amounts when editing; then the rate of the entry's day (online, or typed, which replaces the online one, as in B7); the person's last pair only when no rate can be had (KRW, TWD, VND without a typed rate, the rate service down, no connection and none on the device). The person can type another amount; that amount is kept. Offline the latest rate on the device is used. Nothing is recalculated afterwards.
+
+### Net worth page and default account
+
+- The Net Worth card opens a page with one row for each account, grouped as on Accounts: a baht account shows its balance; a foreign account with a rate shows balance, rate with its day and baht value; without a rate "No rate. Not included." (with Add Rate where a person can type one); a card or loan owed is negative; an archived account is listed only with a balance and counted; one row for the loan profit; a total from the exact amounts, rounded once, and a line saying so when the rounded rows do not add up. It is built from what the website holds; no API change.
+- The card has a second line, the default account's name and balance in its own currency (a foreign default with a rate adds the baht value). No default, or an archived one: no line.
+- **Default account:** a "Default Account" switch on the account's own screen, saved at once with `settings.update` (the person's version, with `for` in full control for the viewed person's version). Shown for an open account only when the person has more than one open account; shut offline; absent in read only (the list's mark stays) and where the database refuses it. The drop-down on Accounts is gone.
+- **Logo:** `/icons/icon-192.png` in the top bar (32 px, 36 px from 1051 px), not a link, empty `alt`.
+
+### Loan profit (`GET /api/loan-profit`)
+
+- **Source:** the loan app's existing partner list (`/api/management/partners?limit=16`) on its DEV reading service. The loan app is not changed. The wallet API makes one fixed GET with the person's own sign-in token and no `Origin` header, 4 seconds, no redirects, at most 65,536 bytes.
+- **What is kept:** the row whose login email is the person's own (exactly one row, compared trimmed and in lower case); `unsettled` = net profit earned minus completed settlements, worked out on the decimal texts and rounded once to satang. Nothing else is kept. The answer also holds other partners' data and other fields, which pass through the memory of one request and are dropped. Nothing is stored; the log holds an outcome word and a status, never an email, figure, token or body.
+- **Answers:** `200 {status: "ok", unsettled}` (can be negative); `200 {status: "none"}` (for one's own figure the loan reader answers 403 `access_denied`, or no or two matching rows, so not a loan partner); `200 {status: "off"}` (setting unset); `503 loan_unavailable` (timeout, failure, any other status or other 403, a 403 `access_denied` while viewing the other person, too long, wrong shape).
+- **Other person's app:** `GET /api/loan-profit?as=<userId>` follows the same permission check as every viewed read. The row kept is the one matching the viewed person's email from the wallet's own user table, never the caller's and never an address from the request. The loan reader still gets the caller's token. The answer carries `viewing`, no email.
+- **Setting:** `LOAN_READ_ORIGIN`, set by Terraform (`loan_read_origin`, default none = off). In `dev` only the loan app's DEV reading address is accepted; in `prod` any value is refused until a later decision; in a test only a loopback address. Anything else stops the API at start.
+- **Website:** loaded after the first load and with each refresh, never delaying the opening. Total = accounts total plus `unsettled`, rounded once. While loading: the accounts total with "Loading loan profit. Not included yet.". On `loan_unavailable`: the accounts total labelled "Loan profit unavailable. Not included." with Try Again; never shown as complete. `none` and `off`: no mention. Offline: net worth is not shown and nothing is kept on the device.
+- **Limits, told to the owner:** the call is a route the loan app made for its own screens; if its shape changes, the wallet says the loan profit is unavailable and never shows a wrong figure. PROD needs a new decision. A narrower route in the loan app returning only the caller's own figure is recommended first (not decided).
+
+### Release order, way back, tests
+
+The API first (with `loan_read_origin` set only at release, after GitHub's full check), then the website. The B7 website runs on the B8 API (tested); the B8 website needs the B8 API for the loan row only. Going back to B7 loses the page, the logo and the loan row; stored data is unchanged. Switch the loan read off by removing `loan_read_origin` from `app/dev.tfvars` and applying.
+
+Tests: the form sends `isEstimate: false`; the order of suggestions and the fallback to the last pair; old estimates keep their figures; B7 requests on the B8 API; every row of the net worth page; the card line; the account's default row; the loan read against a loopback fake (positive, negative and many-decimal figures, `none`, each unavailable case, `off`, refused start with a wrong address, the viewed person's figure, no email or token in the log).
+
+### CI
+
+Since commit 33fff83 the browser tests run as four parallel jobs (desktop Chromium, iPhone WebKit, upright and sideways iPad), each with its own throwaway database and only its browser. A full run went from about 30 to about 11 minutes (run 52217188655: 689 passed, 27 skipped).
 
 ## Login across the two apps
 

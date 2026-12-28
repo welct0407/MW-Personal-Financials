@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {after, mock} from 'node:test';
 import {createHandler} from '../../services/api/handler.ts';
+import {createLoanReader, type LoanReader} from '../../services/api/loan-profit.ts';
 import type {RateSource} from '../../services/api/online-rates.ts';
 import {createDatabase} from '../../services/lib/database.ts';
 import {verifyFirebaseClaims} from '../../services/lib/firebase-claims.ts';
@@ -17,9 +18,9 @@ export type Body = Record<'code' | 'field', string | undefined> & Record<'record
 export type Answer = {status: number; body: Body};
 
 /** The real API on a free port with the test database. The test files run side by side, so each uses its own emails. */
-export async function startApi(mainEmail: string, rateSource: RateSource = async () => []) {
+export async function startApi(mainEmail: string, rateSource: RateSource = async () => [], readLoanProfit: LoanReader = createLoanReader(null)) {
   const projectId = 'test-project', database = createDatabase(apiSettings), logged: string[] = [];
-  const server = createServer(createHandler({origins: [], database, rateSource, verify: verifyFirebaseClaims({verifyIdToken: syntheticVerifyIdToken(projectId), projectId})}));
+  const server = createServer(createHandler({origins: [], database, rateSource, readLoanProfit, verify: verifyFirebaseClaims({verifyIdToken: syntheticVerifyIdToken(projectId), projectId})}));
   // Without the request's own random id: now and then its digits are those of an amount that must not be there.
   mock.method(console, 'log', (line: string) => {logged.push(line.replace(/(?<=^\{"requestId":")[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(?=")/, 'id'))});
   const owner = await connectOwner();

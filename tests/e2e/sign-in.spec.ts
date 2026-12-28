@@ -38,7 +38,7 @@ const form = {uid: UID, schema: 1, savedAt: '2026-12-24T00:00:00Z', person: {use
   currencies: [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย'}], rates: [], pairs: []};
 const answers: Record<string, unknown> = {
   '/api/session': {user: {userId: 'u1', displayName: 'Synthetic', email: 'synthetic@example.test', defaultCurrency: 'THB', language: 'en', isSuper: false, version: 1}, people: [], viewers: [], currencies: form.currencies},
-  '/api/accounts': {accounts: [{...form.accounts[0], ownerUserId: 'u1', archivedAt: null, version: 1, balance: 0, bahtValue: 0, rateOn: null, hasOpening: false}], estimateCount: 0, netWorth: {total: 0, rateOn: null, withoutRate: []}},
+  '/api/accounts': {accounts: [{...form.accounts[0], ownerUserId: 'u1', archivedAt: null, version: 1, balance: 0, bahtValue: 0, rateOn: null, hasOpening: false}], netWorth: {total: 0, rateOn: null, withoutRate: []}},
   '/api/categories': {categories: [{...form.categories[0], kind: 'expense', archivedAt: null, version: 1}]}, '/api/rates': {rates: []}, '/api/transactions': {transactions: [], next: null},
 };
 

@@ -42,6 +42,7 @@ footer { color: var(--label-secondary); font-size: var(--type-footnote); text-al
 /* ---------- Top bar and navigation, shared ---------- */
 .topbar { display: flex; align-items: center; gap: 10px; }
 .topbar h1 { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .app-icon { flex: none; width: 32px; height: 32px; border-radius: 7px; }
 .topbar-actions { display: flex; flex: none; align-items: center; gap: 8px; min-height: 44px; }
 nav { border: 1px solid var(--glass-line); background: var(--bar-bg); }
 nav :is(a, button) { display: flex; align-items: center; min-width: 0; min-height: 44px; color: var(--label); text-decoration: none; }
@@ -96,6 +97,7 @@ p.row-error, .trouble > p { color: var(--negative); font-size: var(--type-subhea
 .switch { position: relative; flex: none; width: 51px; height: 31px; margin-block: -4px; appearance: none; border-radius: 16px; background: var(--control-edge); cursor: pointer; }
 .switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
 .switch:checked { background: var(--tint); }
+.switch:disabled { opacity: .5; cursor: default; }
 .switch:checked::before { transform: translateX(20px); }
 
 .segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); min-width: 0; margin: 0 0 16px; padding: 2px; border-radius: 24px; background: var(--glass-fill); }
@@ -183,7 +185,7 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
   .topbar { position: sticky; top: 0; z-index: 40; min-height: 56px; padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); }
   .topbar::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -18px; background: linear-gradient(var(--bg-grouped) calc(100% - 30px), transparent); pointer-events: none; }
   .topbar h1 { font-size: var(--type-bar-title); }
-  .topbar .app-icon { display: none; }
+  .topbar > .round-button ~ .app-icon { display: none; }
   .large-title { margin: 0 0 12px; font-size: min(var(--type-large-title), 14vw, 60px); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
   .large-title:lang(th) { line-height: 1.5; }
   /* Only one of the two titles is seen at a time: the bar's once the large one has scrolled under the bar. */
@@ -328,7 +330,7 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .show-more { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 auto 24px }
 .trouble { scroll-margin-top: 72px }
 
-/* ---------- Exchange rates and estimates ---------- */
+/* ---------- Exchange rates ---------- */
 /* A rate breaks between its two amounts, or before a code when one amount alone is too long. Never inside a number. */
 .rate { font-size: min(1em,7vw); font-variant-numeric: tabular-nums }
 .rate>span { display: inline-block; max-width: 100% }
@@ -338,16 +340,6 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 /* The rate field inside the entry sheet, with its button below. */
 .rate-inline { display: grid; gap: 8px; padding-bottom: 12px }
 .rate-inline .secondary-button { justify-self: end; margin-right: var(--card-inset) }
-/* An estimate: the row opens it, the button under it (beside it from 768 px) confirms it. */
-.estimate { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding-bottom: 8px }
-.estimate>.row { flex: 1 1 100%; border: 0 }
-.estimate>p { flex: 1; margin-left: var(--card-inset); color: var(--label-secondary) }
-.estimate>.secondary-button { margin: 0 var(--card-inset) 0 auto }
-.estimate>.trouble { padding: 0 var(--card-inset) }
-@media (min-width:768px) { .estimate { padding-bottom: 0 }
-.estimate>.row { flex: 1 1 60% }
-.estimate>p { flex: 0 1 auto }
-.estimate>.trouble { padding-bottom: 8px } }
 
 /* ---------- Category icons ---------- */
 /* The tile is decoration: the name beside it says the same. One colour for all, so colour never carries a meaning.
@@ -399,6 +391,20 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .summary-actions>.secondary-button { margin-top: 0 }
 .summary .secondary-button { justify-self: end; margin-top: 4px }
 a.summary:active { background: var(--fill-pressed) }
+.summary small.old { color: var(--label) }
+/* A card that leads somewhere and has buttons, too: its link lies under them and over everything else. */
+.leads { position: relative }
+.leads h2 a { flex: 1; display: flex; align-items: center; color: inherit; text-decoration: none }
+.leads h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 22px }
+.leads h2 a:focus-visible { outline: none }
+.leads h2 a:focus-visible::after { outline: 3px solid var(--tint); outline-offset: 2px }
+.leads:has(h2 a:active) { background: var(--fill-pressed) }
+.leads .summary-actions { position: relative }
+/* A line about something beside the total. Its amount goes below when there is no room. */
+.beside { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin-top: 4px; padding-top: 8px; border-top: .5px solid var(--separator); font-size: min(var(--type-subhead),7.2vw) }
+.beside>span:first-child { min-width: 0; overflow-wrap: anywhere }
+.beside .figure { margin-left: auto; text-align: right }
+.beside small { font-size: inherit }
 /* One amount for each category. The name and the field share a row, or the field goes below when there is no room. */
 .budget-field>.tile + .row-text { flex-grow: 1 }
 /* Amounts stay in one piece: with little room what stands beside them goes below. */
@@ -497,7 +503,7 @@ a.summary:active { background: var(--fill-pressed) }
 .offline-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px 4px 10px; border-radius: 16px; background: var(--fill-muted); color: var(--label); font-size: min(var(--type-subhead),20px); font-weight: 600; white-space: nowrap }
 .offline-pill .icon { width: 18px; height: 18px }
 /* On the narrowest screens the title needs the room once it stands in the bar: the drawing stays, the word is only spoken. */
-@media (max-width:360px) { .app[data-title-collapsed] .offline-pill { padding-inline: 7px }
+@media (max-width:375px) { .app[data-title-collapsed] .offline-pill { padding-inline: 7px }
 .app[data-title-collapsed] .offline-pill>span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
 /* A waiting entry: what happened to it stands below the whole row, inside the button, so it is read with it. */
 .waiting .row-note,.waiting .row-error { flex: 1 0 100%; padding-bottom: 0; text-align: left }

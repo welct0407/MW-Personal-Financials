@@ -88,17 +88,13 @@ function Used({plan: {spent, budget}}: {plan: Standing}) {
   const {baht} = useLedger(), say = useSay(), whole = useWhole(), [used, all] = [baht(spent), baht(budget)];
   return <small><span aria-hidden="true">{whole('ofBudget', {spent: used.text, budget: all.text})}</span><span className="visually-hidden">{say('ofBudget', {spent: used.spoken, budget: all.spoken})}</span></small>;
 }
-/**
- * A month in one card. With an address the card leads there, and says so. Estimates are mentioned where the figures are gone
- * through, not in passing.
- */
-export function MonthCard({figures, title, address, estimates, action}: {figures: BudgetMonth; title?: boolean; address?: string; estimates?: boolean; action?: ReactNode}) {
-  const {language} = useLanguage(), {baht} = useLedger(), say = useSay(), {plan, outside} = summaryOf(figures), month = monthText(figures.month, language), beside = baht(outside), {estimateCount} = figures;
+/** A month in one card. With an address the card leads there, and says so. */
+export function MonthCard({figures, title, address, action}: {figures: BudgetMonth; title?: boolean; address?: string; action?: ReactNode}) {
+  const {language} = useLanguage(), {baht} = useLedger(), say = useSay(), {plan, outside} = summaryOf(figures), month = monthText(figures.month, language), beside = baht(outside);
   const content = <>
     {title && <h2>{address ? <><Spoken text={month} spoken={say('monthOpen', {month})}/><Icon name="next"/></> : month}</h2>}
     {plan ? <><Left plan={plan}/><Meter {...plan}/><Used plan={plan}/></> : <><Main units={figures.totals.spent} word={say('spentWord')}/><small>{say('noBudgetYet')}</small></>}
     {plan && outside !== 0 && <small><Spoken text={say(outside < 0 ? 'outsideMinus' : 'outside', {amount: beside.text})} spoken={say(outside < 0 ? 'outsideMinus' : 'outside', {amount: beside.spoken})}/></small>}
-    {estimates && estimateCount > 0 && <small>{say(estimateCount === 1 ? 'withEstimate' : 'withEstimates', {count: String(estimateCount)})}</small>}
     {action}
   </>;
   return address ? <a className="card summary" href={address}>{content}</a> : <div className="card summary">{content}</div>;
@@ -158,12 +154,12 @@ export function Budgets({month, now, reading, last, choose, address, edit, none,
     <Months month={month} now={now} choose={choose} announced={waiting ? '' : `${name}, ${figure}`}/>
     <NoFigures {...state}/>
     {figures && <div aria-busy={busy || undefined}>
-      {plan && <MonthCard figures={figures} estimates/>}
+      {plan && <MonthCard figures={figures}/>}
       {plan && edit && <Group><button className="row row-action" type="button" disabled={waiting} onClick={set}>{say('editBudgets')}</button></Group>}
       {!plan && <>
         {!figures.totals.spent && !spent.length && month < now && <p className="note note-above">{say('nothingSpent', {month: name})}</p>}
         {edit ? <div className="card empty-state"><h2>{say('noBudgets')}</h2><p>{say('noBudgetsNote')}</p><button className="primary-button" type="button" disabled={waiting} onClick={set}>{say('setBudgets')}</button></div> : <div className="card empty-state"><p>{none}</p></div>}
-        {spent.length > 0 && <MonthCard figures={figures} title estimates/>}
+        {spent.length > 0 && <MonthCard figures={figures} title/>}
       </>}
       {plan && <Group title={say('budgeted')} list><CategoryRows items={inOrder(figures.categories.filter(hasBudget))} month={figures.month} address={address}/></Group>}
       {spent.length > 0 && <Group title={say('unbudgeted')} list><CategoryRows items={inOrder(spent)} month={figures.month} address={address}/></Group>}

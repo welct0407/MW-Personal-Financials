@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, onlyCancel, open, openWallet, other, press, remove, row, sheet, status, tap, title} from './ledger.ts';
+import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, onlyCancel, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, signIn, test, unique} from './people.ts';
 import {month, seed} from './seed.ts';
 
@@ -38,7 +38,7 @@ async function stored({userId}: Person) {
   } finally { await owner.end(); }
 }
 
-test('a rate estimates an expense, which is confirmed in one step, and values an account', async ({page}) => {
+test('a rate fills in what an expense comes to in baht, and values an account', async ({page}) => {
   const code = await addCurrency(), alex = await addPerson('en', {called: 'Alex'}), boss = await addPerson('en', {called: 'Boss', isSuper: true}), bank = unique('Bank'), purse = unique('Purse');
   await open(page, alex, 'accounts', [boss], [code]);
   await addAccount(page, bank);
@@ -66,38 +66,21 @@ test('a rate estimates an expense, which is confirmed in one step, and values an
 
   await page.goto('/#overview');
   await spend(page, code, '1280', bank);
-  const charged = sheet(page).getByLabel(`Charged to ${bank}`), estimate = sheet(page).getByRole('switch', {name: 'Estimate'});
+  const charged = sheet(page).getByLabel(`Charged to ${bank}`);
   await expect(charged).toHaveValue('301');
-  await expect(estimate).toBeChecked();
-  await expect(sheet(page)).toContainText('Estimated with');
+  await expect(sheet(page)).toContainText(`With 1,000 ${code} = 235 THB`);
+  await expect(charged).toHaveAccessibleDescription(/^With 1,000 .+ equals 235 Thai baht from .+\. You can change the amount\.$/);
+  // It is an amount like any other: there is nothing to mark or to confirm.
+  await expect(sheet(page).getByRole('switch')).toHaveCount(0);
+  await expect(sheet(page)).not.toContainText(/estimate/i);
   await expect(sheet(page).getByRole('button', {name: 'Add Today’s Rate'})).toHaveCount(0);
   await press(page, `Save 1,280 ${code}`);
   await done(page);
 
   await page.getByRole('link', {name: 'Transactions'}).click();
-  const way = page.getByRole('link', {name: /^Estimates to confirm/}), item = row(page, `−1,280 ${code}`);
-  await expect(way).toHaveAccessibleName('Estimates to confirm, 1');
-  await expect(page.getByLabel('Show').getByRole('option', {name: 'Estimates'})).toHaveCount(0);
-  await way.click();
-  await expect(title(page)).toHaveText('Estimates');
-  await item.getByRole('button', {name: 'Confirm Food & dining, 301 Thai baht'}).click();
-  await expect(item).toContainText('Confirmed');
-  await expect(notice(page)).toHaveText('All amounts are confirmed.');
-  const undo = item.getByRole('button', {name: 'Undo confirming Food & dining'});
-  await expect(undo).toBeFocused();
+  await expect(row(page, `−1,280 ${code}`)).toContainText('−301 THB');
+  await expect(page.getByRole('main')).not.toContainText(/estimate|confirm/i);
   expect(await stored(alex)).toEqual([{original: 1_280, baht: 30_100, line: -30_100, estimate: false}]);
-  await undo.click();
-  await expect(item.getByRole('button', {name: /^Confirm/})).toBeVisible();
-  expect(await stored(alex)).toEqual([{original: 1_280, baht: 30_100, line: -30_100, estimate: true}]);
-  // It is still there after going back without confirming, and the focus is where the person left.
-  await page.getByRole('link', {name: 'Back'}).click();
-  await expect(way).toBeFocused();
-  await way.click();
-  await item.getByRole('button', {name: /^Confirm/}).click();
-  await expect(undo).toBeVisible();
-  await page.getByRole('link', {name: 'Back'}).click();
-  await expect(title(page)).toBeFocused();
-  await expect(way).toHaveCount(0);
 
   // The account in the other currency says what it is worth and by which rate.
   await goTo(page, 'Accounts');
@@ -142,11 +125,9 @@ test('a rate estimates an expense, which is confirmed in one step, and values an
     await expect(viewer.locator('.balance')).toContainText(`With 1,000 ${code} = 240 THB`);
     // The records of the account can be read; there is no other button.
     await expect(viewer.locator('main button:not(.money)')).toHaveCount(0);
-    for (const screen of ['rates', 'estimates']) {
-      await viewer.goto(`/#view/${screen}`);
-      await expect(viewer.getByRole('main').getByRole('button')).toHaveCount(0);
-      await expect(viewer.getByRole('banner').getByRole('button')).toHaveCount(0);
-    }
+    await viewer.goto('/#view/rates');
+    await expect(viewer.getByRole('main').getByRole('button')).toHaveCount(0);
+    await expect(viewer.getByRole('banner').getByRole('button')).toHaveCount(0);
   });
 });
 
@@ -159,7 +140,6 @@ test('a rate that is missing or old is added from within the expense', async ({p
   const charged = sheet(page).getByLabel(`Charged to ${bank}`), field = sheet(page).getByLabel(`100 ${code} Equals`), addIt = sheet(page).getByRole('button', {name: 'Add Today’s Rate'}), save = sheet(page).getByRole('button', {name: 'Save Rate'});
   await expect(sheet(page)).toContainText(`No rate for ${code} yet.`);
   await expect(charged).toHaveValue('');
-  await expect(sheet(page).getByRole('switch', {name: 'Estimate'})).not.toBeChecked();
   await addIt.click();
   await expect(field).toBeFocused();
   // Decimals are explained and not cut off.
@@ -187,7 +167,7 @@ test('a rate that is missing or old is added from within the expense', async ({p
   await expect(charged).toHaveValue('320');
   // Eight days later it is old, and says so.
   await sheet(page).getByLabel('Date').fill(daysAgo(13));
-  await expect(sheet(page)).toContainText('Estimated with');
+  await expect(sheet(page)).toContainText(`With 100 ${code} = 25 THB`);
   await sheet(page).getByLabel('Date').fill(daysAgo(12));
   await expect(sheet(page)).toContainText(`Old rate: 100 ${code} = 25 THB`);
   await expect(sheet(page)).toContainText('8 days earlier.');
@@ -210,104 +190,64 @@ test('a rate that is missing or old is added from within the expense', async ({p
   await expect(row(page, `100 ${code} =`)).toHaveCount(3);
 });
 
-test('estimates are gone through with a statement at hand, and each can be undone', async ({page, person}) => {
-  const code = await addCurrency(), card = unique('Card'), bank = unique('Bank');
+test('what the app worked out follows its entry, what was typed stays, and an old mark is not mentioned', async ({page, person}) => {
+  const code = await addCurrency(), day = daysAgo(1);
+  await seed(person, async at => {
+    const bank = await at.account('Bank');
+    await at.spend(bank, 12_000, day, {merchant: 'Marked', estimate: true}); // 12,000 JPY for 120 THB, by an earlier version of the app
+  });
   await open(page, person, 'rates', [], [code]);
-  await addRate(page, code, '1000', '235');
+  await addRate(page, code, '1000', '235', day);
   await done(page);
-  await page.goto('/#accounts');
-  await addAccount(page, card, {type: 'Card'});
-  await addAccount(page, bank);
-  for (const [amount, account] of [['1000', card], ['2000', card], ['3000', bank]] as const) {
-    await spend(page, code, amount, account);
-    await press(page, `Save ${amount.replace('000', ',000')} ${code}`);
-    await done(page);
-  }
-  await page.getByRole('link', {name: 'Transactions'}).click();
-  await page.getByRole('link', {name: 'Estimates to confirm, 3'}).click();
-  const items = page.getByRole('main').getByRole('listitem'), item = (amount: string) => row(page, `−${amount} ${code}`), charged = sheet(page).getByLabel(`Charged to ${card}`);
-  await expect(items).toHaveCount(3);
-  await expect(page.getByLabel('Account').getByRole('option')).toHaveText(['All Accounts', bank, card]);
-  // The line about what is left has its place from the start, and says nothing until there is something to say.
-  const top = async () => (await items.first().boundingBox())?.y, before = await top(), line = page.getByRole('main').getByRole('status').filter({has: page.locator('[aria-hidden]')});
-  await expect(line).toMatchAriaSnapshot('- status');
-  await item('3,000').getByRole('button', {name: /^Confirm/}).click();
-  await expect(item('3,000')).toContainText('Confirmed');
-  expect(await top()).toBe(before);
-  await item('3,000').getByRole('button', {name: /^Undo/}).click();
-  await expect(item('3,000')).toContainText('Estimate');
-  expect(await top()).toBe(before);
-  // The real amount, typed over the estimate.
-  await item('1,000').getByRole('button').first().click();
-  await expect(charged).toBeFocused();
-  await expect(sheet(page)).toContainText('This amount is an estimate. Correct it when the bank shows the real amount.');
-  await expect(sheet(page)).not.toContainText('Based on');
-  expect(await charged.evaluate((node: HTMLInputElement) => [node.selectionStart, node.selectionEnd])).toEqual([0, 3]);
-  await page.keyboard.type('236.41');
+  await page.goto('/#transactions');
+  const amount = sheet(page).getByLabel('Amount', {exact: true}), charged = sheet(page).getByLabel('Charged to Bank');
+  await spend(page, code, '1000', 'Bank');
+  await expect(charged).toHaveValue('235');
   await press(page, `Save 1,000 ${code}`);
   await done(page);
-  await expect(item('1,000')).toContainText('−236 THB');
-  await expect(item('1,000')).toContainText('Confirmed');
-  await expect(notice(page).filter({hasText: 'left'})).toHaveText('Confirmed. 2 left.');
-  await item('2,000').getByRole('button', {name: /^Confirm/}).click();
-  await expect(item('2,000')).toContainText('Confirmed');
-  // Nothing has moved, and another look at the server moves nothing either.
-  await page.evaluate(() => dispatchEvent(new Event('online')));
-  await expect(items).toHaveText([/3,000/, /2,000/, /1,000/]);
-  await item('1,000').getByRole('button', {name: /^Undo/}).click();
-  await expect(item('1,000')).toContainText(/−235 THB.* · Estimate/);
-  await expect(notice(page).filter({hasText: 'left'})).toHaveText('Confirmed. 2 left.');
-  expect((await stored(person)).map(({line, estimate}) => [line, estimate])).toEqual([[-23_500, true], [-47_000, false], [-70_500, true]]);
+  await spend(page, code, '3000', 'Bank');
+  // Left empty, it is worked out again. Left with something in it, that stays, and is no longer described by the rate.
+  await charged.fill('');
+  await expect(charged).toHaveValue('');
+  await expect(sheet(page).locator('[type=submit]')).toBeDisabled();
+  await charged.blur();
+  await expect(charged).toHaveValue('705');
+  await charged.fill('711.25');
+  await charged.blur();
+  await expect(charged).toHaveValue('711.25');
+  await expect(charged).toHaveAccessibleDescription('');
+  await press(page, `Save 3,000 ${code}`);
+  await done(page);
 
-  // On another device one is changed, one is confirmed, and one is deleted. Nothing is confirmed that was not seen.
-  await other(page, async elsewhere => {
-    await open(elsewhere, person, 'transactions', [], [code]);
-    await row(elsewhere, `−3,000 ${code}`).getByRole('button').click();
-    await sheet(elsewhere).getByLabel('Amount', {exact: true}).fill('4000');
-    await press(elsewhere, `Save 4,000 ${code}`);
-    await done(elsewhere);
-    await elsewhere.getByRole('link', {name: /^Estimates to confirm/}).click();
-    await row(elsewhere, `−1,000 ${code}`).getByRole('button', {name: /^Confirm/}).click();
-    await expect(row(elsewhere, `−1,000 ${code}`)).toContainText('Confirmed');
-  });
-  await item('3,000').getByRole('button', {name: /^Confirm/}).click();
-  await expect(item('4,000').getByRole('alert')).toHaveText('Changed on another device.');
-  await expect(item('4,000')).toContainText(/−940 THB.* · Estimate/);
-  await item('1,000').getByRole('button', {name: /^Confirm/}).click();
-  await expect(item('1,000')).toContainText('Confirmed');
-  await expect(item('1,000').getByRole('button')).toHaveCount(1);
-  // A lost answer: the same request again, and it is confirmed once.
-  const sent: string[] = [];
-  await page.route('**/api/commands', async route => {
-    if (sent.push(route.request().postDataJSON().requestId) > 1) return route.continue();
-    await route.fetch();
-    await route.abort('connectionreset');
-  });
-  await item('4,000').getByRole('button', {name: /^Confirm/}).click();
-  await expect(item('4,000').getByRole('alert')).toContainText('No reply');
-  // It stands in line with the row, on a phone and beside it on a tablet.
-  for (const width of [320, 820]) {
-    await page.setViewportSize({width, height: 800});
-    const [card, alert, again] = await Promise.all([item('4,000'), item('4,000').getByRole('alert').getByText('No reply'), item('4,000').getByRole('button', {name: 'Try Again'})].map(part => part.boundingBox()));
-    if (!card || !alert || !again) throw new Error('No box');
-    expect([Math.round(alert.x - card.x), card.x + card.width - again.x - again.width >= 15, card.y + card.height - again.y - again.height >= 7], `${width} px`).toEqual([16, true, true]);
+  // Opened and saved without a change of amounts, both are what they were.
+  const note = async (text: string) => {await sheet(page).getByLabel('Note').fill(text); await tap(sheet(page).locator('[type=submit]')); await done(page)};
+  for (const [item, value] of [['−1,000', '235'], ['−3,000', '711.25']] as const) {
+    await row(page, `${item} ${code}`).getByRole('button').click();
+    await expect(charged).toHaveValue(value);
+    await note('Seen');
   }
-  await item('4,000').getByRole('button', {name: 'Try Again'}).click();
-  await expect(item('4,000')).toContainText('Confirmed');
-  expect(sent[1]).toBe(sent[0]);
-  await expect(notice(page).filter({hasText: 'confirmed'})).toHaveText('All amounts are confirmed.');
-  // Undone where it was deleted meanwhile.
-  await other(page, async elsewhere => {
-    await open(elsewhere, person, 'transactions', [], [code]);
-    await row(elsewhere, `−2,000 ${code}`).getByRole('button').click();
-    await remove(elsewhere, 'expense');
-    await done(elsewhere);
-  });
-  await item('2,000').getByRole('button', {name: /^Undo/}).click();
-  await expect(item('2,000').getByRole('alert')).toHaveText('Deleted on another device.');
-  await expect(item('2,000').getByRole('button')).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByRole('heading', {name: 'No Estimates'})).toBeVisible();
+  expect((await stored(person)).slice(1).map(({baht}) => baht)).toEqual([23_500, 71_125]);
+  // The one that was worked out follows.
+  await row(page, `−1,000 ${code}`).getByRole('button').click();
+  await amount.fill('2000');
+  await expect(charged).toHaveValue('470');
+  await press(page, `Save 2,000 ${code}`);
+  await done(page);
+  // The one that was typed does not.
+  await row(page, `−3,000 ${code}`).getByRole('button').click();
+  await amount.fill('4000');
+  await expect(charged).toHaveValue('711.25');
+  await press(page, `Save 4,000 ${code}`);
+  await done(page);
+  // One with the old mark opens like any other. It follows in its own proportion, and loses the mark.
+  await row(page, 'Marked').getByRole('button').click();
+  await expect(charged).toHaveValue('120');
+  await expect(sheet(page)).not.toContainText(/estimate/i);
+  await amount.fill('24000');
+  await expect(charged).toHaveValue('240');
+  await tap(sheet(page).locator('[type=submit]'));
+  await done(page);
+  expect((await stored(person)).map(({original, line, estimate}) => [original, line, estimate])).toEqual([[24_000, -24_000, false], [2_000, -47_000, false], [4_000, -71_125, false]]);
 });
 
 test('two people write down rates at once, and nobody loses one unseen', async ({page, person}) => {
@@ -448,7 +388,7 @@ test('without the rates everything else works, and they are asked for again', as
   await balance(page, bank).toContainText('−236 THB');
   await spend(page, code, '2000', bank);
   await expect(sheet(page).getByLabel(`Charged to ${bank}`)).toHaveValue('471');
-  await expect(sheet(page)).toContainText(`Based on the last ${code} entry.`);
+  await expect(sheet(page)).toContainText(`As in the last ${code} entry, from`);
   await press(page, `Save 2,000 ${code}`);
   await done(page);
   await page.goto('/#rates');
@@ -543,7 +483,7 @@ for (const language of ['en', 'th'] as const) {
       await sheet(page).locator('.rows select').last().selectOption({label: 'Bank · THB'});
       await whole('foreign expense', ['50.33', `Save 50.33 ${code}`]);
     });
-    for (const hash of ['overview', 'transactions', 'budgets', 'accounts', 'settings', 'categories', 'rates', 'estimates']) {
+    for (const hash of ['overview', 'transactions', 'budgets', 'accounts', 'settings', 'categories', 'rates', 'net-worth']) {
       await page.goto(`/#${hash}`);
       await page.waitForTimeout(200);
       await whole(hash);
@@ -632,7 +572,7 @@ for (const language of ['en', 'th'] as const) {
       await expect(sheet(samsPage)).toContainText('21 THB');
       await expect(sheet(samsPage)).not.toContainText('20.55');
     });
-    expect(checked).toEqual(expect.arrayContaining(['saved opening balance', 'rates', 'transactions', 'accounts', 'estimates', 'account Bank', 'account Trip', 'several budgets', 'budgets with figures', 'next month', 'one category', 'one budget', 'overview with figures', 'overview in the view', 'budgets in the view', 'view', 'account in the view', 'transactions in the view']));
+    expect(checked).toEqual(expect.arrayContaining(['saved opening balance', 'rates', 'transactions', 'accounts', 'net-worth', 'account Bank', 'account Trip', 'several budgets', 'budgets with figures', 'next month', 'one category', 'one budget', 'overview with figures', 'overview in the view', 'budgets in the view', 'view', 'account in the view', 'transactions in the view']));
   });
 
   test(`the largest rate and value fit at any text size, also in a wide font (${language})`, async ({page}) => {
@@ -643,7 +583,7 @@ for (const language of ['en', 'th'] as const) {
     await open(page, alex, 'rates', [], [code]);
     const headers = {'access-control-allow-origin': '*'};
     await page.route('**/api/rates', route => route.fulfill({json: {rates: list}, headers}));
-    await page.route('**/api/accounts', route => route.fulfill({json: {accounts: [account], estimateCount: 0}, headers}));
+    await page.route('**/api/accounts', route => route.fulfill({json: {accounts: [account]}, headers}));
     await page.reload();
     await expect(rate(page, code).first()).toBeVisible();
     // Wider than the fonts of Apple's devices.
@@ -691,34 +631,6 @@ for (const language of ['en', 'th'] as const) {
   });
 }
 
-test('estimates fit a small phone at twice the text size, and Confirm stands beside the row on a tablet', async ({page, person}) => {
-  const code = await addCurrency(), bank = unique('Household savings');
-  await open(page, person, 'rates', [], [code]);
-  await addRate(page, code, '1', '1');
-  await done(page);
-  await page.goto('/#accounts');
-  await addAccount(page, bank);
-  await addAccount(page, 'Second');
-  await spend(page, code, '999999999', bank);
-  await press(page, `Save 999,999,999 ${code}`);
-  await done(page);
-  await page.goto('/#estimates');
-  const item = row(page, code), button = item.getByRole('button').last(), box = async () => [await item.getByRole('button').first().boundingBox(), await button.boundingBox()];
-  await expect(button).toBeVisible();
-  await page.evaluate(() => {document.documentElement.style.fontFamily = '"DejaVu Sans"'});
-  for (const [width, size] of [[320, ''], [320, '212.5%'], [440, ''], [820, ''], [1180, '']] as const) {
-    await page.setViewportSize({width, height: 750});
-    await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
-    expect(await brokenAmounts(page, [code]), `${width} ${size}`).toEqual({found: true, broken: []});
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    const [line, confirm] = await box();
-    if (!line || !confirm) throw new Error('No box');
-    expect(confirm.height).toBeGreaterThanOrEqual(44);
-    if (width < 768) expect(confirm.y).toBeGreaterThanOrEqual(line.y + line.height);
-    else expect(confirm.x).toBeGreaterThanOrEqual(line.x + line.width);
-  }
-});
-
 type Row = {rateId: string; currency: string; rateOn: string; currencyAmount: number; bahtAmount: number; source: 'bot' | null; removedAt: null; version: number};
 /** The bank's rates as the server would find them: `day` is the day they were published, and without any it fails. What was found is among all rates from then on. */
 async function bank(page: Page, rates: Record<string, [day: string, amount: number, baht: number]>) {
@@ -765,8 +677,7 @@ test.describe('rates of the Bank of Thailand', () => {
     slow.resolve();
     await expect(charged).toHaveValue('679');
     await expect(getting).toHaveCount(0);
-    await expect(sheet(page).getByRole('switch', {name: 'Estimate'})).toBeChecked();
-    await expect(sheet(page)).toContainText(`from ${shortDay(daysAgo(2))} (Bank of Thailand). Correct it when`);
+    await expect(sheet(page)).toContainText(`from ${shortDay(daysAgo(2))} (Bank of Thailand).`);
     await expect(sheet(page).locator('.note .rate')).toHaveText('1,000 USD = 33,927 THB');
     // Asked once for a day, however often it comes back to it.
     const date = sheet(page).getByLabel('Date');
@@ -776,7 +687,7 @@ test.describe('rates of the Bank of Thailand', () => {
     await expect(charged).toHaveValue('679');
     await press(page, 'Save 20.00 USD');
     await done(page);
-    expect(await stored(person)).toEqual([{original: 2_000, baht: 67_900, line: -67_900, estimate: true}]);
+    expect(await stored(person)).toEqual([{original: 2_000, baht: 67_900, line: -67_900, estimate: false}]);
     expect(asked).toHaveLength(2);
 
     // A late answer changes nothing that was typed.
@@ -791,7 +702,6 @@ test.describe('rates of the Bank of Thailand', () => {
     await expect.poll(() => asked.length).toBe(3);
     await page.waitForTimeout(300);
     await expect(charged).toHaveValue('701.5');
-    await expect(sheet(page).getByRole('switch', {name: 'Estimate'})).not.toBeChecked();
     await press(page, 'Save 20.00 USD');
     await done(page);
     // Editing keeps what it was saved with, and asks nobody.

@@ -27,6 +27,16 @@ variable "api_image" {
   }
 }
 
+variable "loan_read_origin" {
+  description = "Address of the loan app's reading service, for a person's own loan profit in net worth. Null switches that off."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.loan_read_origin == null ? true : var.environment == "dev" && var.loan_read_origin == "https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app"
+    error_message = "Only the loan app's DEV reading service is allowed, and only in dev."
+  }
+}
+
 locals {
   project    = "clever-oasis-508610-n7"
   region     = "asia-southeast1"
@@ -126,14 +136,14 @@ resource "google_cloud_run_v2_service" "api" {
         startup_cpu_boost = true
       }
       dynamic "env" {
-        for_each = {
+        for_each = merge({
           APP_ENV             = var.environment
           WEB_ORIGINS         = "${local.web_origin},https://${local.site_id}.web.app"
           FIREBASE_PROJECT_ID = local.project
           DB_INSTANCE         = "${local.project}:${local.region}:${local.instance}"
           DB_NAME             = "personal_financials_${var.environment}"
           DB_USER             = google_sql_user.api.name
-        }
+        }, var.loan_read_origin == null ? {} : { LOAN_READ_ORIGIN = var.loan_read_origin })
         content {
           name  = env.key
           value = env.value

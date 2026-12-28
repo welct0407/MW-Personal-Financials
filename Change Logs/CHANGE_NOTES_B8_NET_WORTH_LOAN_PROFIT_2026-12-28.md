@@ -1,0 +1,68 @@
+# Change notes — batch B8, net worth page, loan profit and no estimates, 28 December 2026
+
+## Purpose
+
+Make net worth complete and plain: a page that shows every account, the default account's balance on the card, and the person's unsettled loan profit read from the loan app. Also remove estimates from the website, set the default account inside the account, and show the logo. Built on top of B7; not online yet. DEV still holds B7 with V6.
+
+**No migration is needed.** Nothing in B8 needs V7, and no column is dropped or changed.
+
+## Changes
+
+1. **No more estimates in the website.** No switch, mark, count, filter or Estimates screen. The website always sends `isEstimate: false`. The API keeps every estimate part (`is_estimate`, `transaction.confirm`, `estimateCount`, `show=estimates`) so the B7 website keeps working. Saved estimates keep their amounts and flag. Suggested amounts now come from: the entry's own amounts when editing; the rate of the entry's day (online, or typed, which replaces the online one); the person's last pair only when no rate can be had. An amount is fixed when saved and never recalculated.
+2. **Logo** in the top bar (`/icons/icon-192.png`), as in the loan app. It is not a link.
+3. **Net worth page** behind the Net Worth card: one row for each account (balance, rate and day, baht value; "No rate. Not included."; archived with a balance counted), one row for loan profit, and a total rounded once. Built from data the website already has.
+4. **Default account balance** as a second line on the Net Worth card, in the account's own currency.
+5. **Default account inside the account:** a "Default Account" switch on the account's screen, saved at once. The drop-down on Accounts is gone.
+6. **Loan profit** in net worth: new `GET /api/loan-profit`. The API reads the loan app's existing partner list on its DEV reading service with the person's own token, and keeps only that person's unsettled profit (earned minus completed settlements, rounded once to satang). In the other person's app (read only and full control) it shows that person's own figure, as for any user. Answers: `ok`, `none`, `off`, or 503 `loan_unavailable`; the website then says "Loan profit unavailable. Not included." and offers Try Again. When the loan app refuses the caller while they look at the other person's app, that is 503 too, because it says nothing about that person.
+
+**Files changed (documents):** `docs/Solution_Design.md` (new B8 section, status, "Later", order of suggestions, Estimates and default account lines), `README.md`, `AGENTS.md` (the one link), `infrastructure/README.md` (the second outgoing call, switching it off, `terraform test`).
+
+## What was decided and why
+
+- **Estimates removed from the website only** (owner): the B7 website must keep working on the B8 API, so the API and column stay. They can go in a later batch.
+- **Net worth page without an API change:** the website already holds each account's balance, baht value and rate day.
+- **Default inside the account** saves at once with the person's version, so one Save never means two commands that can half succeed.
+- **Loan profit, DEV only (owner, 28 December 2026):**
+  - The loan app is unchanged and no database link is made. The wallet API sends one fixed GET to one configured address, with no `Origin` header, 4 seconds, no redirects, at most 65,536 bytes.
+  - Only the person's own number is kept. Nothing is stored; the log holds an outcome word and a status.
+  - The loan app's answer holds more than that (other fields, the other partner's figures). They pass through the memory of one request and are dropped. A narrower loan app route returning only the caller's own figure is recommended before PROD (not decided).
+  - The other person's app includes that person's own loan profit (owner, the same day). The row is chosen by the viewed person's email from the wallet's own user table, never by an address from the request.
+  - Off unless `LOAN_READ_ORIGIN` is set; DEV accepts only the loan app's DEV address, PROD any value refused, tests only a loopback address. It is switched on only at release, after GitHub's full check. PROD needs a new decision.
+
+## Checks
+
+| Command | Result |
+| --- | --- |
+| `npm run check` | 145 unit tests passed |
+| `npm run test:db` | 142 database tests passed |
+| Browser tests | The affected specs passed in Chromium and iPhone WebKit; the rest is left to GitHub |
+| B7 website on the B8 API | Passed |
+| GitHub run | To be filled in |
+| DEV release | To be filled in |
+
+## CI change of 28 December 2026 (commit 33fff83)
+
+The browser tests now run as four parallel jobs (desktop Chromium, iPhone WebKit, upright iPad, sideways iPad), each with its own throwaway database and only the browser it needs. One machine had run them one after another, about 28 of 30 minutes. A full run now takes about 11 minutes. Run 52217188655 was green: 689 passed, 27 skipped.
+
+## Not run
+
+- The real loan reading service: tests use a loopback fake.
+- A real iPhone: the logo and the net worth page.
+- The remaining browser projects locally; GitHub runs them.
+- Anything on PROD, which does not exist.
+
+## Recovery
+
+- No migration, so nothing to undo in the database.
+- Switch the loan read off: remove `loan_read_origin` from `app/dev.tfvars` and apply; the plan changes the API service only. The website then shows no loan row.
+- API back to B7: the B8 website says that the loan profit is unavailable; everything else works. Website back to B7: estimates and the Accounts drop-down return; nothing stored changes.
+
+## Open questions
+
+- Whether the loan app gets a narrow route for the caller's own figure before PROD (recommended, not decided).
+- A decision for PROD use of the loan read.
+
+## Remaining work
+
+- Fill in the GitHub run and the DEV release rows, then update the online version lines in `README.md`, `docs/Solution_Design.md` and `docs/`.
+- Later: drop the estimate parts of the API once no B7 website is in use.

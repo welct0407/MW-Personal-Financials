@@ -3,6 +3,7 @@ import {createServer, get} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {after, before, test} from 'node:test';
 import {createHandler} from '../../services/api/handler.ts';
+import {createLoanReader} from '../../services/api/loan-profit.ts';
 import {appVersion, buildInfo, parseVersion} from '../../services/lib/build-info.ts';
 import {createDatabase, isOutage} from '../../services/lib/database.ts';
 import {verifyFirebaseClaims} from '../../services/lib/firebase-claims.ts';
@@ -16,7 +17,7 @@ const verify = verifyFirebaseClaims({projectId: 'test-project', verifyIdToken: a
 }});
 // Nothing listens on port 1, so these tests also show that no database is needed to refuse someone.
 const database = createDatabase({host: '127.0.0.1', port: 1, database: 'none', user: 'none', password: undefined});
-const server = createServer(createHandler({origins: [web], verify, database, rateSource: async () => []}));
+const server = createServer(createHandler({origins: [web], verify, database, rateSource: async () => [], readLoanProfit: createLoanReader(null)}));
 let base = '';
 before(async () => {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -31,7 +32,7 @@ test('health answers with the build and is never cached', async () => {
   assert.deepEqual(await response.json(), {status: 'ok', version: appVersion, commit: 'unknown'});
 });
 test('every API route refuses a request without a valid sign-in', async () => {
-  for (const path of ['session', 'accounts', 'categories', 'transactions', 'rate-hint', 'accounts?as=x', 'commands', 'rates/find', 'unknown']) for (const method of ['GET', 'POST', 'DELETE']) {
+  for (const path of ['session', 'accounts', 'categories', 'transactions', 'rate-hint', 'loan-profit', 'accounts?as=x', 'loan-profit?as=x', 'commands', 'rates/find', 'unknown']) for (const method of ['GET', 'POST', 'DELETE']) {
     for (const [authorization, status, code] of [[undefined, 401, 'sign_in_required'], ['Basic x', 401, 'sign_in_required'], ['Bearer anything', 401, 'session_invalid'], ['Bearer outage', 503, 'session_check_unavailable']] as const) {
       const response = await fetch(`${base}/api/${path}`, {method, headers: authorization ? {authorization} : {}});
       assert.equal(response.status, status);

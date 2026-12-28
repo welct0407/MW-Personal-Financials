@@ -697,21 +697,18 @@ test('what net worth cannot say, it says in words, never as nothing', async ({pa
   await expect(worth).toContainText('Too large to show.');
 });
 
-test('estimates are said on Budgets, and Back from them goes to where they were opened', async ({page, person}) => {
+test('Overview shows three budgets at most, and an entry with the old mark is counted without a word', async ({page, person}) => {
   await seed(person, async at => {const account = await at.account('Bank'); await at.spend(account, 10_000, `${month()}-01`, {estimate: true}); await at.budget(month(), 50_000, 'Transport'); for (const name of ['Groceries', 'Housing', 'Health', 'Travel']) {await at.budget(month(), 10_000, name); await at.spend(account, 9_500, `${month()}-01`, {category: name})}});
   await open(page, person, 'overview');
-  const way = page.getByRole('link', {name: 'Estimates to confirm, 1'});
   // Three at most, then the way to all of them.
   await expect(page.locator('.budget-row')).toHaveCount(3);
   await expect(page.getByRole('link', {name: 'Show All in Budgets'})).toHaveAttribute('href', `#budgets/${month()}`);
-  await expect(page.getByText('Includes 1 estimate')).toHaveCount(0);
-  await way.click();
-  await expect(title(page)).toHaveText('Estimates');
-  await page.getByRole('link', {name: 'Back'}).click();
-  await expect(title(page)).toHaveText('Overview');
-  await expect(way).toBeFocused();
+  await expect(page.locator('body')).not.toContainText(/estimate|confirm/i);
   await goTo(page, 'Budgets');
-  await expect(page.getByText('Includes 1 estimate')).toBeVisible();
+  await expect(title(page)).toHaveText('Budgets');
+  await expect(page.locator('.summary')).toContainText('380 THB of 900 THB spent');
+  await expect(page.locator('.summary')).toContainText('100 THB more without a budget');
+  await expect(page.locator('body')).not.toContainText(/estimate|confirm/i);
 });
 
 for (const language of ['en', 'th'] as const) {

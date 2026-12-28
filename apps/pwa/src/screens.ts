@@ -2,20 +2,20 @@ import type {Label} from './language.tsx';
 import {words} from './wording.ts';
 
 export type TabId = 'overview' | 'transactions' | 'more';
-export type ScreenId = TabId | 'budgets' | 'budget' | 'accounts' | 'account' | 'estimates' | 'settings' | 'categories' | 'rates';
+export type ScreenId = TabId | 'budgets' | 'budget' | 'accounts' | 'account' | 'net-worth' | 'settings' | 'categories' | 'rates';
 /**
  * Every screen. `back` is where Back leads; without one it is the tab the screen was opened from. `section` is the row of
  * the sidebar it belongs to; without one it is that tab.
  */
 export const screens: Record<ScreenId, {label: Label; back?: ScreenId; section?: ScreenId}> = {
   overview: {label: ['Overview', 'ภาพรวม']},
+  'net-worth': {label: words.netWorth, back: 'overview'},
   transactions: {label: ['Transactions', 'รายการ']},
   more: {label: words.more},
   budgets: {label: ['Budgets', 'งบประมาณ'], section: 'budgets'},
   budget: {label: words.budget, back: 'budgets', section: 'budgets'},
   accounts: {label: ['Accounts', 'บัญชี'], section: 'accounts'},
   account: {label: words.account, back: 'accounts', section: 'accounts'},
-  estimates: {label: words.estimates},
   settings: {label: ['Settings', 'การตั้งค่า'], section: 'settings'},
   categories: {label: ['Categories', 'หมวดหมู่'], section: 'categories'},
   rates: {label: words.rates, back: 'settings', section: 'settings'},
@@ -38,10 +38,12 @@ export type Place = {hash: string; view: boolean; id: ScreenId; tab: TabId; acco
 /** The address of a screen: in one's own app, or in the view of the other person. */
 export const addressIn = (view: boolean) => (to: string): string => `#${view ? 'view/' : ''}${to}`;
 const isTab = (id: ScreenId): id is TabId => (tabs as readonly string[]).includes(id);
-/** Where an address leads. Budgets and estimates also open from Overview, and then keep that tab. No address says whose the view is. */
+/** Where an address leads. Budgets also open from Overview, and then keep that tab. No address says whose the view is. */
 export function placeFromHash(hash: string, from?: TabId): Place {
   const parts = hash.slice(1).split('/'), view = parts[0] === 'view', [name, item, last] = view ? parts.slice(1) : parts;
   const found: ScreenId = Object.hasOwn(screens, name ?? '') ? name as ScreenId : 'overview', id = item ? found : found === 'account' ? 'accounts' : found === 'budget' ? 'budgets' : found;
-  const {section} = screens[id], tab = isTab(id) ? id : id === 'estimates' ? from === 'overview' ? from : 'transactions' : section === 'budgets' && from === 'overview' ? from : 'more';
+  const {section} = screens[id], tab = isTab(id) ? id : id === 'net-worth' ? 'overview' : section === 'budgets' && from === 'overview' ? from : 'more';
   return {hash, view, id, tab, ...(id === 'account' && {accountId: item}), ...(id === 'budget' && {categoryId: item, month: last}), ...(id === 'budgets' && item && {month: item})};
 }
+/** Where the address of a screen that is gone leads: the list of estimates was part of the transactions, and Manage of the settings. */
+export const insteadOf = ({hash, view}: Place): string | null => /^#(?:view\/)?estimates(?:\/|$)/.test(hash) ? addressIn(view)('transactions') : hash === '#manage' ? '#settings' : null;

@@ -5,9 +5,8 @@ import {InfoSheet} from './dialogs.tsx';
 import type {EntryKind} from './EntrySheet.tsx';
 import {Group, SelectField, Trouble} from './fields.tsx';
 import type {Filter} from './ledger.ts';
-import {Icon} from './Icon.tsx';
-import {categoryName, dayText, Spoken, useLedger} from './money.tsx';
-import {useSaving, useSession, useTo} from './session.tsx';
+import {categoryName, dayText, useLedger} from './money.tsx';
+import {useSaving, useSession} from './session.tsx';
 import {TransactionList} from './TransactionList.tsx';
 import type {Waiting} from './waiting.ts';
 import {useLanguage} from './language.tsx';
@@ -42,12 +41,6 @@ function Restore({transaction}: {transaction: Transaction}) {
   </>;
 }
 
-/** The row that leads to the estimates, for the way back. */
-export const TO_CONFIRM = 'to-confirm';
-export function ToConfirm() {
-  const say = useSay(), to = useTo(), {estimateCount} = useSession(), count = String(estimateCount);
-  return estimateCount > 0 && <Group><a className="row" href={to('estimates')} id={TO_CONFIRM}><span className="row-text"><Spoken text={say('toConfirm')} spoken={say('toConfirmSpoken', {count})}/></span><span className="row-value" aria-hidden="true">{count}</span><Icon name="next"/></a></Group>;
-}
 /** All transactions, or those of one account, or the deleted ones. */
 export function Transactions({open, add, children}: {open: Open; add: () => void; /** What waits to be sent stands before what is shown. */ children: ReactNode}) {
   const say = useSay(), {accounts} = useLedger(), {send, other} = useSession(), {language, t} = useLanguage(), [show, setShow] = useState('');
@@ -55,7 +48,6 @@ export function Transactions({open, add, children}: {open: Open; add: () => void
   const filter: Filter = show === 'deleted' ? {show} : show ? {accountId: show} : {};
   return <>
     {children}
-    {!show && <ToConfirm/>}
     <Group><SelectField label={say('show')} value={show} change={setShow}
       options={[['', say('allAccounts')], ...sorted.map(account => [account.accountId, account.archivedAt ? `${account.name} · ${t('Archived', 'เก็บถาวร')}` : account.name] as const), ['deleted', say('deletedItems')]]}/></Group>
     <OwnTransactions key={show} filter={filter} open={open} empty={<div className="card empty-state">{other && !show ? <p>{say('viewNoTransactions', {name: other.person.displayName})}</p> : <h2>{say(show ? 'noneHere' : 'none')}</h2>}{send && !show && <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>}</div>}/>
@@ -67,8 +59,8 @@ export function ReceivedSheet({transaction, close}: {transaction: Transaction; c
   const say = useSay(), {language} = useLanguage(), {nameOf, accountOf, money} = useLedger(), {other} = useSession(), name = nameOf(transaction.ownerUserId);
   const line = transaction.entries.find(entry => entry.lineNo === 2), account = line && accountOf(line.accountId);
   return <InfoSheet title={say('receivedTitle', {name})} close={close}>
-    <Group note={<><span>{say('receivedReason', {name})}</span>{transaction.isEstimate && <span>{say('receivedEstimate')}</span>}</>}>
-      <Facts rows={[['from', name], [other ? 'account' : 'yourAccount', account?.name], ['amountReceived', line && account && `${money(line.amount, account.currency)}${transaction.isEstimate ? ` · ${say('estimate')}` : ''}`], ['date', dayText(transaction.occurredOn, language)], ['note', transaction.note]]}/>
+    <Group note={say('receivedReason', {name})}>
+      <Facts rows={[['from', name], [other ? 'account' : 'yourAccount', account?.name], ['amountReceived', line && account && money(line.amount, account.currency)], ['date', dayText(transaction.occurredOn, language)], ['note', transaction.note]]}/>
     </Group>
   </InfoSheet>;
 }
@@ -76,11 +68,11 @@ const DETAILS: Record<Transaction['kind'], Word> = {expense: 'detailExpense', in
 /** Everything about a transaction where nothing can be changed. What it does not have is left out. */
 export function DetailsSheet({transaction, close}: {transaction: Transaction; close: () => void}) {
   const say = useSay(), {language} = useLanguage(), {nameOf, accountOf, money, categories, history, describe, lineText} = useLedger(), {kind, entries: [line, second], originalAmount, originalCurrency, counterpartyUserId, bahtAmount} = transaction;
-  const account = accountOf(line.accountId), currency = account?.currency ?? '', category = categories.find(item => item.categoryId === transaction.categoryId), estimate = transaction.isEstimate ? ` · ${say('estimate')}` : '', target = second && accountOf(second.accountId);
+  const account = accountOf(line.accountId), currency = account?.currency ?? '', category = categories.find(item => item.categoryId === transaction.categoryId), target = second && accountOf(second.accountId);
   const into = target?.currency ?? second?.currency ?? currency, foreign = originalAmount !== null && originalCurrency !== null && originalCurrency !== currency, changes = history(transaction);
-  const amounts: Fact[] = kind === 'transfer' ? [['amountSent', money(-line.amount, currency)], ['amountReceived', second && into !== currency && `${money(second.amount, into)}${estimate}`]]
+  const amounts: Fact[] = kind === 'transfer' ? [['amountSent', money(-line.amount, currency)], ['amountReceived', second && into !== currency && money(second.amount, into)]]
     : kind === 'opening' || kind === 'adjustment' ? [['amount', lineText(describe(transaction).lines[0])]]
-    : [['amount', foreign ? money(originalAmount, originalCurrency) : money(Math.abs(line.amount), currency)], [kind === 'expense' ? 'charged' : 'paidInto', foreign && `${money(Math.abs(line.amount), currency)}${estimate}`], ['bahtValue', foreign && originalCurrency !== BAHT && currency !== BAHT && bahtAmount !== null && money(bahtAmount, BAHT)]];
+    : [['amount', foreign ? money(originalAmount, originalCurrency) : money(Math.abs(line.amount), currency)], [kind === 'expense' ? 'charged' : 'paidInto', foreign && money(Math.abs(line.amount), currency)], ['bahtValue', foreign && originalCurrency !== BAHT && currency !== BAHT && bahtAmount !== null && money(bahtAmount, BAHT)]];
   const facts: Fact[] = kind === 'transfer' ? [['from', account?.name], ['transferToWho', counterpartyUserId && nameOf(counterpartyUserId)], ['toAccount', target?.name ?? second?.accountName], ...amounts]
     : [...amounts, ['category', category && categoryName(category, language)], ['merchant', transaction.merchant], ['account', account?.name]];
   return <InfoSheet title={say(DETAILS[kind])} close={close}>

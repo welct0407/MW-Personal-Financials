@@ -63,16 +63,28 @@ test('read only: every screen of the other person is there, nothing can be chang
     await expect(page.locator('.view-exit'), screen).toHaveText('Exit');
   };
   await nothing('overview');
-  for (const [screen, text] of [['transactions', 'Noodles'], ['budgets', '600 THB'], ['accounts', '700 THB'], ['categories', 'Travel'], ['rates', ''], ['settings', 'Default Currency'], ['estimates', 'Guess']] as const) {
+  for (const [screen, text] of [['transactions', 'Noodles'], ['budgets', '600 THB'], ['accounts', '700 THB'], ['categories', 'Travel'], ['rates', ''], ['settings', 'Default Currency'], ['net-worth', 'Purse']] as const) {
     await page.goto(`/#view/${screen}`);
     await expect(main).toContainText(text);
     await expect(strip(page)).toBeVisible();
     await nothing(screen);
   }
+  // An old address leads to their transactions, not to one's own.
+  await page.goto('/#view/estimates');
+  await expect(page).toHaveURL(/#view\/transactions$/);
+  await expect(main).toContainText('Guess');
+  await nothing('an old address');
   // Their default account and their order of categories.
   await page.goto('/#view/accounts');
   await expect(row(page, 'Jar')).toContainText('Default');
   await expect(main.getByRole('combobox')).toHaveCount(0);
+  for (const [name, fact] of [['Jar', 'Yes'], ['Purse', 'No']]) {
+    await row(page, name).getByRole('link').click();
+    await expect(main.locator('.group .row').filter({hasText: 'Default Account'})).toHaveText(`Default Account${fact}`);
+    await expect(main.getByRole('switch')).toHaveCount(0);
+    await nothing(name);
+    await page.goto('/#view/accounts');
+  }
   await page.goto('/#view/rates');
   await expect(main.locator('.note')).toHaveText(['Shared list.', 'Rates for USD, EUR, GBP, JPY, SGD, HKD, CNY, AUD, MYR come from the Bank of Thailand through Frankfurter. Add the others yourself.']);
   await page.goto('/#view/categories');
@@ -342,9 +354,13 @@ test('full control: a transfer leaves their account, also to one’s own, and th
   await press(page, `Save 40 THB for ${sam.name}`);
   await done(page);
   await page.goto('/#view/accounts');
-  await expect(main.getByRole('combobox', {name: 'Default Account'})).toBeVisible();
-  await main.getByRole('combobox', {name: 'Default Account'}).selectOption({label: 'Purse'});
-  await expect(row(page, 'Purse')).toContainText('Default');
+  await expect(row(page, 'Jar').locator('.mark')).toBeVisible();
+  await row(page, 'Purse').getByRole('link').click();
+  await main.getByRole('switch', {name: 'Default Account'}).check();
+  await expect(main).toContainText('Chosen for new entries.');
+  await page.goto('/#view/accounts');
+  await expect(main.locator('.mark')).toHaveCount(1);
+  await expect(row(page, 'Purse').locator('.mark')).toBeVisible();
   await page.getByRole('button', {name: 'Add Account'}).first().click();
   await sheet(page).getByLabel('Name', {exact: true}).fill('Tin');
   await press(page, `Save for ${sam.name}`);

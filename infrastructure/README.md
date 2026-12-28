@@ -15,6 +15,8 @@ The sign-in window opens on `clever-oasis-508610-n7.firebaseapp.com`. Should the
 
 From B7 the API makes one outgoing call: `https://api.frankfurter.dev/v2/providers/bot/rates` (reference rates of the Bank of Thailand), with only a currency and a day, no key and no identifying header. The service allows outgoing internet traffic already, so no Terraform change is needed; if outgoing traffic is ever restricted, this host must be allowed. A failure only means the rate stays typed by hand.
 
+From B8 the API can make a second outgoing call, only in DEV and only when `loan_read_origin` is set in `app/dev.tfvars`: one GET to the loan app's DEV reading service, with the signed-in person's own token, to read that person's unsettled loan profit (owner decision, 28 December 2026; see [AGENTS.md](../AGENTS.md)). It is off by default. The variable accepts only that one DEV address and only with `environment = "dev"`; the API refuses to start with any other value, and in `prod` with any value. No IAM change is needed, because the call goes with the person's token, not the service's. To switch it off, remove `loan_read_origin` from `dev.tfvars` and apply: the plan changes the API service only. `terraform test` in `app/` (file `loan-read-origin.tftest.hcl`, invented providers, no credentials) checks that the setting is passed on only when set and that other values are refused.
+
 Shared parts stay in MW-Credit-App and are changed there: the server, the DNS zone and the sign-in settings. No step here restarts the server.
 
 ## First set-up, in order

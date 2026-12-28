@@ -17,12 +17,10 @@ export const words = {
   tooBig: ['The amount is too large.', 'จำนวนเงินมากเกินไป'], future: ['Choose today or an earlier date.', 'เลือกวันนี้หรือวันก่อนหน้า'],
   // Another currency
   charged: ['Charged to {account}', 'ตัดจาก {account}'], paidInto: ['Paid Into {account}', 'เข้า {account}'], // paidInto: income and refund
-  estimate: ['Estimate', 'ยอดประมาณ'],
-  estimateOn: ['Based on the last {currency} entry. Correct it when the bank shows the real amount.', 'คิดจากรายการ {currency} ครั้งล่าสุด แก้ไขได้เมื่อธนาคารแสดงยอดจริง'],
-  firstTime: ['First time with {currency}. Enter the amount your bank shows, or your best guess.', 'ใช้ {currency} เป็นครั้งแรก กรอกยอดที่ธนาคารแสดง หรือประมาณเอง'],
+  firstTime: ['First time with {currency}. Enter the amount your bank shows.', 'ใช้ {currency} เป็นครั้งแรก กรอกยอดที่ธนาคารแสดง'],
   bahtValue: ['Value in Baht', 'มูลค่าเป็นบาท'], bahtNote: ['Used only for totals in baht.', 'ใช้สำหรับยอดรวมเป็นบาทเท่านั้น'],
   // Transactions
-  show: ['Show', 'แสดง'], allAccounts: ['All Accounts', 'ทุกบัญชี'], estimates: ['Estimates', 'ยอดประมาณ'], deletedItems: ['Deleted', 'รายการที่ลบ'],
+  show: ['Show', 'แสดง'], allAccounts: ['All Accounts', 'ทุกบัญชี'], deletedItems: ['Deleted', 'รายการที่ลบ'],
   today: ['Today', 'วันนี้'], yesterday: ['Yesterday', 'เมื่อวาน'],
   refundTag: ['Refund', 'เงินคืน'], opening: ['Opening Balance', 'ยอดเริ่มต้น'], correction: ['Balance Correction', 'ปรับยอด'],
   transferNames: ['{from} → {to}', '{from} → {to}'], transferSpoken: ['Transfer from {from} to {to}', 'โอนจาก {from} ไปยัง {to}'],
@@ -76,7 +74,7 @@ export const words = {
   choose: ['Choose', 'เลือก'], unclear: ['This amount is unclear. Type it again.', 'จำนวนเงินไม่ชัดเจน พิมพ์ใหม่อีกครั้ง'],
   balancesOutdated: ['Balances could not be updated.', 'อัปเดตยอดคงเหลือไม่ได้'], cancel: ['Cancel', 'ยกเลิก'], archive: ['Archive', 'เก็บถาวร'],
 
-  // ---------- Exchange rates and estimates ----------
+  // ---------- Exchange rates ----------
   // A rate, seen and spoken
   rateText: ['{foreign} = {baht}', '{foreign} = {baht}'], rateSpoken: ['{foreign} equals {baht}', '{foreign} เท่ากับ {baht}'],
 
@@ -84,7 +82,7 @@ export const words = {
   rates: ['Exchange Rates', 'อัตราแลกเปลี่ยน'],
   ratesShared: ['Shared list. Changes apply to everyone. Saved transactions stay as they are.', 'รายการนี้ใช้ร่วมกัน การแก้ไขมีผลกับทุกคน รายการที่บันทึกแล้วไม่เปลี่ยน'],
   ratesOnline: ['Rates for {currencies} come from the Bank of Thailand through Frankfurter. Add the others yourself.', 'อัตราของ {currencies} มาจากธนาคารแห่งประเทศไทยผ่าน Frankfurter สกุลอื่นเพิ่มเอง'], bankRate: ['Bank of Thailand', 'ธนาคารแห่งประเทศไทย'],
-  noRates: ['No Rates', 'ยังไม่มีอัตรา'], noRatesNote: ['Add a rate to estimate amounts and see balances in baht.', 'เพิ่มอัตราเพื่อประมาณจำนวนเงินและดูยอดเป็นบาท'],
+  noRates: ['No Rates', 'ยังไม่มีอัตรา'], noRatesNote: ['Add a rate to work out amounts and see balances in baht.', 'เพิ่มอัตราเพื่อคำนวณจำนวนเงินและดูยอดเป็นบาท'],
   ratesFailed: ['Unable to load rates.', 'โหลดอัตราไม่ได้'],
   showAllRates: ['Show All {count}', 'แสดงทั้งหมด {count}'], showAllSpoken: ['Show all {count} rates for {currency}', 'แสดงอัตราของ {currency} ทั้งหมด {count} รายการ'],
   dateOld: ['{date} · {days} days old', '{date} · {days} วันก่อน'], // only on the newest rate of a currency, and only when it is old
@@ -107,11 +105,12 @@ export const words = {
   addRateToday: ['Add Today’s Rate', 'เพิ่มอัตราวันนี้'], addRateFor: ['Add Rate for {date}', 'เพิ่มอัตราวันที่ {date}'],
   rateEquals: ['{foreign} Equals', '{foreign} เท่ากับ'], // label of the one field, "1,000 JPY Equals"
   saveRate: ['Save Rate', 'บันทึกอัตรา'], rateForAll: ['Saved to the shared list at once.', 'บันทึกในรายการที่ใช้ร่วมกันทันที'],
-  estimateRate: ['Estimated with {rate} from {date}. Correct it when the bank shows the real amount.', 'ประมาณจาก {rate} วันที่ {date} แก้ไขได้เมื่อธนาคารแสดงยอดจริง'],
-  estimateSaved: ['This amount is an estimate. Correct it when the bank shows the real amount.', 'จำนวนนี้เป็นยอดประมาณ แก้ไขได้เมื่อธนาคารแสดงยอดจริง'], // a saved estimate that is opened again
-  estimateOld: ['Old rate: {rate} from {date}, {days} days earlier.', 'อัตราเก่า: {rate} วันที่ {date} ก่อนหน้า {days} วัน'],
-  estimateOldOwn: ['Old amount: from a {currency} entry on {date}, {days} days earlier.', 'ยอดเก่า: จากรายการ {currency} วันที่ {date} ก่อนหน้า {days} วัน'], // the prefill came from the person’s own last exchange
-  estimateTwo: ['Estimated with {rate} from {date} and {rate2} from {date2}.', 'ประมาณจาก {rate} วันที่ {date} และ {rate2} วันที่ {date2}'], // neither currency is baht
+  // What filled in the other amount
+  fromRate: ['With {rate} from {date}. You can change the amount.', 'คิดจาก {rate} วันที่ {date} แก้ไขจำนวนเงินได้'],
+  fromRateOld: ['Old rate: {rate} from {date}, {days} days earlier. You can change the amount.', 'อัตราเก่า: {rate} วันที่ {date} ก่อนหน้า {days} วัน แก้ไขจำนวนเงินได้'],
+  fromLast: ['As in the last {currency} entry, from {date}. You can change the amount.', 'คิดจากรายการ {currency} ครั้งล่าสุด วันที่ {date} แก้ไขจำนวนเงินได้'], // the person’s own, where there is no rate
+  fromLastOld: ['Old amount: from a {currency} entry on {date}, {days} days earlier. You can change the amount.', 'ยอดเก่า: จากรายการ {currency} วันที่ {date} ก่อนหน้า {days} วัน แก้ไขจำนวนเงินได้'], // the prefill came from the person’s own last exchange
+  fromRates: ['With {rate} from {date} and {rate2} from {date2}. You can change the amount.', 'คิดจาก {rate} วันที่ {date} และ {rate2} วันที่ {date2} แก้ไขจำนวนเงินได้'], // neither currency is baht
   gettingRate: ['Getting the rate…', 'กำลังดึงอัตรา…'], // until it is there, and then one of these
   noRate: ['No rate for {currency} yet. Enter the amount your bank shows, or add a rate.', 'ยังไม่มีอัตราของ {currency} กรอกยอดที่ธนาคารแสดง หรือเพิ่มอัตรา'], // replaces firstTime
   bahtRate: ['In baht with {rate} from {date}. Used only for totals in baht.', 'คิดเป็นบาทจาก {rate} วันที่ {date} ใช้สำหรับยอดรวมเป็นบาทเท่านั้น'], // replaces bahtNote when a rate filled it
@@ -121,16 +120,6 @@ export const words = {
   valueRateOld: ['With an old rate: {rate} from {date}, {days} days ago', 'จากอัตราเก่า: {rate} วันที่ {date} เมื่อ {days} วันก่อน'],
   valueDate: ['With the rate from {date}', 'จากอัตราวันที่ {date}'], // while the list of rates is not loaded
   valueNone: ['No rate for {currency}, so no value in baht.', 'ไม่มีอัตราของ {currency} จึงไม่มีมูลค่าเป็นบาท'],
-
-  // Estimates to confirm. `estimates` exists: it is the title too.
-  toConfirm: ['Estimates to Confirm', 'ยอดประมาณที่รอยืนยัน'], toConfirmSpoken: ['Estimates to confirm, {count}', 'ยอดประมาณที่รอยืนยัน {count} รายการ'],
-  estimatesNote: ['Compare with the bank statement. Tap a row to enter the real amount.', 'เทียบกับใบแจ้งยอดธนาคาร แตะรายการเพื่อกรอกยอดจริง'],
-  confirm: ['Confirm', 'ยืนยัน'], confirmSpoken: ['Confirm {title}, {amount}', 'ยืนยัน {title} {amount}'],
-  confirmed: ['Confirmed', 'ยืนยันแล้ว'], undoSpoken: ['Undo confirming {title}', 'เลิกทำการยืนยัน {title}'], // the button shows the existing Undo
-  confirmedLeft: ['Confirmed. {count} left.', 'ยืนยันแล้ว เหลือ {count} รายการ'], allConfirmed: ['All amounts are confirmed.', 'ยืนยันครบทุกรายการแล้ว'],
-  noEstimates: ['No Estimates', 'ไม่มียอดประมาณ'], noEstimatesNote: ['Amounts worked out with a rate appear here until they are confirmed.', 'จำนวนเงินที่คิดจากอัตราจะอยู่ที่นี่จนกว่าจะยืนยัน'],
-  // In the read-only sheet of a received transfer, after receivedReason, while it is an estimate
-  receivedEstimate: ['The amount is an estimate until it is confirmed.', 'จำนวนเงินเป็นยอดประมาณจนกว่าจะยืนยัน'],
 
   // ---------- Overview ----------
   // {month} is "December 2026", and "Dec 2026" or "Nov" where there is little room.
@@ -145,14 +134,20 @@ export const words = {
   watch: ['Over or Close to Budget', 'เกินหรือใกล้เต็มงบ'], // only when there are any
   watchMore: ['Show All in Budgets', 'ดูทั้งหมดในงบประมาณ'], // more than three
   startAccount: ['Add an account to start.', 'เพิ่มบัญชีเพื่อเริ่มต้น'], // no account at all, above the existing addAccount button
-  overviewFailed: ['Unable to load net worth.', 'โหลดมูลค่าสุทธิไม่ได้'],
+  // On that card: the default account with its own balance, and what the loan app says. A total never lacks the loan profit without a word.
+  defaultLine: ['Default Account · {name}', 'บัญชีเริ่มต้น · {name}'],
+  loanIncluded: ['Includes {amount} loan profit not yet settled.', 'รวมกำไรสินเชื่อที่ยังไม่ได้จัดสรร {amount}'],
+  loanLoading: ['Loading loan profit. Not included yet.', 'กำลังโหลดกำไรสินเชื่อ ยังไม่ได้รวม'], loanMissing: ['Loan profit unavailable. Not included.', 'โหลดกำไรสินเชื่อไม่ได้ จึงไม่ได้รวม'],
+  // The page behind the card: one row for each account, and one for the loan profit
+  total: ['Total', 'รวม'], noRateRow: ['No rate. Not included.', 'ไม่มีอัตรา ไม่ได้รวม'], loanProfit: ['Loan profit not yet settled', 'กำไรสินเชื่อที่ยังไม่ได้จัดสรร'],
+  roundedApart: ['Amounts are rounded, so they may not add up exactly.', 'จำนวนเงินปัดเศษแล้ว ผลรวมจึงอาจไม่ตรงกับยอดรวมพอดี'],
+  overviewFailed: ['Unable to load net worth.', 'โหลดมูลค่าทรัพย์สินสุทธิไม่ได้'],
 
   // ---------- A month, on Overview and Budgets ----------
   left: ['Left', 'คงเหลือ'], over: ['Over', 'เกินงบ'], spentWord: ['Spent', 'ใช้ไป'], // small words beside or below an amount
   ofBudget: ['{spent} of {budget} spent', 'ใช้ไป {spent} จาก {budget}'],
   outside: ['{amount} more without a budget', 'และอีก {amount} ที่ไม่มีงบ'],
   outsideMinus: ['Without a budget: {amount}', 'ไม่มีงบ: {amount}'], // refunds are more than spending there
-  withEstimates: ['Includes {count} estimates', 'รวมยอดประมาณ {count} รายการ'], withEstimate: ['Includes 1 estimate', 'รวมยอดประมาณ 1 รายการ'], // on Budgets only
   noBudgetYet: ['No budget for this month', 'เดือนนี้ไม่มีงบ'],
   monthOpen: ['Budgets for {month}', 'งบประมาณเดือน {month}'], // spoken name of the card that leads to Budgets, before its figures
 
@@ -197,7 +192,7 @@ export const words = {
   offlineSpoken: ['Offline. You can still add expenses and income.', 'ออฟไลน์ ยังเพิ่มรายจ่ายและรายรับได้'], // announced once when it appears; also the pill's spoken text
   onlineSpoken: ['Online again', 'กลับมาออนไลน์แล้ว'], // announced only, nothing to see. Not when `sentOne` or `sentMany` follows.
   offlineTitle: ['You’re Offline', 'คุณออฟไลน์อยู่'], // one card for each tab that has nothing to show
-  offlineOverview: ['Net worth and budgets appear when you are online. You can add expenses and income now.', 'มูลค่าสุทธิและงบประมาณจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและรายรับได้'],
+  offlineOverview: ['Net worth and budgets appear when you are online. You can add expenses and income now.', 'มูลค่าทรัพย์สินสุทธิและงบประมาณจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและรายรับได้'],
   offlineTransactions: ['Earlier transactions appear when you are online. You can add expenses and income now.', 'รายการก่อนหน้าจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและรายรับได้'],
   offlineBudgets: ['Budgets appear when you are online.', 'งบประมาณจะแสดงเมื่อออนไลน์'],
   offlineAccounts: ['Accounts and balances appear when you are online.', 'บัญชีและยอดคงเหลือจะแสดงเมื่อออนไลน์'],
@@ -213,7 +208,7 @@ export const words = {
   savesHere: ['Offline: saved on this device, sent when you are online.', 'ออฟไลน์: บันทึกไว้ในอุปกรณ์นี้ และส่งเมื่อออนไลน์'], // the first line of the form, before saving
   savedHere: ['{amount} saved on this device. Waiting to send.', 'บันทึก {amount} ไว้ในอุปกรณ์นี้แล้ว รอส่ง'],
   savedHerePlain: ['Saved on this device. Waiting to send.', 'บันทึกไว้ในอุปกรณ์นี้แล้ว รอส่ง'], // where `savedPlain` is used today
-  noRateOffline: ['No rate for {currency} on this device. Enter your best guess.', 'ไม่มีอัตราของ {currency} ในอุปกรณ์นี้ กรอกยอดโดยประมาณ'],
+  noRateOffline: ['No rate for {currency} on this device. Enter the amount yourself.', 'ไม่มีอัตราของ {currency} ในอุปกรณ์นี้ กรอกจำนวนเงินเอง'],
   notStored: ['Could not save on this device. Keep this open and save again when you are online.', 'บันทึกในอุปกรณ์นี้ไม่ได้ เปิดหน้านี้ไว้ แล้วบันทึกอีกครั้งเมื่อออนไลน์'],
   formOffline: ['You’re offline. Keep this open and save when you are online.', 'คุณออฟไลน์อยู่ เปิดหน้านี้ไว้ แล้วบันทึกเมื่อออนไลน์'], // every other form
 
@@ -261,12 +256,13 @@ export const words = {
   moreOffline: ['Categories and transfers are available when you are online.', 'หมวดหมู่และการโอนใช้ได้เมื่อออนไลน์'], categoriesOffline: ['Categories are available when you are online.', 'หมวดหมู่ใช้ได้เมื่อออนไลน์'],
 
   // ---------- Default account ----------
-  defaultAccount: ['Default Account', 'บัญชีเริ่มต้น'], // first row on Accounts, and spoken with the mark
-  defaultMark: ['Default', 'ค่าเริ่มต้น'], // the mark in the list
-  noDefault: ['None', 'ไม่มี'],
+  defaultAccount: ['Default Account', 'บัญชีเริ่มต้น'], // the switch on the screen of an account
+  yes: ['Yes', 'ใช่'], no: ['No', 'ไม่ใช่'], // in its place offline and where nothing can be changed
+  defaultMark: ['Default', 'บัญชีเริ่มต้น'], // the mark in the list
+  // Under the switch: on; off while another account has it; off and none has it.
   defaultNote: ['Chosen for new entries.', 'เลือกไว้ให้สำหรับรายการใหม่'],
+  defaultOther: ['The default is {account}. Turn on to use this account instead.', 'บัญชีเริ่มต้นคือ {account} เปิดเพื่อใช้บัญชีนี้แทน'],
   noDefaultNote: ['Without one, new entries use the last account.', 'หากไม่มี รายการใหม่จะใช้บัญชีล่าสุด'],
-  defaultSaved: ['Default account: {account}', 'บัญชีเริ่มต้น: {account}'], defaultRemoved: ['No default account', 'ไม่มีบัญชีเริ่มต้น'],
   defaultArchived: ['It was the default. Choose another if you like.', 'บัญชีนี้เคยเป็นบัญชีเริ่มต้น เลือกบัญชีอื่นได้'], // second sentence after archiving it
 
   // ---------- Expense form ----------

@@ -27,7 +27,7 @@ test('an answer about anyone else, or about nobody, is no answer', async () => {
 
 const user = {userId: 'sam', displayName: 'Sam', email: '', defaultCurrency: 'THB', defaultAccountId: 'a1', language: 'en' as const, isSuper: false, version: 4};
 const account = (accountId: string, more: object = {}) => ({accountId, name: accountId, accountType: 'bank' as const, currency: 'THB', ownerUserId: 'sam', archivedAt: null, version: 1, balance: 500, ...more});
-const data: Data = {user, people: [], viewers: [], currencies: [], accounts: [account('a1')], categories: [], order: {expense: ['x', 'y'], income: ['z']}, estimateCount: 0, netWorth: {total: 500, rateOn: null, withoutRate: []}};
+const data: Data = {user, people: [], viewers: [], currencies: [], accounts: [account('a1')], categories: [], order: {expense: ['x', 'y'], income: ['z']}, netWorth: {total: 500, rateOn: null, withoutRate: []}};
 test('a changed account of someone else does not come among these, and one of these keeps its balance', () => {
   assert.equal(withRecord(data, account('a2', {ownerUserId: 'alex'}) as Changed), data);
   const {balance, ...renamed} = account('a1', {name: 'New', version: 2});

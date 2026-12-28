@@ -169,7 +169,7 @@ test('nothing answers: after five seconds the form is there, an open form surviv
   expect(await stored(person)).toEqual([`${today()} 7700 THB 7700 Snack`]);
 });
 
-test('abroad: three taps in the default currency with a kept rate, and a guess where there is none', async ({page, person}) => {
+test('abroad: three taps in the default currency with a kept rate, and an amount typed where there is none', async ({page, person}) => {
   const yen = await addCurrency(), other = await addCurrency();
   await seed(person, async at => {await at.account('Bank', {opening: 1_000_000}); await at.rate(yen, today(-2), 1_000, 23_500)});
   const owner = await connectOwner();
@@ -183,20 +183,19 @@ test('abroad: three taps in the default currency with a kept rate, and a guess w
   await page.keyboard.type('1200');
   await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await expect(sheet(page).getByLabel('Charged to Bank')).toHaveValue('282');
-  await expect(sheet(page).getByRole('switch', {name: 'Estimate'})).toBeChecked();
+  await expect(sheet(page).getByRole('switch')).toHaveCount(0);
   await press(page, `Save 1,200 ${yen}`);
   await expect(status(page, `1,200 ${yen} ${SAVED_HERE}`)).toBeVisible();
-  await expect(waits(page, 'Food')).toContainText(/1,200.*282 THB.*Estimate/);
+  await expect(waits(page, 'Food')).toContainText(/1,200.*282 THB/);
+  await expect(waits(page, 'Food')).not.toContainText('Estimate');
 
   await add(page).click();
   await page.keyboard.type('40');
   await sheet(page).getByLabel('Currency of This Amount').selectOption(other);
-  await expect(sheet(page)).toContainText(`No rate for ${other} on this device. Enter your best guess.`);
+  await expect(sheet(page)).toContainText(`No rate for ${other} on this device. Enter the amount yourself.`);
   await expect(sheet(page).getByRole('button', {name: /Rate/})).toHaveCount(0);
-  await expect(sheet(page).getByRole('switch', {name: 'Estimate'})).toBeChecked();
   await expect(sheet(page).locator('[type=submit]')).toBeDisabled();
   await sheet(page).getByLabel('Charged to Bank').pressSequentially('900');
-  await expect(sheet(page).getByRole('switch', {name: 'Estimate'})).toBeChecked();
   await tap(sheet(page).getByRole('radio', {name: 'Transport'}));
   await press(page, `Save 40 ${other}`);
   await done(page);
@@ -741,15 +740,15 @@ test('what came of sending waits until the form in front of it has closed', asyn
   await expect(saved).toHaveCount(0);
 });
 
-test('it also waits for the forms of categories, rates and estimates', async ({page, person}) => {
+test('it also waits for the forms of categories, rates and transactions', async ({page, person}) => {
   test.slow();
-  await seed(person, async at => {await at.spend(await at.account('Cash'), 5_000, today(), {merchant: 'Guess', estimate: true})});
+  await seed(person, async at => {await at.spend(await at.account('Cash'), 5_000, today(), {merchant: 'Guess'})});
   const line = await start(page, person), sent = status(page, '1 entry sent');
-  const forms = {categories: () => page.getByRole('button', {name: 'Add Category'}).first(), rates: () => page.getByRole('button', {name: 'Add Rate'}).first(), estimates: () => page.getByRole('main').getByRole('button', {name: /Guess/}).first()};
+  const forms = {categories: () => page.getByRole('button', {name: 'Add Category'}).first(), rates: () => page.getByRole('button', {name: 'Add Rate'}).first(), transactions: () => page.getByRole('main').getByRole('button', {name: /Guess/}).first()};
   for (const [turn, screen] of (Object.keys(forms) as (keyof typeof forms)[]).entries()) {
     await page.evaluate(() => {location.hash = '#transactions'});
     await expect(title(page)).toHaveText('Transactions');
-    // There is a connection, for the estimates cannot be opened without one. Only the commands do not get through.
+    // There is a connection. Only the commands do not get through.
     line.command = route => route.abort('connectionreset');
     await spend(page, '120');
     await done(page);
@@ -848,7 +847,7 @@ test('online again, what could not be loaded is no failure until a try of its ow
 test('Back asks before it closes a changed form, whatever form it is, and just goes when nothing was changed', async ({page, person}) => {
   test.slow();
   const name = unique('Errand');
-  await seed(person, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Empty'); await at.spend(bank, 4_000, today(), {merchant: 'Tea'}); await at.spend(bank, 5_000, today(), {merchant: 'Guess', estimate: true}); await at.budget(month(), 500_000); await at.category(name)});
+  await seed(person, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Empty'); await at.spend(bank, 4_000, today(), {merchant: 'Tea'}); await at.budget(month(), 500_000); await at.category(name)});
   await open(page, person, 'overview');
   const line = await wire(page), box = (label: string) => sheet(page).getByRole('textbox', {name: label, exact: true}), here = async () => page.evaluate(() => location.hash), discard = page.getByRole('button', {name: 'Discard Changes'});
   await expect.poll(async () => (await kept(page)).form?.accounts.length).toBe(2);
@@ -861,7 +860,6 @@ test('Back asks before it closes a changed form, whatever form it is, and just g
     ['budgets', async () => {await link('Budgets'); await page.getByRole('button', {name: 'Edit Budgets'}).click()}, 'Food & dining', '7'],
     ['a category', async () => {await link('Overview'); await link('Categories'); await page.getByRole('button', {name: 'Add Category'}).click()}, 'English Name', 'x'],
     ['a rate', async () => {await link('Overview'); await link('Settings'); await page.getByRole('link', {name: 'Exchange Rates'}).click(); await page.getByRole('button', {name: 'Add Rate'}).first().click()}, 'Equals in Baht', '7'],
-    ['an estimate', async () => {await link('Overview'); await main.getByRole('link', {name: /confirm/i}).click(); await row(page, 'Guess').getByRole('button').first().click()}, 'Note', 'x'],
     ['one that waits', async () => {await line.lose(); await link('Transactions'); await spend(page, '30', 'Later'); await done(page); await waits(page, '30 THB').getByRole('button').click()}, 'Note', 'x'],
   ];
   for (const [kind, openForm, label, text] of forms) await test.step(kind, async () => {

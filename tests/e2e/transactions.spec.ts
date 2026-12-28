@@ -76,7 +76,7 @@ test('opening balance, expense, foreign expense, transfer and delete with Undo, 
   } finally { await owner.end(); }
 });
 
-test('a foreign expense is estimated from the last one, listed, and corrected later', async ({page, person}) => {
+test('without a rate a foreign expense goes by the last one, is listed, and can be corrected', async ({page, person}) => {
   const card = unique('Travel');
   await open(page, person);
   await addAccount(page, card, {type: 'Card'});
@@ -87,14 +87,13 @@ test('a foreign expense is estimated from the last one, listed, and corrected la
     if (baht) await sheet(page).getByLabel(`Charged to ${card}`).pressSequentially(baht);
     await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   };
-  const charged = sheet(page).getByLabel(`Charged to ${card}`), estimate = sheet(page).getByRole('switch', {name: 'Estimate'});
+  const charged = sheet(page).getByLabel(`Charged to ${card}`);
   await spend('1000', '235.5');
-  await expect(estimate).not.toBeChecked();
   await press(page, 'Save 1,000 JPY');
   await spend('2000');
   await expect(charged).toHaveValue('471');
-  await expect(estimate).toBeChecked();
-  await expect(sheet(page)).toContainText('Based on the last JPY entry.');
+  await expect(sheet(page)).toContainText('As in the last JPY entry, from');
+  await expect(sheet(page).getByRole('switch')).toHaveCount(0);
   // It follows the amount until the person types it.
   await sheet(page).getByLabel('Amount', {exact: true}).press('End');
   await page.keyboard.type('0');
@@ -102,18 +101,16 @@ test('a foreign expense is estimated from the last one, listed, and corrected la
   await press(page, 'Save 20,000 JPY');
   await balance(page, card).toContainText('4,946 THB');
   await balance(page, card).toContainText('Owed');
-  // Found under Estimates, and right once the bank's amount is typed.
+  // Listed like any other, and right once the bank's amount is typed.
   await page.getByRole('link', {name: 'Transactions'}).click();
-  await page.getByRole('link', {name: 'Estimates to confirm, 1'}).click();
-  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
-  await expect(row(page, '−20,000 JPY')).toContainText(/−4,710 THB.* · Estimate/);
+  await expect(row(page, '−20,000 JPY')).toContainText('−4,710 THB');
+  await expect(page.getByRole('main')).not.toContainText(/estimate|confirm/i);
   await row(page, '−20,000 JPY').getByRole('button').first().click();
-  // The amount is ready to be typed over.
-  await expect(charged).toBeFocused();
-  await page.keyboard.type('4700');
-  await expect(estimate).not.toBeChecked();
+  await expect(charged).toHaveValue('4,710');
+  await charged.fill('4700');
   await press(page, 'Save 20,000 JPY');
-  await expect(status(page, 'All amounts are confirmed.')).toBeVisible();
+  await done(page);
+  await expect(row(page, '−20,000 JPY')).toContainText('−4,700 THB');
   await goTo(page, 'Accounts');
   await balance(page, card).toContainText('4,936 THB');
 });
@@ -682,7 +679,7 @@ test('a merchant is the title of its row, the category comes before the account,
   await expect(row(page, '−70 THB').locator('.row-text')).toHaveText('Food & diningBank');
   await expect(row(page, '+10 THB').locator('.row-text')).toHaveText('Food & diningRefund · Bank');
   await expect(row(page, 'Cafe').locator('.tile:not(.tile-plain)')).toHaveCount(1);
-  for (const [screen, line] of [['estimates', 'AirlineFood & dining · Bank'], [`budget/${food}/${month()}`, 'AirlineFood & dining · Bank'], [`account/${account}`, 'AirlineFood & dining']]) {
+  for (const [screen, line] of [['transactions', 'AirlineFood & dining · Bank'], [`budget/${food}/${month()}`, 'AirlineFood & dining · Bank'], [`account/${account}`, 'AirlineFood & dining']]) {
     await page.goto(`/#${screen}`);
     await expect(text('Airline'), screen).toHaveText(line);
     await expect(page.getByRole('main'), screen).not.toContainText('Secret');

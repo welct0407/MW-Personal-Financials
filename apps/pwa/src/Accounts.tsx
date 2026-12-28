@@ -1,4 +1,4 @@
-import {type ReactNode, useContext, useState} from 'react';
+import {type ReactNode, useContext, useId, useState} from 'react';
 import {ACCOUNT_TYPES, type Account, type Command, Problem} from './api.ts';
 import {AccountLinks, BalanceCard, TYPES} from './AccountList.tsx';
 import {type Amount, BAHT, NO_AMOUNT, settleAmount, shownUnits} from './amount.ts';
@@ -17,7 +17,7 @@ import {cleanName} from './typed.ts';
 import {useSay} from './wording.ts';
 
 /** The person's own accounts. A row opens the account. */
-export function Accounts({open, tell}: {open: Open; tell: (text: string) => void}) {
+export function Accounts({open}: {open: Open}) {
   const {t} = useLanguage(), say = useSay(), to = useTo(), {balance, defaultAccountId} = useLedger();
   const {accounts, send, other} = useSession();
   const [showArchived, setShowArchived] = useState(false);
@@ -28,29 +28,31 @@ export function Accounts({open, tell}: {open: Open; tell: (text: string) => void
       <p>{other ? say('viewNoAccounts', {name: other.person.displayName}) : t('Add your bank accounts, cash and cards.', 'เพิ่มบัญชีธนาคาร เงินสด และบัตรของคุณ')}</p>
       {send && <button className="primary-button" type="button" onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button>}
     </div>}
-    {live.length > 1 && <DefaultAccount accounts={live} tell={tell}/>}
     <AccountLinks accounts={live} address={to('account')} marked={live.length > 1 ? defaultAccountId : null}/>
     {old.length > 0 && <Group><SwitchRow label={t('Show Archived', 'แสดงบัญชีที่เก็บถาวร')} on={showArchived} change={setShowArchived}/></Group>}
     {showArchived && old.length > 0 && <ArchivedGroup items={old} text={account => ({name: account.name, detail: <span className="figure">{[balance(account).text, balance(account).word].filter(Boolean).join(' · ')}</span>})}/>}
   </>;
 }
 
-/** Where new entries start. It is saved at once, and what is saved shows again when that fails. Without a connection, or for reading, it is a plain fact. */
-function DefaultAccount({accounts, tell}: {accounts: Account[]; tell: (text: string) => void}) {
-  const say = useSay(), {user, send} = useSession(), {defaultAccountId} = useLedger(), offline = useContext(OfflineContext), saving = useSaving(), {pending, busy, problem} = saving, saved = defaultAccountId ?? '';
-  const nameOf = (id: string) => accounts.find(item => item.accountId === id)?.name ?? say('noDefault'), value = busy && pending ? String(pending.data.defaultAccountId ?? '') : saved;
-  const choose = (id: string) => void saving.save({operation: 'settings.update', data: {defaultAccountId: id || null}, expectedVersion: user.version}, () => tell(id ? say('defaultSaved', {account: nameOf(id)}) : say('defaultRemoved')));
-  if (!send || (offline && !pending && !problem)) return <Group><Shut label={say('defaultAccount')} value={nameOf(saved)}/></Group>;
+/**
+ * Whether new entries start with this account. It is saved at once, and what is saved shows again when that fails. One takes it
+ * from the other, and none need have it. Without a connection, or for reading, it is a plain fact.
+ */
+function DefaultAccount({account: {accountId}}: {account: Account}) {
+  const say = useSay(), {user, send} = useSession(), {accountOf, defaultAccountId} = useLedger(), offline = useContext(OfflineContext), saving = useSaving(), {pending, busy, problem} = saving, noteId = useId();
+  const chosen = busy && pending ? pending.data.defaultAccountId : defaultAccountId, on = chosen === accountId, now = accountOf(defaultAccountId ?? '');
+  const change = (on: boolean) => {if (!pending) void saving.save({operation: 'settings.update', data: {defaultAccountId: on ? accountId : null}, expectedVersion: user.version})};
+  if (!send || (offline && !pending && !problem)) return <Group><Shut label={say('defaultAccount')} value={say(on ? 'yes' : 'no')}/></Group>;
   return <>
     {problem && <div className="card"><Trouble saving={saving} loadLatest={() => {}}/></div>}
-    <Group note={say(value ? 'defaultNote' : 'noDefaultNote')}>
-      <SelectField label={say('defaultAccount')} value={value} disabled={Boolean(pending) && !busy} options={[['', say('noDefault')], ...[...accounts].sort((a, b) => a.name.localeCompare(b.name)).map(item => [item.accountId, item.name] as const)]} change={id => {if (!pending && id !== saved) choose(id)}}/>
+    <Group noteId={noteId} note={on ? say('defaultNote') : now && now.accountId !== accountId ? say('defaultOther', {account: now.name}) : say('noDefaultNote')}>
+      <SwitchRow label={say('defaultAccount')} on={on} disabled={Boolean(pending) && !busy} describedBy={noteId} change={change}/>
     </Group>
   </>;
 }
 /** One account: its balance, what can be done about that, and what went in and out. */
 export function AccountDetail({account, open}: {account: Account; open: Open}) {
-  const say = useSay(), {send, finding} = useSession(), {currency, rateOn} = account, needsRate = !(finding && isOnline(currency)) && (rateOn === null ? currency !== BAHT : rateOn !== undefined && isOld(rateOn, localDay()));
+  const say = useSay(), {accounts, send, finding} = useSession(), {currency, rateOn} = account, needsRate = !(finding && isOnline(currency)) && (rateOn === null ? currency !== BAHT : rateOn !== undefined && isOld(rateOn, localDay()));
   return <>
     <BalanceCard account={account}/>
     {send && <Group>
@@ -58,7 +60,9 @@ export function AccountDetail({account, open}: {account: Account; open: Open}) {
       <button className="row row-action" type="button" onClick={() => open({sheet: 'balance', mode: 'correction', account})}>{say('correctBalance')}</button>
       {needsRate && <button className="row row-action" type="button" onClick={() => open({sheet: 'rate', currency})}>{say('addRateToday')}</button>}
     </Group>}
-    <OwnTransactions key={account.accountId} filter={{accountId: account.accountId}} inAccount={account.accountId} open={open} empty={<div className="card empty-state"><h2>{say('none')}</h2></div>}/>
+    {/* With one account there is nothing to choose. The two keys differ, because two of the same in one place leave rows behind. */}
+    {accounts.filter(({archivedAt}) => !archivedAt).length > 1 && <DefaultAccount key={`default ${account.accountId}`} account={account}/>}
+    <OwnTransactions key={`list ${account.accountId}`} filter={{accountId: account.accountId}} inAccount={account.accountId} open={open} empty={<div className="card empty-state"><h2>{say('none')}</h2></div>}/>
   </>;
 }
 

@@ -36,22 +36,20 @@ test('two rates are as fresh as the older one, and both are needed', () => {
   assert.deepEqual([of('USD', 'JPY'), of('USD', 'THB'), of('THB', 'JPY')], [['2026-12-01', 'USD', 'JPY'], ['2026-12-10', 'USD'], ['2026-12-01', 'JPY']]);
   assert.deepEqual([of('USD', 'JPY', '2026-12-09'), of('USD', 'EUR'), of('USD', 'USD')], [null, null, null]);
 });
-test('a rate of up to 7 days before wins over an own exchange, however new that is', () => {
+test('a rate wins over an own exchange, however old the rate and however new the exchange is', () => {
   const own = pair(1_000, 25_000, '2026-12-08');
-  assert.deepEqual([chosen({day: '2026-12-08', own}), chosen({day: '2026-12-09', own})], [['rate', '2026-12-01'], ['exchange', '2026-12-08']]);
+  assert.deepEqual([chosen({day: '2026-12-08', own}), chosen({day: '2026-12-09', own}), chosen({day: '2027-12-09', own})], [['rate', '2026-12-01'], ['rate', '2026-12-01'], ['rate', '2026-12-01']]);
   assert.deepEqual([isOld('2026-12-01', '2026-12-08'), isOld('2026-12-01', '2026-12-09'), daysBetween('2026-02-27', '2026-03-02')], [false, true, 3]);
-  // Of a cross both have to be that fresh.
-  const mixed = [rate('JPY', '2026-12-01', 1_000, 23_500), rate('USD', '2026-12-09', 10_000, 362_500)], cross = {from: 'USD', to: 'JPY', rates: mixed, own: pair(100, 154, '2026-12-05')};
-  assert.deepEqual([chosen({...cross, day: '2026-12-09'}), chosen({...cross, rates: [...mixed, rate('JPY', '2026-12-02', 1_000, 23_600)], day: '2026-12-09'})], [['exchange', '2026-12-05'], ['rate', '2026-12-02']]);
+  // One typed for the very day comes before those of earlier days.
+  assert.deepEqual(chosen({day: '2026-12-08', own, rates: [...rates, rate('JPY', '2026-12-08', 1_000, 24_000)]}), ['rate', '2026-12-08']);
 });
-test('beside an old rate the newer one wins, and on the same day the real exchange', () => {
-  const day = '2026-12-25', own = (on: string) => chosen({day, own: pair(1_000, 25_000, on)});
-  assert.deepEqual([own('2026-12-22'), own('2026-12-01'), own('2026-11-20')], [['exchange', '2026-12-22'], ['exchange', '2026-12-01'], ['rate', '2026-12-01']]);
-  assert.deepEqual([chosen({rates: [], own: pair(1_000, 25_000, '2026-12-02')}), chosen({rates: []}), chosen({day: '2026-11-30', own: null})], [['exchange', '2026-12-02'], null, null]);
-});
-test('an estimate or a mere valuation helps only where there is no rate', () => {
-  const own = pair(1_000, 99_900, '2026-12-14', false);
-  assert.deepEqual([chosen({own}), chosen({own, rates: []}), chosen({own, day: '2026-11-30'})], [['rate', '2026-12-01'], ['valued', '2026-12-14'], ['valued', '2026-12-14']]);
+test('the last exchange helps only where no rate is to be had, whether it was real or worked out', () => {
+  const day = '2026-12-25', own = pair(1_000, 25_000, '2026-12-02'), guess = pair(1_000, 99_900, '2026-12-14', false);
+  assert.deepEqual([chosen({day, own, rates: []}), chosen({day, own: guess, rates: []}), chosen({day: '2026-11-30', own: guess})], [['last', '2026-12-02'], ['last', '2026-12-14'], ['last', '2026-12-14']]);
+  // Between two foreign currencies both rates are needed.
+  assert.deepEqual([chosen({from: 'USD', to: 'JPY', own, rates: rates.slice(0, 1)}), chosen({from: 'USD', to: 'JPY', own})], [['last', '2026-12-02'], ['rate', '2026-12-01']]);
+  // With nothing at all the field stays empty.
+  assert.deepEqual([chosen({rates: []}), chosen({day: '2026-11-30', own: null})], [null, null]);
 });
 test('a transaction that is edited keeps its own proportion, and the exact amount it was saved with', () => {
   const entry = pair(999, 23_477, '2026-12-03'), own = pair(1_000, 99_900, '2026-12-14');

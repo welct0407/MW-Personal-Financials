@@ -10,7 +10,7 @@ import {OtherApp} from './Other.tsx';
 import {Screens} from './Screens.tsx';
 import {rowOf} from './Settings.tsx';
 import {useSaving, useSession} from './session.tsx';
-import {addressIn, placeFromHash} from './screens.ts';
+import {addressIn, insteadOf, placeFromHash} from './screens.ts';
 import {useWide} from './wide.ts';
 import {useSay} from './wording.ts';
 
@@ -54,8 +54,8 @@ export function Workspace({call, update}: {call: Call; update: ReactNode}) {
     if (drawn.current !== location.hash) setPlace(({tab}) => placeFromHash(location.hash, tab));
     return () => removeEventListener('hashchange', follow);
   }, []);
-  // With a sidebar there is no More: everything in it stands there. An address of a screen that is gone leads to Settings.
-  const instead = place.view && !opened ? home : place.hash === '#manage' ? '#settings' : wide && place.id === 'more' ? addressIn(place.view)('overview') : null;
+  // With a sidebar there is no More: everything in it stands there. An address of a screen that is gone leads to what took its place.
+  const instead = place.view && !opened ? home : insteadOf(place) ?? (wide && place.id === 'more' ? addressIn(place.view)('overview') : null);
   useEffect(() => {if (instead && place.hash !== instead) mustGo(instead)}, [instead, place]);
 
   /** Takes everything of the other person away at once, says why, and looks at what is still allowed. */

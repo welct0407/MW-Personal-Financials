@@ -29,11 +29,28 @@ test('each environment opens only its own database, on this machine', () => {
 const deployed = {APP_ENV: 'dev', WEB_ORIGINS: 'https://dev-wallet.mw-credit.com,https://mw-personal-financials-dev-737787224638.web.app', FIREBASE_PROJECT_ID: 'clever-oasis-508610-n7',
   DB_INSTANCE: 'clever-oasis-508610-n7:asia-southeast1:mw-credit-pg-20261017', DB_NAME: 'personal_financials_dev', DB_USER: 'mw-pf-api-dev@clever-oasis-508610-n7.iam'};
 test('the settings of the deployed service are complete, and lead to the shared server without a password', () => {
-  const service = readFileSync('infrastructure/app/main.tf', 'utf8').match(/dynamic "env"[\s\S]*?for_each = \{([\s\S]*?)\n {8}\}/)?.[1] ?? '';
-  assert.deepEqual([...service.matchAll(/^ +([A-Z_]+) +=/gm)].map(([, name]) => name).sort(), Object.keys(deployed).sort());
+  const [, always = '', more = ''] = readFileSync('infrastructure/app/main.tf', 'utf8').match(/dynamic "env"[\s\S]*?for_each = merge\(\{([\s\S]*?)\n {8}\}, (.*)\)\n/) ?? [];
+  assert.deepEqual([...always.matchAll(/^ +([A-Z_]+) +=/gm)].map(([, name]) => name).sort(), Object.keys(deployed).sort());
+  // The only one that can be there or not. It is there only when it was given.
+  assert.equal(more, 'var.loan_read_origin == null ? {} : { LOAN_READ_ORIGIN = var.loan_read_origin }');
   const {appEnv, authMode, origins, database} = loadConfig(deployed);
   assert.deepEqual([appEnv, authMode, origins.length], ['dev', 'firebase', 2]);
   assert.deepEqual(database, {database: deployed.DB_NAME, user: deployed.DB_USER, instance: deployed.DB_INSTANCE});
+});
+const LOAN_DEV = 'https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app';
+test('the loan app is asked at one address in DEV and on this machine in a test, and nowhere else', () => {
+  const prod = {...deployed, APP_ENV: 'prod', DB_NAME: 'personal_financials_prod'};
+  // It is what the infrastructure allows, too.
+  assert.ok(readFileSync('infrastructure/app/main.tf', 'utf8').includes(`var.loan_read_origin == "${LOAN_DEV}"`));
+  for (const settings of [good, deployed, prod]) assert.equal(loadConfig(settings).loanReadOrigin, null);
+  assert.equal(loadConfig({...deployed, LOAN_READ_ORIGIN: LOAN_DEV}).loanReadOrigin, LOAN_DEV);
+  assert.equal(loadConfig({...good, LOAN_READ_ORIGIN: 'http://127.0.0.1:4999'}).loanReadOrigin, 'http://127.0.0.1:4999');
+  const wrong = ['', ' ', `${LOAN_DEV}/`, `${LOAN_DEV}/api`, `${LOAN_DEV}:443`, ` ${LOAN_DEV}`, LOAN_DEV.toUpperCase(), LOAN_DEV.replace('https', 'http'), LOAN_DEV.replace('dev', 'prod'), 'https://example.test'];
+  const cases: [Record<string, string>, string[]][] = [[prod, [...wrong, LOAN_DEV, 'http://127.0.0.1:4999']], [deployed, [...wrong, 'http://127.0.0.1:4999']],
+    [good, [...wrong, LOAN_DEV, 'http://127.0.0.1', 'http://127.0.0.1:99999', 'http://127.0.0.1:4999/', 'http://127.0.0.1:4999@example.test', 'http://127.0.0.10:4999', 'https://127.0.0.1:4999']]];
+  for (const [settings, values] of cases) for (const LOAN_READ_ORIGIN of values) {
+    assert.throws(() => loadConfig({...settings, LOAN_READ_ORIGIN}), {message: 'Missing or invalid settings: LOAN_READ_ORIGIN'}, `${settings.APP_ENV} ${LOAN_READ_ORIGIN}`);
+  }
 });
 test('there is exactly one way to the database, and never the shared server for tests', () => {
   for (const [wrong, names] of [

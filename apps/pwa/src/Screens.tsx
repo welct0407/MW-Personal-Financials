@@ -8,7 +8,6 @@ import {Budgets, CategoryMonth, type LastOpen, readMonth, useMonth} from './Budg
 import {Categories} from './Categories.tsx';
 import {leaveControl, mustGo, returnFocus, useCovered} from './dialogs.tsx';
 import {type EntryKind, EntrySheet} from './EntrySheet.tsx';
-import {Estimates} from './Estimates.tsx';
 import {Group} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
@@ -18,17 +17,18 @@ import {categoryName, useLedger} from './money.tsx';
 import {isShown, monthOf, monthText} from './months.ts';
 import {FiguresFrom, OfflineCard, OfflineHere} from './offline.tsx';
 import type {Orders} from './orders.ts';
-import {NetWorthCard, Overview} from './Overview.tsx';
+import {Overview} from './Overview.tsx';
 import {Rates, RateSheet, RateText} from './Rates.tsx';
 import {OtherSettings, rowOf, Settings} from './Settings.tsx';
 import {type Saving, useFor, useSession, useTo} from './session.tsx';
 import {type Place, placeFromHash, screens} from './screens.ts';
 import {ExitButton, Shell} from './Shell.tsx';
-import {DetailsSheet, OwnTransactions, ReceivedSheet, type Sheets, TO_CONFIRM, ToConfirm, Transactions} from './Transactions.tsx';
+import {DetailsSheet, OwnTransactions, ReceivedSheet, type Sheets, Transactions} from './Transactions.tsx';
 import {useToday} from './today.ts';
 import {canWait} from './waiting.ts';
 import {FIRST_REFUSED, NotCounted, WaitingGroup, WaitingLedger, WaitingLink} from './Waiting.tsx';
 import {useSay, useSayParts} from './wording.ts';
+import {NET_WORTH, NetWorthCard, WorthPage} from './Worth.tsx';
 
 /** What only one's own app has. */
 export type OwnParts = {
@@ -52,7 +52,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   const today = useToday(), now = monthOf(today), month = place.month !== undefined && isShown(place.month, now) ? place.month : now, category = place.id === 'budget' ? categories.find(item => item.categoryId === place.categoryId && item.kind === 'expense') : undefined;
   // An account that is archived, or is not one's own, has no screen. Nor has a month too far away, or a category that is not there.
   // Without a load it is not known whether it is there.
-  const missing = stored ? null : place.id === 'account' && !account ? to('accounts') : (place.id === 'budget' && !category) || (place.month !== undefined && place.month !== month) ? to('budgets') : null;
+  const missing = stored ? null : place.id === 'account' && !account ? to('accounts') : place.id === 'net-worth' && !accounts.length ? to('overview') : (place.id === 'budget' && !category) || (place.month !== undefined && place.month !== month) ? to('budgets') : null;
   // Asked again with every change of the address: the next wrong one can come before the last change was heard of.
   useEffect(() => {if (missing && place.hash !== missing) mustGo(missing)}, [missing, place]);
   const here = missing ? placeFromHash(missing, place.tab) : place, {id} = here, screen = screens[id], sorting = sortingHere && id === 'categories' && !offline, at = account?.accountId ?? category?.categoryId ?? id;
@@ -73,7 +73,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   }, [at]);
 
   /** The control that the person comes back to. */
-  const opener = () => goTo.current ?? (id === 'settings' || id === 'more' ? cameFrom?.current ?? null : (id === 'transactions' || id === 'overview') && before.current === 'estimates' ? TO_CONFIRM : null);
+  const opener = () => goTo.current ?? (id === 'settings' || id === 'more' ? cameFrom?.current ?? null : id === 'overview' && before.current === 'net-worth' ? NET_WORTH : null);
   const show = (next: Message | null) => setMessage(next), address = location.hash;
   const open = (next: Sheets) => {
     show(null);
@@ -170,25 +170,25 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
           {message && <MessageCard message={message} show={show} check={check}/>}
           {outdated && <div className="card notice"><p>{say('balancesOutdated')}</p><button className="secondary-button" type="button" onClick={refresh}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
         </div>
-        {(id === 'overview' || id === 'accounts' || account) && !stored && <FiguresFrom at={loadedAt}/>}
+        {(id === 'overview' || id === 'net-worth' || id === 'accounts' || account) && !stored && <FiguresFrom at={loadedAt}/>}
         {id === 'overview' && <WaitingLink/>}
-        {(id === 'accounts' || account) && !stored && <NotCounted accountId={account?.accountId}/>}
+        {(id === 'net-worth' || id === 'accounts' || account) && !stored && <NotCounted accountId={account?.accountId}/>}
         {id === 'more' && <More transfer={send && (() => add('transfer'))} offline={offline}>
           {own && seen.length > 0 && <Group title={say('viewGroup')}>{seen.map(person => offline ? <div className="row" key={person.userId}><RowStart icon="view" text={say('openWallet', {name: person.displayName})}/></div>
             : <button className="row" type="button" key={person.userId} id={rowOf(person)} onClick={() => own.go(person)}><RowStart icon="view" text={say('openWallet', {name: person.displayName})}/><Icon name="next"/></button>)}</Group>}
         </More>}
         {stored ? <Stored id={id} add={() => add('expense')} open={openWaiting} send={() => void sendWaiting()}/> : <>
-          {id === 'overview' && <OwnOverview today={today} open={open} last={last}/>}
+          {id === 'overview' && <OwnOverview today={today} open={open} last={last} speak={speak}/>}
+          {id === 'net-worth' && <Worth today={today} open={open} speak={speak} page/>}
           {id === 'transactions' && <Transactions open={open} add={() => add('expense')}><WaitingGroup open={openWaiting} send={() => void sendWaiting()}/></Transactions>}
           {id === 'budgets' && <Budgets month={month} now={now} reading={reading} last={last} address={to('budget')} choose={next => location.replace(to(`budgets/${next}`))} edit={send ? figures => open({sheet: 'budgets', figures}) : undefined} none={other ? say('viewNoBudgets', {name: other.person.displayName}) : undefined} about={<><FiguresFrom at={loadedAt}/><NotCounted/></>}/>}
           {category && <CategoryMonth key={`${category.categoryId} ${month}`} categoryId={category.categoryId} month={month} reading={reading} edit={send ? (figures, only) => open({sheet: 'budgets', figures, only}) : undefined}>
             <OwnTransactions filter={{categoryId: category.categoryId, month}} open={open} empty={<div className="card empty-state"><p>{say('noneInMonth', {month: monthText(month, spoken)})}</p></div>}/>
           </CategoryMonth>}
-          {id === 'accounts' && <Accounts open={open} tell={text => tell(about(text))}/>}
+          {id === 'accounts' && <Accounts open={open}/>}
           {account && <AccountDetail account={account} open={open}/>}
           {id === 'categories' && <Categories adding={addingCategory} setAdding={setAddingCategory} sorting={sorting} sort={orders.set}/>}
           {id === 'rates' && <Rates adding={addingRate} setAdding={setAddingRate}/>}
-          {id === 'estimates' && <Estimates saved={saved} deleted={deleted} clear={() => show(null)}/>}
         </>}
         {id === 'settings' && (own ? <Settings currency={own.currency} chosen={own.language} wide={wide} go={own.go}/> : <OtherSettings/>)}
   </Shell>;
@@ -204,15 +204,21 @@ function Stored({id, add, open, send}: {id: string; add: () => void; open: (tran
   return id === 'settings' || id === 'more' ? null : <OfflineHere/>;
 }
 
-type OwnOverviewProps = {today: string; open: (sheet: Sheets) => void; last: LastOpen};
+type OwnOverviewProps = {today: string; open: (sheet: Sheets) => void; last: LastOpen; speak: (text: string) => void};
 /** Without an account there is nothing to sum up yet, only where to start. */
-function OwnOverview({today, open, last}: OwnOverviewProps) {
-  const {t} = useLanguage(), say = useSay(), {accounts, other, send} = useSession();
-  return accounts.length ? <Standing today={today} open={open} last={last}/> : <div className="card empty-state"><p>{other ? say('viewNoAccounts', {name: other.person.displayName}) : say('startAccount')}</p>{send && <button className="primary-button" type="button" onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button>}</div>;
+function OwnOverview(props: OwnOverviewProps) {
+  const {open} = props, {t} = useLanguage(), say = useSay(), {accounts, other, send} = useSession();
+  return accounts.length ? <Standing {...props}/> : <div className="card empty-state"><p>{other ? say('viewNoAccounts', {name: other.person.displayName}) : say('startAccount')}</p>{send && <button className="primary-button" type="button" onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button>}</div>;
 }
-function Standing({today, open, last}: OwnOverviewProps) {
-  const {t} = useLanguage(), say = useSay(), to = useTo(), {netWorth, read, watch, send, refresh, finding} = useSession(), month = monthOf(today), state = useMonth(month, {ask: readMonth(read), watch}), {figures} = state;
+function Standing({today, open, last, speak}: OwnOverviewProps) {
+  const to = useTo(), {read, watch, send} = useSession(), month = monthOf(today), state = useMonth(month, {ask: readMonth(read), watch}), {figures} = state;
   return <Overview month={month} state={state} last={last} budgets={to('budgets')} category={to('budget')} setBudgets={send ? () => {if (figures) open({sheet: 'budgets', figures})} : undefined}
-    worth={netWorth ? <NetWorthCard worth={netWorth} today={today} finding={finding} addRate={send ? currency => open({sheet: 'rate', currency}) : undefined}/>
-      : <div className="card notice" role="alert"><p>{say('overviewFailed')}</p><button className="secondary-button" type="button" onClick={refresh}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}><ToConfirm/></Overview>;
+    worth={<Worth today={today} open={open} speak={speak}/>}/>;
+}
+/** The net worth as the card on Overview, or as the page behind it. */
+function Worth({today, open, speak, page}: Pick<OwnOverviewProps, 'today' | 'open' | 'speak'> & {page?: boolean}) {
+  const {t} = useLanguage(), say = useSay(), to = useTo(), {netWorth, loan, send, refresh, finding} = useSession();
+  if (!netWorth) return <div className="card notice" role="alert"><p>{say('overviewFailed')}</p><button className="secondary-button" type="button" onClick={refresh}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>;
+  const figures = {worth: netWorth, loan, today, finding, speak, addRate: send ? (currency: string) => open({sheet: 'rate', currency}) : undefined};
+  return page ? <WorthPage {...figures}/> : <NetWorthCard {...figures} address={to('net-worth')}/>;
 }

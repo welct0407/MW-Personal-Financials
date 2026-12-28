@@ -7,6 +7,7 @@ import {log} from '../lib/log.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
 import {parseCommand, runCommand} from './commands.ts';
 import {isUuid} from './formats.ts';
+import type {LoanReader} from './loan-profit.ts';
 import {createRateFinder, parseWanted, type RateSource} from './online-rates.ts';
 import {signedInUser, type User} from './people.ts';
 import {otherPerson, type Read, readAccounts, readBudget, readCategories, readMerchants, readOtherAccounts, readRateHint, readRates, readSession, readTransactions, readViewedSession} from './reads.ts';
@@ -15,8 +16,8 @@ const METHODS = ['GET', 'POST'];
 const HEADERS = ['authorization', 'content-type'];
 /** The longest is an order of 500 categories. */
 const MAX_BODY_BYTES = 32 * 1024;
-/** `rateSource` is where rates come from online. It has no default, so no test asks the real one by mistake. */
-export type ApiOptions = {origins: readonly string[]; verify: Verify; database: Database; rateSource: RateSource};
+/** `rateSource` is where rates come from online, and `readLoanProfit` asks the loan app. Neither has a default, so no test asks a real one by mistake. */
+export type ApiOptions = {origins: readonly string[]; verify: Verify; database: Database; rateSource: RateSource; readLoanProfit: LoanReader};
 type Services = ApiOptions & {findRates: ReturnType<typeof createRateFinder>};
 
 const READS = new Map<string, Read>(Object.entries({
@@ -44,7 +45,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 }
 
 /** Every /api route needs a signed-in person on the allowed list, before anything else about the request is looked at. */
-async function answer(req: IncomingMessage, {verify, database, findRates}: Services, note: (fields: object) => void): Promise<object | null> {
+async function answer(req: IncomingMessage, {verify, database, findRates, readLoanProfit}: Services, note: (fields: object) => void): Promise<object | null> {
   // Not new URL(): it throws on a request target such as '//'.
   const [pathname, ...rest] = (req.url ?? '/').split('?');
   if (pathname === '/health' && req.method === 'GET') return {status: 'ok', ...buildInfo()};
@@ -55,6 +56,14 @@ async function answer(req: IncomingMessage, {verify, database, findRates}: Servi
     const viewed = query.has('as') ? VIEWS.get(pathname) : undefined;
     if (viewed) return view(database, user, viewed, query, note);
     return database.read(user, client => read(client, user, query));
+  }
+  if (req.method === 'GET' && pathname === '/api/loan-profit') {
+    // One's own email or, while viewing, the listed one of that person: never one from the request.
+    const viewed = query.has('as') ? await view(database, user, readEmail, query, note) as {viewing: object; email: string} : null;
+    if (query.size) throw invalid('query');
+    // Only now, when no transaction is open: the loan app can take seconds.
+    const profit = await readLoanProfit(req.headers.authorization ?? '', viewed ? viewed.email : user.email, !viewed);
+    return viewed ? {viewing: viewed.viewing, ...profit} : profit;
   }
   if (req.method === 'POST' && pathname === '/api/commands') {
     // A change is one's own, unless a super user says for whom it is. Nothing else can stand in the address.
@@ -75,6 +84,8 @@ function named(user: User, [userId, ...more]: string[]): string {
   if (!user.isSuper || !isUuid(userId) || more.length) throw new Refusal(404, 'not_found');
   return userId;
 }
+/** The listed email of the person whose data is read. It never leaves the server. */
+const readEmail: Read = async client => (await client.query('SELECT email FROM app.users WHERE user_id = app.person()')).rows[0] ?? null;
 /** What `read` gives of another person. */
 async function view(database: Database, user: User, read: Read, query: URLSearchParams, note: (fields: object) => void): Promise<object> {
   const viewUserId = named(user, query.getAll('as'));

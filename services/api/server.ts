@@ -4,6 +4,7 @@ import {createDatabase} from '../lib/database.ts';
 import {type VerifyIdToken, verifyFirebaseClaims} from '../lib/firebase-claims.ts';
 import {log} from '../lib/log.ts';
 import {createHandler} from './handler.ts';
+import {createLoanReader} from './loan-profit.ts';
 import {bankOfThailand, type RateSource} from './online-rates.ts';
 
 async function tokenVerifier({authMode, projectId}: Config): Promise<VerifyIdToken> {
@@ -19,7 +20,7 @@ try {
   const config = loadConfig();
   const verify = verifyFirebaseClaims({verifyIdToken: await tokenVerifier(config), projectId: config.projectId});
   const database = createDatabase(config.database);
-  const server = createServer(createHandler({origins: config.origins, verify, database, rateSource: await rateSource(config)}));
+  const server = createServer(createHandler({origins: config.origins, verify, database, rateSource: await rateSource(config), readLoanProfit: createLoanReader(config.loanReadOrigin)}));
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;
   // In the test environment (where synthetic sign-in is possible) only this machine can connect.

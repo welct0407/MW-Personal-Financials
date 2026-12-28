@@ -3,6 +3,8 @@ import {isAbsolute} from 'node:path';
 export type Config = {
   appEnv: 'test' | 'dev' | 'prod'; port: number; origins: string[]; projectId: string; authMode: 'firebase' | 'synthetic';
   database: DatabaseSettings;
+  /** The loan app's reading service, for a person's own loan profit. Null: the API never asks for it. */
+  loanReadOrigin: string | null;
 };
 /** Either the shared Cloud SQL server (project:region:instance), with this service's own account, or a server on this machine. */
 export type DatabaseSettings = {database: string; user: string} & ({instance: string} | {instance?: undefined; host: string; port: number; password: string | undefined});
@@ -16,6 +18,13 @@ export function parseOrigins(value = ''): string[] {
     if (url.origin !== origin || !(url.protocol === 'https:' || url.hostname === '127.0.0.1')) throw new Error('Invalid WEB_ORIGINS');
   }
   return origins;
+}
+
+/** People's sign-in tokens go to this address, so each environment has a fixed one or none. In a test it is on this machine. */
+const LOAN_READ_DEV = 'https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app';
+function isLoanOrigin(value: string, appEnv: Config['appEnv']): boolean {
+  if (appEnv !== 'test') return appEnv === 'dev' && value === LOAN_READ_DEV;
+  return /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(value) && URL.canParse(value);
 }
 
 /**
@@ -57,6 +66,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         password: env.DB_PASSWORD,
       }),
     },
+    // Without it the loan profit is off. Set to anything else, also to nothing, the API does not start.
+    loanReadOrigin: isSet('LOAN_READ_ORIGIN') ? read('LOAN_READ_ORIGIN', value => isLoanOrigin(value, appEnv)) : null,
   };
   if (wrong.length) throw new Error(`Missing or invalid settings: ${[...new Set(wrong)].join(', ')}`);
   return config;

@@ -1,7 +1,7 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addTransfer, done, goTo, open, press, remove, row, sheet, status, tap, title} from './ledger.ts';
-import {expect, type Person, test, unique} from './people.ts';
+import {add, addTransfer, done, goTo, open, openWallet, press, remove, row, sheet, status, tap, title} from './ledger.ts';
+import {addPerson, expect, type Person, test, unique} from './people.ts';
 import {seed} from './seed.ts';
 import {kept, today, waits, wire} from './wire.ts';
 
@@ -17,53 +17,181 @@ async function details({userId}: Person): Promise<[string | null, string | null]
   try { return (await owner.query("SELECT merchant, note FROM app.transactions WHERE owner_user_id = $1 AND kind = 'expense' ORDER BY created_at, transaction_id", [userId])).rows.map(({merchant, note}) => [merchant, note]); } finally { await owner.end(); }
 }
 
-test('new entries start with the default account, or with the account they are opened from, and with the last one when there is no default', async ({page, person}) => {
-  await seed(person, async at => {await at.account('Alpha'); await at.spend(await at.account('Beta'), 1_000, today()); await at.account('Gamma', {opening: 50_000})});
-  await open(page, person, 'accounts');
-  const chosen = page.getByRole('main').getByRole('combobox', {name: 'Default Account'}), starts = async (name: string) => {
-    for (const kind of ['Expense', 'Income'] as const) {
-      await add(page, kind).click();
-      await expect(chosenAccount(page)).toHaveText(`${name} · THB`);
-      await press(page, 'Cancel');
-      await done(page);
-    }
-    await addTransfer(page);
-    await expect(chosenAccount(page, 'From')).toHaveText(`${name} · THB`);
+const chosen = (page: Page) => page.getByRole('main').getByRole('switch', {name: 'Default Account'}), mark = (page: Page) => page.getByRole('main').locator('.mark');
+/** Three accounts. Beta was used last. */
+const three = (person: Person) => seed(person, async at => {const Alpha = await at.account('Alpha'), Beta = await at.account('Beta'); await at.spend(Beta, 1_000, today()); return {Alpha, Beta, Gamma: await at.account('Gamma', {opening: 50_000})}});
+/** Opens an account from the list. */
+const enter = async (page: Page, name: string) => {await goTo(page, 'Accounts'); await row(page, name).getByRole('link').click(); await expect(title(page)).toHaveText(name)};
+/** Each form for something new starts with this account. */
+async function starts(page: Page, name: string) {
+  for (const kind of ['Expense', 'Income'] as const) {
+    await add(page, kind).click();
+    await expect(chosenAccount(page)).toHaveText(`${name} · THB`);
     await press(page, 'Cancel');
     await done(page);
-    await goTo(page, 'Accounts');
-  };
-  await expect(chosen.locator('option:checked')).toHaveText('None');
-  await expect(page.getByRole('main')).toContainText('Without one, new entries use the last account.');
-  await starts('Beta');
-  await chosen.selectOption({label: 'Gamma'});
-  await expect(status(page, 'Default account: Gamma')).toBeVisible();
-  await expect(row(page, 'Gamma')).toContainText('Default');
-  await starts('Gamma');
-  // From an account, that one.
-  await row(page, 'Alpha').getByRole('link').click();
-  await expect(title(page)).toHaveText('Alpha');
+  }
+  await addTransfer(page);
+  await expect(chosenAccount(page, 'From')).toHaveText(`${name} · THB`);
+  await press(page, 'Cancel');
+  await done(page);
+  await goTo(page, 'Accounts');
+}
+
+test('without a default account new entries start with the last one, and with the default once it is chosen in its account', async ({page, person}) => {
+  await three(person);
+  await open(page, person, 'accounts');
+  // It is set in the account, and the list only shows it.
+  await expect(row(page, 'Beta')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('combobox')).toHaveCount(0);
+  await expect(mark(page)).toHaveCount(0);
+  await enter(page, 'Beta');
+  await expect(chosen(page)).not.toBeChecked();
+  await expect(chosen(page)).toHaveAccessibleDescription('Without one, new entries use the last account.');
+  await starts(page, 'Beta');
+  await enter(page, 'Alpha');
+  await chosen(page).check();
+  await expect(chosen(page)).toHaveAccessibleDescription('Chosen for new entries.');
+  await goTo(page, 'Accounts');
+  await expect(row(page, 'Alpha').locator('.mark')).toBeVisible();
+  await starts(page, 'Alpha');
+});
+
+test('one account takes the default from the other, and none need have it', async ({page, person}) => {
+  const {Alpha} = await three(person);
+  await seed(person, at => at.prefer(Alpha));
+  await open(page, person, 'accounts');
+  await enter(page, 'Gamma');
+  await expect(chosen(page)).not.toBeChecked();
+  await expect(chosen(page)).toHaveAccessibleDescription('The default is Alpha. Turn on to use this account instead.');
+  await chosen(page).check();
+  await expect(chosen(page)).toHaveAccessibleDescription('Chosen for new entries.');
+  await goTo(page, 'Accounts');
+  await expect(row(page, 'Gamma').locator('.mark')).toBeVisible();
+  await expect(mark(page)).toHaveText('Default');
+  await starts(page, 'Gamma');
+  await enter(page, 'Alpha');
+  await expect(chosen(page)).not.toBeChecked();
+  await enter(page, 'Gamma');
+  await expect(chosen(page)).toBeChecked();
+  await chosen(page).uncheck();
+  await expect(chosen(page)).toHaveAccessibleDescription('Without one, new entries use the last account.');
+  await goTo(page, 'Accounts');
+  await expect(row(page, 'Beta')).toBeVisible();
+  await expect(mark(page)).toHaveCount(0);
+  await starts(page, 'Beta');
+});
+
+test('an entry starts with the account it is opened from, and an archived account is no default until it is restored', async ({page, person}) => {
+  const {Gamma} = await three(person);
+  await seed(person, at => at.prefer(Gamma));
+  await open(page, person, 'accounts');
+  await enter(page, 'Alpha');
   await add(page).click();
   await expect(chosenAccount(page)).toHaveText('Alpha · THB');
   await press(page, 'Cancel');
-  await goTo(page, 'Accounts');
   // Archived, it is no default any more, and it is said. Restored, it is one again.
-  await row(page, 'Gamma').getByRole('link').click();
+  await enter(page, 'Gamma');
   await page.getByRole('button', {name: 'Edit', exact: true}).click();
   await press(page, 'Archive Account');
   await tap(page.getByRole('button', {name: 'Archive', exact: true}));
   await expect(page.getByRole('status').filter({hasText: 'Account archived'})).toContainText('It was the default. Choose another if you like.');
-  await starts('Beta');
+  await starts(page, 'Beta');
   await goTo(page, 'Accounts');
   await expect(title(page)).toHaveText('Accounts');
   await page.reload();
-  await expect(chosen.locator('option:checked')).toHaveText('None');
+  await expect(row(page, 'Beta')).toBeVisible();
+  await expect(mark(page)).toHaveCount(0);
   await page.getByRole('switch', {name: 'Show Archived'}).check();
   await row(page, 'Gamma').getByRole('button', {name: /^Restore/}).click();
-  await expect(chosen.locator('option:checked')).toHaveText('Gamma');
-  await chosen.selectOption({label: 'None'});
-  await expect(status(page, 'No default account')).toBeVisible();
-  await starts('Beta');
+  await expect(row(page, 'Gamma').locator('.mark')).toBeVisible();
+});
+
+test('from account to account there is one row for the default, and it changes the default of the person whose account it is', async ({page}) => {
+  test.slow();
+  const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'}), mine = await three(alex), theirs = await three(sam);
+  const facts = page.getByRole('main').locator('.row').filter({hasText: 'Default Account'}), leave = async () => {await page.locator('.view-exit, .strip-exit').click(); await expect(page.locator('.view-strip')).toHaveCount(0)}, to = (hash: string) => page.evaluate(next => {location.hash = next}, hash);
+  const default_ = async ({userId}: Person) => {const owner = await connectOwner(); try { return (await owner.query('SELECT default_account_id AS id FROM app.users WHERE user_id = $1', [userId])).rows[0].id; } finally { await owner.end(); }};
+  /** Straight from one account to another, as with an address or with Back, and then through the list. */
+  const around = async (base: string, accounts: typeof mine) => {
+    for (const name of ['Alpha', 'Beta', 'Gamma', 'Alpha'] as const) {
+      await to(`${base}account/${accounts[name]}`);
+      await expect(title(page)).toHaveText(name);
+      await expect(facts, name).toHaveCount(1);
+    }
+    await page.evaluate(() => {history.back()});
+    await expect(title(page)).toHaveText('Gamma');
+    await expect(facts).toHaveCount(1);
+    for (const name of ['Beta', 'Alpha']) {await enter(page, name); await expect(facts, name).toHaveCount(1)}
+  };
+  await open(page, alex, 'accounts', [sam]);
+  await around('', mine);
+  await chosen(page).click();
+  await expect.poll(() => default_(alex)).toBe(mine.Alpha);
+  // To read, it is a fact. With full control it is a switch, and it is theirs.
+  await openWallet(page, sam);
+  await around('view/', theirs);
+  await expect(facts).toHaveText('Default AccountNo');
+  await leave();
+  await openWallet(page, sam, true);
+  await around('view/', theirs);
+  await expect(chosen(page)).not.toBeChecked();
+  await chosen(page).click();
+  await expect.poll(() => default_(sam)).toBe(theirs.Alpha);
+  await expect(chosen(page)).toBeChecked();
+  expect(await default_(alex)).toBe(mine.Alpha);
+  await leave();
+  await around('', mine);
+  await expect(chosen(page)).toBeChecked();
+  expect(await default_(alex)).toBe(mine.Alpha);
+});
+
+test('a default account that could not be saved is not shown as saved, and with one account there is none to choose', async ({page, context, person}) => {
+  const first = await seed(person, at => at.account('Alpha')), alert = page.getByRole('main').getByRole('alert');
+  await open(page, person, 'accounts');
+  await row(page, 'Alpha').getByRole('link').click();
+  await expect(page.getByRole('button', {name: 'Correct Balance'})).toBeVisible();
+  await expect(chosen(page)).toHaveCount(0);
+  const second = await seed(person, at => at.account('Beta'));
+  await page.reload();
+  await expect(chosen(page)).not.toBeChecked();
+  // No answer: it is asked again with the same command, and until then nothing else can be chosen(page).
+  const sent: string[] = [];
+  let fail = true;
+  await page.route('**/api/commands', route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    sent.push(route.request().postDataJSON().requestId);
+    return fail ? route.abort('connectionreset') : route.fallback();
+  });
+  await chosen(page).click();
+  await expect(alert).toContainText('No reply');
+  await expect(chosen(page)).not.toBeChecked();
+  await expect(chosen(page)).toBeDisabled();
+  fail = false;
+  await alert.getByRole('button', {name: 'Try Again'}).click();
+  await expect(chosen(page)).toBeChecked();
+  await expect(chosen(page)).toBeEnabled();
+  await expect(alert).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+  expect(new Set(sent).size).toBe(1);
+  // Meanwhile another device has chosen another one, and that stays.
+  await seed(person, at => at.prefer(second));
+  await chosen(page).click();
+  await expect(alert).toContainText('Changed on another device.');
+  await alert.getByRole('button', {name: 'Load Latest'}).click();
+  await expect(alert).toHaveCount(0);
+  await expect(chosen(page)).not.toBeChecked();
+  await expect(chosen(page)).toHaveAccessibleDescription('The default is Beta. Turn on to use this account instead.');
+  await chosen(page).click();
+  await expect(chosen(page)).toBeChecked();
+  await page.reload();
+  await expect(chosen(page)).toBeChecked();
+  await expect(page).toHaveURL(new RegExp(`#account/${first}$`));
+  // Without a connection it can only be read.
+  await context.setOffline(true);
+  await expect(page.getByRole('main').locator('.group .row').filter({hasText: 'Default Account'})).toHaveText('Default AccountYes');
+  await expect(chosen(page)).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(chosen(page)).toBeChecked();
 });
 
 test('a merchant is typed once, offered for its category the next time, found by a part of its name, changed and taken away', async ({page, person}) => {

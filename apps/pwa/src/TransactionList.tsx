@@ -15,7 +15,7 @@ export type Watch = (listener: (record: Changed | null) => void) => () => void;
 type Asked = {ask: (query: string) => Promise<TransactionPage>; filter: Filter; watch: Watch};
 
 /** Transactions a page at a time. Use it in a component with a key that names the filter: another filter is another list. */
-export function useTransactions({ask, filter, watch}: Asked) {
+function useTransactions({ask, filter, watch}: Asked) {
   const [loaded, setLoaded] = useState<Loaded | null>(null), [{failed, failures}, setFailed] = useState<{failed: 'first' | 'more' | null; failures: number}>({failed: null, failures: 0}), [busy, setBusy] = useState(false), away = useAway(failures);
   // Only the answer to the latest question counts.
   const turn = useRef(0), changes = useRef(0);
@@ -55,20 +55,15 @@ type ListProps = Asked & {
   control?: (transaction: Transaction) => ReactNode;
   empty: ReactNode;
 };
-/** Transactions by day, the newest first. */
+/** Transactions by day, the newest first, and below them what is still to come. */
 export function TransactionList({inAccount, open, control, empty, ...asked}: ListProps) {
-  const list = useTransactions(asked);
-  return <Days {...list} empty={empty} row={item => <Item key={item.transactionId} transaction={item} inAccount={inAccount} tap={open?.(item) ?? null} control={control?.(item)}/>}/>;
-}
-/** The transactions under their days, and below them what is still to come. */
-export function Days({items, more, failed, away, busy, retry, empty, row}: ReturnType<typeof useTransactions> & {empty: ReactNode; row: (transaction: Transaction) => ReactNode}) {
-  const {language} = useLanguage(), say = useSay(), days = new Map<string, Transaction[]>();
+  const {items, more, failed, away, busy, retry} = useTransactions(asked), {language} = useLanguage(), say = useSay(), days = new Map<string, Transaction[]>();
   for (const item of items ?? []) days.set(item.occurredOn, [...days.get(item.occurredOn) ?? [], item]);
   const heading = (day: string) => day === localDay() ? say('today') : day === localDay(new Date(), -1) ? say('yesterday') : dayText(day, language);
   return <>
     {items && !items.length && !more && !failed && empty}
     {[...days].map(([day, inDay]) => <Group key={day} title={heading(day)} list>
-      {inDay.map(row)}
+      {inDay.map(item => <Item key={item.transactionId} transaction={item} inAccount={inAccount} tap={open?.(item) ?? null} control={control?.(item)}/>)}
     </Group>)}
     {away && <OfflineHere/>}
     {failed && !away && <div className="card notice" role="alert"><p>{say('loadFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={() => {if (!busy) retry()}}>{language === 'th' ? 'ลองอีกครั้ง' : 'Try Again'}</button></div>}
@@ -80,17 +75,17 @@ function Item({transaction, inAccount, tap, control}: {transaction: Transaction;
   const row = <Row transaction={transaction} inAccount={inAccount}/>;
   return tap ? <li><button className="row money" type="button" onClick={tap}>{row}<Icon name="next"/></button></li> : <li className="row money money-plain">{row}{control}</li>;
 }
-/** `first` starts the small line. `state` stands where the second amount and the estimate do. */
+/** `first` starts the small line. `state` stands where the second amount does. */
 export function Row({transaction, inAccount, first: start, state}: {transaction: Transaction; inAccount?: string; first?: string; state?: string}) {
   const ledger = useLedger(), say = useSay(), {icon, title, spokenTitle, details: about, lines: [first, second]} = ledger.describe(transaction, inAccount);
   // In the list of deleted ones this is the only place that can say who else did it.
   const deletedBy = transaction.voidedAt && transaction.changedBy ? [say('deletedBy', {name: ledger.nameOf(transaction.changedBy)})] : [];
-  const estimate = transaction.isEstimate ? say('estimate') : null, details = [...start ? [start] : [], ...about, ...deletedBy];
+  const details = [...start ? [start] : [], ...about, ...deletedBy];
   return <>
     <Tile {...icon}/>
     <span className="row-text"><span>{spokenTitle ? <Spoken text={title} spoken={spokenTitle}/> : title}</span>{details.length > 0 && <small>{details.join(' · ')}</small>}</span>
     <span className="row-value"><Spoken text={ledger.lineText(first)} spoken={ledger.lineSpoken(first)}/>
-      {state ? <small>{state}</small> : (second || estimate) && <small>{second && <Spoken text={ledger.lineText(second)} spoken={ledger.lineSpoken(second)}/>}{second && estimate && ' · '}{estimate}</small>}
+      {state ? <small>{state}</small> : second && <small><Spoken text={ledger.lineText(second)} spoken={ledger.lineSpoken(second)}/></small>}
     </span>
   </>;
 }
