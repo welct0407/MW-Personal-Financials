@@ -1,2 +1,3 @@
-environment = "dev"
-api_image   = "asia-southeast1-docker.pkg.dev/clever-oasis-508610-n7/mw-personal-financials/api@sha256:9461a806b08f5ed13f745421e1e7571eaf00f3a5da46b56207bf5d3efaa9c1bc"
+environment      = "dev"
+api_image        = "asia-southeast1-docker.pkg.dev/clever-oasis-508610-n7/mw-personal-financials/api@sha256:2e0f822604ede6eb9423e30fd272584d379dd577546587d34cc5cd36526b2edb"
+loan_read_origin = "https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app"

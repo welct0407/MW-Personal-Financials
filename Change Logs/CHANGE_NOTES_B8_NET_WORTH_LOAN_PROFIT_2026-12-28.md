@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Make net worth complete and plain: a page that shows every account, the default account's balance on the card, and the person's unsettled loan profit read from the loan app. Also remove estimates from the website, set the default account inside the account, and show the logo. Built on top of B7; not online yet. DEV still holds B7 with V6.
+Make net worth complete and plain: a page that shows every account, the default account's balance on the card, and the person's unsettled loan profit read from the loan app. Also remove estimates from the website, set the default account inside the account, and show the logo. Released to DEV on 28 December 2026 (below); the database stays at V6.
 
 **No migration is needed.** Nothing in B8 needs V7, and no column is dropped or changed.
 
@@ -37,8 +37,19 @@ Make net worth complete and plain: a page that shows every account, the default 
 | `npm run test:db` | 142 database tests passed |
 | Browser tests | The affected specs passed in Chromium and iPhone WebKit; the rest is left to GitHub |
 | B7 website on the B8 API | Passed |
-| GitHub run | To be filled in |
-| DEV release | To be filled in |
+| GitHub run 52233663226 on 9867e8c, the released code | Passed in 11 minutes: 755 browser tests, two more on their second try, 27 skipped by design; 145 unit and 142 database tests |
+
+## Release to DEV, 28 December 2026
+
+Source `9867e8cc0345e15ad1f3ba4435161ab634ceb629`, after its GitHub run was green.
+
+| Step | Result |
+| --- | --- |
+| API | Revision `mw-pf-api-dev-00006-gdd`, image `sha256:2e0f822604ede6eb9423e30fd272584d379dd577546587d34cc5cd36526b2edb`. The plan changed the image and added `LOAN_READ_ORIGIN`, nothing else; a plan afterwards shows no changes. `/api/loan-profit` without sign-in: 401; another origin: 403 |
+| Website | Hosting version `15e5a894b743d00d`, build `52fbcf43f3bcab7d610c40bd`; replaced `d88e11c14aebf121` |
+| Checked online | Start screen, Google sign-in window opens, start without a connection, licences. The loan app's two addresses answer. No service warnings besides these refusals |
+
+Not checked online: the new screens and the first answer of the loan app with a signed-in person.
 
 ## CI change of 28 December 2026 (commit 33fff83)
 
@@ -46,7 +57,7 @@ The browser tests now run as four parallel jobs (desktop Chromium, iPhone WebKit
 
 ## Not run
 
-- The real loan reading service: tests use a loopback fake.
+- The real loan reading service with a signed-in person: tests use a loopback fake.
 - A real iPhone: the logo and the net worth page.
 - The remaining browser projects locally; GitHub runs them.
 - Anything on PROD, which does not exist.
@@ -64,5 +75,5 @@ The browser tests now run as four parallel jobs (desktop Chromium, iPhone WebKit
 
 ## Remaining work
 
-- Fill in the GitHub run and the DEV release rows, then update the online version lines in `README.md`, `docs/Solution_Design.md` and `docs/`.
+- Steady the two browser tests that needed a second try. One looked for "Getting the rate…" after the app's 5 second wait had passed; the other looked while an entry moved from waiting to saved. Neither is a fault of the app.
 - Later: drop the estimate parts of the API once no B7 website is in use.
