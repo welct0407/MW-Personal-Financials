@@ -75,6 +75,10 @@ Chosen while building, told to the owner: zero is black; a default account in an
 
 Checked locally: `npm run check` (148 unit tests); net worth, budget and rate tests in Chromium; net worth, budget, layout and view tests and the changed rate test in iPhone WebKit; pictures in both languages. Two unsteady tests now wait for what they depend on: the default account test for the saving, the offline test for the entry to stand once.
 
+**Released to DEV, 28 December 2026:** GitHub run 52240641654 on `3744883a16fbfe59685bee7781e92e8580d4f066` passed (759 browser tests, two more on their second try, 27 skipped by design; 148 unit and 142 database tests). Hosting version `3c4737a1e713f54d`, build `297ee985424a8c3db5603382`; replaced `15e5a894b743d00d`. The API stays at 39ce90d: nothing it does has changed since. Checked online: start screen, Google sign-in window, start without a connection, licences. Not checked online: the card with a signed-in person.
+
+The DEV log shows that since the corrected address every read of the loan profit was answered with 200, in 0.1 to 0.2 seconds.
+
 ## Browser tests only when they can tell something, 28 December 2026
 
 The owner asked why the browser tests ran for the loan address, which they never use, and decided to leave them out of such checks. A new job `scope` in the workflow runs `scripts/browser-tests-needed.ts`. It compares the commit with the last one whose check passed and leaves the browser tests out only when every changed file is on a short list of files that no browser test loads or runs. Everything else, and any doubt, runs them all. The other jobs always run. `all_tests` in a manual start runs everything.
@@ -101,5 +105,5 @@ The loan address moved from `services/lib/config.ts` to `services/lib/loan-addre
 
 ## Remaining work
 
-- Steady the browser test in `rates.spec.ts` that needed a second try: it looks for "Getting the rate…" and can come too late, after the app's 5 second wait. It is not a fault of the app.
+- Steady the browser test in `rates.spec.ts` that needed a second try: it looks for "Getting the rate…" and can come too late, after the app's 5 second wait. It is not a fault of the app. The same for `budgets.spec.ts` (back from a category: it steps back before the step forward has taken effect) and `layout.spec.ts` (the logo is measured while the layout changes).
 - Later: drop the estimate parts of the API once no B7 website is in use.
