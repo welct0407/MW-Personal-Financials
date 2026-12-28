@@ -67,6 +67,16 @@
   --sheet-bg: var(--bg-grouped);
   --negative: #b3261e;
   --positive: #146c2e;
+  /* What is still to be paid: the ground of the block, its edge, its title, and the solid label with its text. Words and a clock
+     say the same, so nothing depends on the colour. */
+  --due-bg: #fff0d2;
+  --due-edge: #b26a00;
+  --due-title: #6b3d00;
+  --due-fill: #ffb224;
+  --on-due-fill: #1c1c1e;
+  /* What a swipe shows. */
+  --pay-fill: #146c2e;
+  --on-pay-fill: #ffffff;
   --glass-float-edge: inset 0 1px 0 rgba(255, 255, 255, 0.75);
   --glass-float-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
 }
@@ -102,6 +112,11 @@
     --sheet-bg: #1c1c1e;
     --negative: #ff6961;
     --positive: #30d158;
+    --due-bg: #35260c;
+    --due-edge: #c98a1b;
+    --due-title: #ffd48a;
+    --pay-fill: #30d158;
+    --on-pay-fill: #000000;
     --glass-float-edge: inset 0 1px 0 rgba(255, 255, 255, 0.22);
     --glass-float-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
   }
@@ -116,6 +131,9 @@
 /* Increase Contrast: solid surfaces, label-coloured edges, no shadow, sheen or blur. */
 @media (prefers-contrast: more) {
   :root {
+    --due-bg: var(--bg-cell);
+    --due-edge: var(--label);
+    --due-title: var(--label);
     --label-secondary: var(--label);
     --label-tertiary: var(--label);
     --separator: #8a8a8e;

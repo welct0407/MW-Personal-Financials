@@ -36,7 +36,7 @@ test('the first currencies and categories are there', async () => {
   assert.deepEqual(audit, [{n: 19, categories: 19, people: 0, requests: 0}]);
 });
 test('the API role cannot delete, add people, change the audit log or change the schema', async () => {
-  for (const table of ['currencies', 'users', 'accounts', 'categories', 'commands', 'audit_log', 'transactions', 'entries', 'fx_rates', 'budgets', 'category_orders']) {
+  for (const table of ['currencies', 'users', 'accounts', 'categories', 'commands', 'audit_log', 'transactions', 'entries', 'fx_rates', 'budgets', 'category_orders', 'work_entries']) {
     await refused(api, DENIED, `DELETE FROM app.${table}`);
     await refused(api, DENIED, `TRUNCATE app.${table}`);
   }

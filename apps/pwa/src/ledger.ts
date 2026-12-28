@@ -26,6 +26,8 @@ export function shown({rows, next, changed}: Loaded, filter: Filter): Transactio
   const last = next === null ? undefined : rows.at(-1);
   return latest(rows, changed.map(({record}) => record)).filter(record => belongs(record, filter) && (!last || compare(record, last) <= 0)).sort(compare);
 }
+/** One that is gone, whatever page it is on. */
+export const without = ({rows, next, changed}: Loaded, transactionId: string): Loaded => ({rows: rows.filter(record => record.transactionId !== transactionId), next, changed: changed.filter(({record}) => record.transactionId !== transactionId)});
 export const extended = ({rows, changed}: Loaded, page: TransactionPage): Loaded => ({rows: latest(rows, page.transactions).sort(compare), next: page.nextCursor, changed});
 /**
  * The first page, loaded again. It decides about its own part of the list; what was loaded below that stays. Changes that

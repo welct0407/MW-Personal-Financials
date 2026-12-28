@@ -4,19 +4,29 @@ import {isCurrency, isDate, isMonth, isUuid} from './formats.ts';
 import type {User} from './people.ts';
 
 export const ACCOUNT_COLUMNS = 'account_id AS "accountId", name, account_type AS "accountType", owner_user_id AS "ownerUserId", currency, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
-export const CATEGORY_COLUMNS = 'category_id AS "categoryId", kind, name_en AS "nameEn", name_th AS "nameTh", sort_order AS "sortOrder", icon, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
+export const CATEGORY_COLUMNS = 'category_id AS "categoryId", kind, name_en AS "nameEn", name_th AS "nameTh", sort_order AS "sortOrder", icon, work, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
 /** For use with app.users. Null while the account is archived, so it is the default again once it is back. */
 export const DEFAULT_ACCOUNT = '(SELECT a.account_id FROM app.accounts a WHERE a.account_id = users.default_account_id AND a.archived_at IS NULL) AS "defaultAccountId"';
 export const BUDGET_COLUMNS = 'budget_id AS "budgetId", category_id AS "categoryId", to_char(starts_on, \'YYYY-MM\') AS month, amount, version, created_at AS "createdAt", updated_at AS "updatedAt", nullif(updated_by, owner_user_id) AS "changedBy"';
 export const RATE_COLUMNS = 'rate_id AS "rateId", currency, to_char(rate_on, \'YYYY-MM-DD\') AS "rateOn", currency_amount AS "currencyAmount", baht_amount AS "bahtAmount", source, removed_at AS "removedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
+/** The work that a transaction pays, or paid once. Both have the same id. */
+const FOR_WORK = 'FROM app.work_entries w WHERE w.work_id = transactions.transaction_id AND w.transaction_id IS NOT NULL';
 // For use where the table is not renamed: the entries are looked up by its own name. Whoever receives a transfer gets only
 // the line in their own account, by row policy. Whoever sent it gets the other person's account by name, because their own
 // list does not have it. Who entered it and who changed it last is only said when that was not the owner, and only to them.
+// The three about work are there when the income is for work (V7), for a change to that: it has its own version.
 export const TRANSACTION_COLUMNS = `transaction_id AS "transactionId", kind, owner_user_id AS "ownerUserId", counterparty_user_id AS "counterpartyUserId", to_char(occurred_on, 'YYYY-MM-DD') AS "occurredOn", category_id AS "categoryId", original_currency AS "originalCurrency",
   original_amount AS "originalAmount", baht_amount AS "bahtAmount", is_estimate AS "isEstimate", merchant, note, voided_at AS "voidedAt", version, created_at AS "createdAt", updated_at AS "updatedAt",
   CASE WHEN owner_user_id = (SELECT app.person()) THEN nullif(created_by, owner_user_id) END AS "enteredBy", CASE WHEN owner_user_id = (SELECT app.person()) THEN nullif(updated_by, owner_user_id) END AS "changedBy",
   (SELECT json_agg(json_strip_nulls(json_build_object('lineNo', e.line_no, 'accountId', e.account_id, 'amount', e.amount, 'accountName', a.name, 'currency', a.currency)) ORDER BY e.line_no)
-    FROM app.entries e LEFT JOIN app.accounts a ON a.account_id = e.account_id AND a.owner_user_id <> app.person() WHERE e.transaction_id = transactions.transaction_id) AS entries`;
+    FROM app.entries e LEFT JOIN app.accounts a ON a.account_id = e.account_id AND a.owner_user_id <> app.person() WHERE e.transaction_id = transactions.transaction_id) AS entries,
+  (SELECT w.work_id ${FOR_WORK}) AS "workId", (SELECT to_char(w.worked_on, 'YYYY-MM-DD') ${FOR_WORK}) AS "workedOn", (SELECT w.version ${FOR_WORK}) AS "workVersion"`;
+/** The income of a work entry, while it is paid. For use with app.work_entries. */
+const PAYMENT = 'app.transactions t WHERE t.transaction_id = work_entries.transaction_id AND t.voided_at IS NULL';
+// Paid means that there is a payment. That says then which account the money went to.
+export const WORK_COLUMNS = `work_id AS "workId", owner_user_id AS "ownerUserId", category_id AS "categoryId", to_char(worked_on, 'YYYY-MM-DD') AS "workedOn", (SELECT to_char(t.occurred_on, 'YYYY-MM-DD') FROM ${PAYMENT}) AS "paidOn",
+  coalesce((SELECT e.account_id FROM app.entries e WHERE e.transaction_id = (SELECT t.transaction_id FROM ${PAYMENT})), account_id) AS "accountId", original_currency AS "originalCurrency", original_amount AS "originalAmount", note, voided_at AS "voidedAt", version, created_at AS "createdAt", updated_at AS "updatedAt",
+  nullif(created_by, owner_user_id) AS "enteredBy", nullif(updated_by, owner_user_id) AS "changedBy"`;
 
 /* Everything here reads as the person in the transaction: the row policies leave out what other people entered, except
    transfers to this person. They let the details of all accounts through, so that money can be sent; what is meant for the
@@ -171,8 +181,9 @@ function fromCursor(cursor: string): Place {
 }
 
 // Whoever received a transfer finds it among the deleted ones too, because their balance changed. Estimates are listed to
-// be corrected, so only for the person who entered them.
-const SHOW = new Map([[undefined, 'voided_at IS NULL'], ['deleted', 'voided_at IS NOT NULL'], ['estimates', 'voided_at IS NULL AND is_estimate AND owner_user_id = app.person()']]);
+// be corrected, so only for the person who entered them. The income of work that is there but no longer paid was not deleted.
+const NOT_PAID = `EXISTS (SELECT 1 ${FOR_WORK} AND w.voided_at IS DISTINCT FROM transactions.voided_at)`;
+const SHOW = new Map([[undefined, 'voided_at IS NULL'], ['deleted', `voided_at IS NOT NULL AND NOT ${NOT_PAID}`], ['estimates', 'voided_at IS NULL AND is_estimate AND owner_user_id = app.person()']]);
 /**
  * Newest first, a page at a time. Each page starts after a row, not at a count, so rows added meanwhile shift nothing.
  * With a category and a month, the list is what readBudget adds up there. No screen narrows that down any further.
@@ -199,6 +210,17 @@ export const readTransactions: Read = async (client, _user, query) => {
     transactions: page.map(({place, ...transaction}) => transaction),
     nextCursor: rows.length > size ? toCursor([last.occurredOn, last.place, last.transactionId]) : null,
   };
+};
+
+/** The most unpaid work that is listed. */
+const MOST_UNPAID = 500;
+/** The person's work that is not paid, of any month and the oldest first, and what they were paid in a month, for work or not, the newest first. */
+export const readIncome: Read = async (client, _user, query) => {
+  const {month} = only(query, 'month');
+  if (!isMonth(month)) throw invalid('month');
+  const {rows: unpaid} = await client.query(`SELECT ${WORK_COLUMNS} FROM app.work_entries WHERE owner_user_id = app.person() AND voided_at IS NULL AND NOT EXISTS (SELECT 1 FROM ${PAYMENT}) ORDER BY worked_on, created_at, work_id LIMIT ${MOST_UNPAID}`);
+  const {rows: paid} = await client.query(`SELECT ${TRANSACTION_COLUMNS} FROM app.transactions WHERE owner_user_id = app.person() AND kind = 'income' AND voided_at IS NULL AND ${inMonth('$1')} ORDER BY occurred_on DESC, created_at DESC, transaction_id DESC`, [`${month}-01`]);
+  return {month, unpaid: unpaid.map(work => ({...work, transaction: null})), paid};
 };
 
 /**

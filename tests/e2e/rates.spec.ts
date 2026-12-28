@@ -446,7 +446,8 @@ for (const language of ['en', 'th'] as const) {
       await done(on);
     };
     const entry = async (kind: number, amount: string, fill?: () => Promise<void>) => {
-      if (kind < 2) await page.locator('.adder').nth(kind).click(); else await addTransfer(page, language === 'en' ? 'Transfer' : 'โอน', language === 'en' ? 'More' : 'เพิ่มเติม');
+      if (kind === 1) await page.goto('/#income');
+      if (kind < 2) await page.locator(kind ? '.topbar .round-button' : '.adder').first().click(); else await addTransfer(page, language === 'en' ? 'Transfer' : 'โอน', language === 'en' ? 'More' : 'เพิ่มเติม');
       await sheet(page).locator('.amount input').fill(amount);
       await fill?.();
       if (kind < 2) await tap(sheet(page).locator('.choices input').first());
@@ -656,6 +657,8 @@ const shortDay = (day: string) => new Intl.DateTimeFormat('en-GB', {day: 'numeri
 
 test.describe('rates of the Bank of Thailand', () => {
   test('a foreign expense gets the rate of its day, says where it is from, and what was typed stays', async ({page, person}) => {
+    // How long the form waits is another test. Here the answer comes when it is asked for, however slow the machine is.
+    await page.addInitScript(() => {const own = window.setTimeout; window.setTimeout = ((run: () => void, ms?: number) => own(run, ms === 5_000 ? 60_000 : ms)) as typeof setTimeout});
     await seed(person, async at => {await at.account('Bank')});
     await open(page, person, 'transactions');
     const {asked, now} = await bank(page, {USD: [daysAgo(2), 100_000, 3_392_700]}), slow = Promise.withResolvers<void>();

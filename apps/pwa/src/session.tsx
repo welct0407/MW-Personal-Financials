@@ -1,6 +1,6 @@
 import {createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import type {Call} from './acting.ts';
-import {type Account, type Change, type Changed, type Command, callApi, type Kind, type Merchant, type OtherAccount, type Person, Problem, type Rate, type RateHint, type Transaction, tokenOf} from './api.ts';
+import {type Account, type Change, type Changed, type Command, callApi, type Kind, type Merchant, type OtherAccount, type Person, Problem, type Rate, type RateHint, type Transaction, tokenOf, type Work} from './api.ts';
 import {type Listener, useBook} from './book.ts';
 import {NO_ORDER, withTyped} from './choices.ts';
 import type {Data} from './data.ts';
@@ -91,7 +91,7 @@ export type SessionState = {state: 'loading' | 'not_allowed' | 'unavailable' | '
 
 /** What the device keeps, in the form of what the API sends. */
 function fromDevice({person, accounts, categories, currencies, defaultAccountId = null, order, incomeCategories = []}: FormRecord): Data {
-  const {userId} = person, of = (kind: Kind, items: FormRecord['categories']) => items.map(item => ({...item, kind, archivedAt: null, version: 0}));
+  const {userId} = person, of = (kind: Kind, items: NonNullable<FormRecord['incomeCategories']>) => items.map(item => ({...item, kind, work: item.work === true, archivedAt: null, version: 0}));
   return {
     order: {...NO_ORDER, ...order}, user: {...person, defaultAccountId, displayName: '', email: '', isSuper: false, version: 0}, people: [], viewers: [], currencies, netWorth: {total: null, rateOn: null, withoutRate: []},
     accounts: accounts.map(item => ({...item, ownerUserId: userId, archivedAt: null, version: 0})), categories: [...of('expense', categories), ...of('income', incomeCategories)],
@@ -198,7 +198,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     const work = async (): Promise<boolean> => {
       const {saved, refused, stopped} = await sendWaiting({
         device, uid: who.current.id, held: waiting.held, told: transactionId => {setSending(transactionId); waiting.tell('changed')},
-        token: () => watched(tokenOf(who.current)), send: async (command, token) => (await watched(callApi<{record: Transaction}>(origin, {...who.current, token: async () => token}, '/api/commands', command))).record,
+        token: () => watched(tokenOf(who.current)), send: async (command, token) => (await watched(callApi<{record: Transaction | Work}>(origin, {...who.current, token: async () => token}, '/api/commands', command))).record,
         problemOf: error => error instanceof Problem ? error : null,
       });
       if (!open.current) return false;
@@ -343,14 +343,16 @@ export function useSaving(): Saving {
   };
 }
 
-/** The transaction or the rate was deleted meanwhile, so there is nothing left to change. */
+/** The transaction, the work or the rate was deleted meanwhile, so there is nothing left to change. */
 export const isDeleted = ({code, current}: Pick<Problem, 'code' | 'current'>): boolean => code === 'voided' || code === 'rate_removed'
-  || (code === 'version_conflict' && current !== undefined && (('transactionId' in current && current.voidedAt !== null) || ('rateId' in current && current.removedAt !== null)));
+  || (code === 'version_conflict' && current !== undefined && (('voidedAt' in current && current.voidedAt !== null) || ('rateId' in current && current.removedAt !== null)));
 /** What happened and what to do about it. */
 export function problemText({unknown, code, field, current}: Problem, t: Translate): string {
   if (unknown) return t('No reply. Try again: it will not be saved twice.', 'ไม่ได้รับการตอบกลับ ลองอีกครั้งได้ ระบบจะไม่บันทึกซ้ำ');
   if (isDeleted({code, current})) return t('Deleted on another device.', 'รายการนี้ถูกลบจากอุปกรณ์อื่น');
   if (code === 'version_conflict' || code === 'budget_exists') return t('Changed on another device.', 'มีการแก้ไขจากอุปกรณ์อื่น');
+  if (code === 'already_paid') return t(...words.alreadyPaid);
+  if (code === 'not_paid') return t(...words.notMarkedPaid);
   if (code === 'rate_exists') return t(...words.rateTaken);
   if (code === 'name_taken') return t('Choose a name not already in use.', 'ชื่อนี้มีอยู่แล้ว โปรดใช้ชื่ออื่น');
   if (code === 'opening_exists') return t('This account already has an opening balance.', 'บัญชีนี้มียอดเริ่มต้นแล้ว');

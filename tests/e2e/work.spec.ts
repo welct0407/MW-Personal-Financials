@@ -1,0 +1,529 @@
+import type {Locator, Page} from '@playwright/test';
+import {add, balance, brokenAmounts, choose, done, goTo, misfits, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
+import {addPerson, expect, type Person, test, unique} from './people.ts';
+import {month, monthName, seed} from './seed.ts';
+import {group, kept, pill, stored, waits, wire} from './wire.ts';
+import {workDay} from '../../apps/pwa/src/months.ts';
+
+test.use({serviceWorkers: 'block'});
+/* Work is done first and paid later, and Income shows both. All names and figures are made up. */
+
+const unpaid = (page: Page) => page.locator('section.unpaid'), paid = (page: Page) => page.locator('section.paid');
+const item = (page: Page, text: string) => unpaid(page).getByRole('listitem').filter({hasText: text}), got = (page: Page, text: string) => paid(page).getByRole('listitem').filter({hasText: text});
+const works = (person: Person) => seed(person, at => at.works());
+const lastMonth = () => monthName(workDay().slice(0, 7)), day = (back: number) => workDay(new Date(Date.now() - back * 86_400_000));
+// What is on its way when a test ends is nobody's business any more.
+test.afterEach(({page}) => page.unrouteAll({behavior: 'ignoreErrors'}));
+/** An account in baht with 1,000 in it, a category for work, and what else is asked for. */
+async function begun(person: Person, use: (at: Parameters<Parameters<typeof seed>[1]>[0], bank: string, category: string) => Promise<unknown> = async () => {}) {
+  const name = unique('Work one');
+  await seed(person, async at => {const bank = await at.account('Bank', {opening: 100_000}), category = await at.category(name, {work: true, icon: 'door'}); await use(at, bank, category)});
+  return name;
+}
+/** A finger on a row that goes through these points, from where it came down, and is lifted at the last one. */
+async function drag(what: Locator, points: [right: number, down: number][], lift = true) {
+  await what.evaluate(async (node, [points, lift]) => {
+    const box = node.getBoundingClientRect(), from = {x: box.right - 30, y: box.top + box.height / 2};
+    const send = (type: string, [right, down]: [number, number]) => node.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, isPrimary: true, pointerId: 7, pointerType: 'touch', clientX: from.x + right, clientY: from.y + down}));
+    const drawn = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    send('pointerdown', [0, 0]);
+    for (const point of points) {send('pointermove', point); await drawn()}
+    if (lift) {send('pointerup', points[points.length - 1]); await drawn()}
+  }, [points, lift] as const);
+}
+const left = (...steps: number[]): [number, number][] => steps.map(step => [-step, 1]);
+
+test('work that is added waits to be paid and changes no figure, and marked as paid it is income', async ({page, person}) => {
+  const name = await begun(person);
+  await open(page, person, 'income');
+  await expect(unpaid(page)).toHaveText('Not Paid YetNothing waiting to be paid');
+  await expect(paid(page)).toHaveText(`Paid in ${lastMonth()}Nothing paid in ${lastMonth()}`);
+  await add(page, 'Work').click();
+  await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText('Add Work');
+  // What is not for work is not among the categories, and the switch is off.
+  await expect(sheet(page).getByRole('radio', {name: 'Salary'})).toHaveCount(0);
+  await expect(sheet(page).getByRole('switch', {name: 'Already Paid'})).not.toBeChecked();
+  await expect(sheet(page).getByLabel('Work Day')).toHaveValue(workDay());
+  await page.keyboard.type('1500');
+  await choose(page, name);
+  await press(page, 'Save 1,500 THB');
+  await done(page);
+  await expect(status(page, 'Saved 1,500 THB')).toBeVisible();
+  await expect(item(page, name)).toContainText(/1,500 THB.*Not Paid$/);
+  await expect(unpaid(page).locator('.total')).toHaveText('1,500 THB1,500 Thai baht');
+  await expect(paid(page).getByRole('listitem')).toHaveCount(0);
+  expect(await stored(person)).toEqual([]);
+  // Nothing of it is anywhere else.
+  await goTo(page, 'Transactions');
+  await expect(row(page, 'Opening balance')).toBeVisible();
+  await expect(row(page, name)).toHaveCount(0);
+  await goTo(page, 'Accounts');
+  await balance(page, 'Bank').toContainText('1,000 THB');
+  // It is opened, and marked as paid with one tap.
+  await goTo(page, 'Income');
+  await item(page, name).getByRole('button').click();
+  await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText('Edit Work');
+  await press(page, 'Mark as Paid');
+  await done(page);
+  await expect(status(page, 'Marked as paid')).toBeVisible();
+  await expect(got(page, name)).toContainText(/1,500 THB.*Paid$/);
+  await expect(paid(page).locator('.total')).toHaveText('1,500 THB1,500 Thai baht');
+  await expect(unpaid(page)).toContainText('Nothing waiting to be paid');
+  expect(await works(person)).toEqual([`${workDay()} 150000 THB, paid ${workDay()} 150000`]);
+  await page.getByRole('button', {name: 'Undo'}).click();
+  await expect(status(page, 'Marked as not paid')).toBeVisible();
+  await expect(item(page, name)).toBeVisible();
+  await expect(got(page, name)).toHaveCount(0);
+  expect(await works(person)).toEqual([`${workDay()} 150000 THB`]);
+});
+
+test('work that was paid at once is in the account, among the transactions, and opens as work from there', async ({page, person}) => {
+  const name = await begun(person);
+  await open(page, person, 'overview');
+  await add(page, 'Work').click();
+  await page.keyboard.type('800');
+  await choose(page, name);
+  await tap(sheet(page).getByRole('switch', {name: 'Already Paid'}));
+  await sheet(page).getByLabel('Work Day').fill(day(3));
+  await press(page, 'Save 800 THB');
+  await done(page);
+  expect(await works(person)).toEqual([`${day(3)} 80000 THB, paid ${day(3)} 80000`]);
+  await goTo(page, 'Accounts');
+  await balance(page, 'Bank').toContainText('1,800 THB');
+  await goTo(page, 'Transactions');
+  await row(page, name).getByRole('button').click();
+  await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText('Edit Work');
+  // The day of the money can be another one than that of the work.
+  await sheet(page).getByLabel('Paid On').fill(day(1));
+  await expect(sheet(page).getByRole('button', {name: 'Mark as Not Paid'})).toHaveCount(0);
+  await press(page, 'Save 800 THB');
+  await done(page);
+  expect(await works(person)).toEqual([`${day(3)} 80000 THB, paid ${day(1)} 80000`]);
+  // Not paid, it is no transaction any more, and is not among the deleted ones either.
+  await row(page, name).getByRole('button').click();
+  await press(page, 'Mark as Not Paid');
+  await done(page);
+  await expect(status(page, 'Marked as not paid')).toBeVisible();
+  await expect(row(page, name)).toHaveCount(0);
+  expect(await works(person)).toEqual([`${day(3)} 80000 THB`]);
+  await goTo(page, 'Accounts');
+  await balance(page, 'Bank').toContainText('1,000 THB');
+});
+
+test('deleting asks first, takes the work and its payment, and both come back', async ({page, person}) => {
+  const name = await begun(person, async (at, bank, category) => {await at.work(bank, 70_000, day(0), {category, paid: [70_000, 70_000]})});
+  await open(page, person, 'income');
+  await got(page, name).getByRole('button').click();
+  await press(page, 'Delete Work');
+  await expect(sheet(page).last()).toHaveAccessibleName('Delete this work entry?');
+  await press(page, 'Delete');
+  await done(page);
+  await expect(status(page, 'Work deleted')).toBeVisible();
+  await expect(got(page, name)).toHaveCount(0);
+  await page.getByRole('button', {name: 'Undo'}).click();
+  await expect(status(page, 'Work restored')).toBeVisible();
+  await expect(got(page, name)).toBeVisible();
+  expect(await works(person)).toEqual([`${day(0)} 70000 THB, paid ${day(0)} 70000`]);
+});
+
+test('income that is not for work is added on its screen, without the categories for work, and opens as income', async ({page, person}) => {
+  const name = await begun(person);
+  await open(page, person, 'income');
+  await add(page, 'Income').click();
+  await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText('Add Income');
+  await expect(sheet(page).getByRole('radio', {name: 'Salary'})).toBeVisible();
+  await expect(sheet(page).getByRole('radio', {name})).toHaveCount(0);
+  await expect(sheet(page).getByRole('switch')).toHaveCount(0);
+  await page.keyboard.type('300');
+  await choose(page, 'Salary');
+  await press(page, 'Save 300 THB');
+  await done(page);
+  await got(page, 'Salary').getByRole('button').click();
+  await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText('Edit Income');
+});
+
+test('a month has its own income, what is unpaid stays, and a month that has not begun is not there', async ({page, person}) => {
+  const before = `${month(-1)}-15`, name = await begun(person, async (at, bank, category) => {
+    await at.work(bank, 20_000, before, {category, paid: [20_000, 20_000]});
+    await at.work(bank, 30_000, before, {category});
+  });
+  await open(page, person, `income/${month(-1)}`);
+  await expect(got(page, name)).toContainText('200 THB');
+  await expect(item(page, name)).toContainText('300 THB');
+  await page.getByRole('button', {name: 'Next Month'}).click();
+  await expect(got(page, name)).toHaveCount(0);
+  await expect(item(page, name)).toBeVisible();
+  await page.evaluate(to => {location.hash = to}, `income/${month(3)}`);
+  await expect(page).toHaveURL(/#income$/);
+});
+
+test.describe('a swipe', () => {
+  const ready = async (page: Page, person: Person) => {
+    const name = await begun(person, async (at, bank, category) => {await at.work(bank, 50_000, day(1), {category}); await at.work(bank, 60_000, day(0), {category})});
+    await page.setViewportSize({width: 390, height: 844});
+    await open(page, person, 'income');
+    await expect(item(page, name)).toHaveCount(2);
+    const line = await wire(page), first = item(page, '500 THB');
+    return {name, line, first, front: first.locator('.swipe > .money'), action: first.locator('.pay')};
+  };
+  test('a short one shows what it can do, which a tap does, and a tap elsewhere or a scroll puts the row back', async ({page, person}) => {
+    const {line, first, front, action, name} = await ready(page, person);
+    await drag(front, left(12, 40, 90));
+    await expect(action).toHaveText('Paid');
+    await expect(action).toHaveAccessibleName('Mark as Paid');
+    expect((await action.boundingBox())?.width).toBeCloseTo(88, 0);
+    await title(page).dispatchEvent('pointerdown');
+    await expect(action).toHaveCount(0);
+    await drag(front, left(12, 40, 90));
+    await expect(action).toBeVisible();
+    await page.evaluate(() => {document.dispatchEvent(new Event('scroll'))});
+    await expect(action).toHaveCount(0);
+    // One row at a time.
+    await drag(front, left(12, 40, 90));
+    await drag(item(page, '600 THB').locator('.swipe > .money'), left(12, 40, 90));
+    await expect(page.locator('.pay')).toHaveCount(1);
+    await expect(action).toHaveCount(0);
+    expect(line.sent).toEqual([]);
+    await drag(front, left(12, 40, 90));
+    await action.press('Enter');
+    await expect(status(page, 'Marked as paid')).toBeVisible();
+    await expect(first).toHaveCount(0);
+    // The row took the focus with it, so it is at the heading of its block.
+    await expect(unpaid(page).getByRole('heading')).toBeFocused();
+    await expect(got(page, name)).toContainText(`Paid ${new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'}).format(new Date(`${day(0)}T00:00:00Z`))}`);
+    expect(await works(person)).toEqual([`${day(1)} 50000 THB, paid ${day(0)} 50000`, `${day(0)} 60000 THB`]);
+  });
+  test('a long one pays when the finger is lifted, and not when it goes back before', async ({page, person}) => {
+    const {line, first, front, action} = await ready(page, person);
+    await drag(front, left(12, 150, 280, 120, 20, 5));
+    await expect(action).toHaveCount(0);
+    await drag(front, left(12, 150, 280), false);
+    await expect(first.locator('.swipe')).toHaveClass(/far/);
+    await page.waitForTimeout(200);
+    expect(line.sent).toEqual([]);
+    await drag(front, left(12, 150, 280));
+    await expect(status(page, 'Marked as paid')).toBeVisible();
+    await expect(first).toHaveCount(0);
+    expect(line.sent.map(({operation}) => operation)).toEqual(['work.pay']);
+  });
+  test('up or down, with the mouse or while something scrolls it is none', async ({page, person}) => {
+    const {line, first, front, action} = await ready(page, person);
+    await drag(front, [[-4, 14], [-60, 60], [-290, 80]]);
+    await drag(front, [[14, 0], [-60, 0], [-290, 0]]);
+    // Something else scrolls while the finger is down.
+    await page.addStyleTag({content: 'main { min-height: 300vh }'});
+    await drag(front, left(12, 150, 280), false);
+    await page.evaluate(() => scrollTo(0, 80));
+    await front.evaluate(node => node.dispatchEvent(new PointerEvent('pointerup', {bubbles: true, isPrimary: true, pointerId: 7, pointerType: 'touch', clientX: 0, clientY: 0})));
+    await front.hover();
+    await page.mouse.down();
+    await page.mouse.move(20, 300, {steps: 5});
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    await expect(action).toHaveCount(0);
+    await expect(first).toBeVisible();
+    expect(line.sent).toEqual([]);
+  });
+  test('pays once, however often and however slow, and without an answer asks again with the same request', async ({page, person}) => {
+    const {line, first, front} = await ready(page, person), slow = Promise.withResolvers<void>();
+    line.command = async (route, _, turn) => {if (turn > 1) return route.fallback(); await slow.promise; await route.fetch(); return route.abort('connectionreset')};
+    await drag(front, left(12, 150, 280));
+    await expect(front).toHaveAttribute('aria-busy', 'true');
+    await drag(front, left(12, 150, 280));
+    await drag(front, left(12, 90));
+    await front.click();
+    await expect(sheet(page)).toHaveCount(0);
+    // Nothing is said to be paid before the server has.
+    await expect(page.getByText('Marked as paid')).toHaveCount(0);
+    slow.resolve();
+    await expect(first.getByRole('button', {name: 'Try Again'})).toBeVisible();
+    await expect(page.getByText('Marked as paid')).toHaveCount(0);
+    await drag(front, left(12, 150, 280));
+    expect(line.sent).toHaveLength(1);
+    await first.getByRole('button', {name: 'Try Again'}).press('Enter');
+    await expect(status(page, 'Marked as paid')).toBeVisible();
+    expect(line.sent.map(({requestId}) => requestId)).toEqual([line.sent[0].requestId, line.sent[0].requestId]);
+    expect(await works(person)).toEqual([`${day(1)} 50000 THB, paid ${day(0)} 50000`, `${day(0)} 60000 THB`]);
+    await expect(title(page)).toBeFocused();
+  });
+  test('one that was changed on another device is not paid, and the latest can be loaded', async ({page, person}) => {
+    const {front, line} = await ready(page, person), changed = item(page, '510 THB');
+    await other(page, async second => {
+      await open(second, person, 'income');
+      await item(second, '500 THB').getByRole('button').click();
+      await sheet(second).getByLabel('Amount', {exact: true}).fill('510');
+      await press(second, 'Save 510 THB');
+      await done(second);
+    });
+    await drag(front, left(12, 150, 280));
+    // The list is up to date again by itself, and what is left is to be read.
+    await expect(changed).toContainText('Changed on another device.');
+    await changed.getByRole('button', {name: 'Load Latest'}).click();
+    await expect(changed).not.toContainText('Changed on another device.');
+    await expect(page.locator('.swipe')).toHaveCount(2);
+    expect(line.sent).toHaveLength(1);
+    expect((await works(person))[0]).toBe(`${day(1)} 51000 THB`);
+  });
+  test('without movement the action is there at once, and the row does not follow the finger', async ({page, person}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    const {front, action} = await ready(page, person);
+    await drag(front, left(12, 200), false);
+    await expect(action).toBeVisible();
+    expect(await front.evaluate(node => getComputedStyle(node).translate)).toMatch(/^-88px/);
+    expect(await front.evaluate(node => getComputedStyle(node).transitionDuration)).toBe('0s');
+  });
+  test('a real finger scrolls the page over a row, and swipes it', async ({page, person, browserName, isMobile}) => {
+    test.skip(browserName !== 'chromium' || isMobile, 'Only Chromium lets a test move a finger');
+    const {line, first, front} = await ready(page, person), client = await page.context().newCDPSession(page);
+    await client.send('Emulation.setTouchEmulationEnabled', {enabled: true});
+    await page.addStyleTag({content: 'main { min-height: 300vh }'});
+    const finger = async (steps: [number, number][]) => {
+      const box = await front.boundingBox();
+      if (!box) throw new Error('No row');
+      const x = box.x + box.width - 20, y = box.y + box.height / 2;
+      await client.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
+      for (const [right, down] of steps) {await client.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: x + right, y: y + down}]}); await page.waitForTimeout(20)}
+      await client.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    };
+    await finger([[-2, -15], [-10, -40], [-120, -80], [-290, -90]]);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
+    await page.waitForTimeout(400);
+    expect(line.sent).toEqual([]);
+    await page.evaluate(() => scrollTo(0, 0));
+    await finger([[-12, -1], [-60, -2], [-150, -4], [-240, -4], [-290, -4]]);
+    await expect(first).toHaveCount(0);
+    await expect(status(page, 'Marked as paid')).toBeVisible();
+    expect(line.sent).toHaveLength(1);
+  });
+});
+
+test('work in another currency is paid by the rate of the day, and without one the form asks what arrived', async ({page, person}) => {
+  // The rates are everybody's, so these are only answered here.
+  const today = workDay(), name = await begun(person, async (at, bank, category) => {await at.work(bank, 10_000, today, {category, currency: 'JPY'}); await at.work(bank, 5_000, today, {category, currency: 'USD'})});
+  await open(page, person, 'income');
+  const headers = {'access-control-allow-origin': '*'};
+  await page.route('**/api/rates', route => route.fulfill({headers, json: {rates: [{rateId: '00000000-0000-4000-8000-000000000001', currency: 'JPY', rateOn: today, currencyAmount: 1_000, bahtAmount: 23_000, source: 'bot', removedAt: null, version: 1}]}}));
+  await page.route('**/api/rates/find', route => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({headers, json: {rates: [], failed: []}}));
+  await page.reload();
+  await expect(unpaid(page).locator('.total')).toContainText('2,300 THB');
+  await expect(unpaid(page).locator('.total')).toContainText('1 without a rate. Not included.');
+  await drag(item(page, '10,000 JPY').locator('.swipe > .money'), left(12, 200, 2_000));
+  await expect(status(page, 'Marked as paid')).toBeVisible();
+  expect((await works(person))[0]).toBe(`${today} 10000 JPY, paid ${today} 230000`);
+  await expect(got(page, name)).toContainText('10,000 JPY');
+  // No rate: nothing is paid by itself.
+  await drag(item(page, '50.00 USD').locator('.swipe > .money'), left(12, 200, 2_000));
+  await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText('Mark as Paid');
+  await expect(sheet(page).locator('[type=submit]')).toBeDisabled();
+  await sheet(page).getByLabel('Paid into Bank').fill('1700');
+  await press(page, 'Save 50.00 USD');
+  await done(page);
+  await expect(status(page, 'Marked as paid')).toBeVisible();
+  expect((await works(person))[1]).toBe(`${today} 5000 USD, paid ${today} 170000`);
+});
+
+test('work that another device has marked as paid meanwhile is not paid again, and the latest is shown', async ({page, person}) => {
+  const name = await begun(person, async (at, bank, category) => {await at.work(bank, 50_000, day(0), {category})});
+  await open(page, person, 'income');
+  await item(page, name).getByRole('button').click();
+  await other(page, async second => {
+    await open(second, person, 'income');
+    await item(second, name).getByRole('button').click();
+    await press(second, 'Mark as Paid');
+    await expect(status(second, 'Marked as paid')).toBeVisible();
+  });
+  await press(page, 'Mark as Paid');
+  await expect(sheet(page)).toContainText(/Changed on another device|Already marked as paid/);
+  await press(page, 'Load Latest');
+  await expect(sheet(page).getByLabel('Paid On')).toHaveValue(day(0));
+  await expect(sheet(page).getByRole('button', {name: 'Mark as Not Paid'})).toBeVisible();
+  expect(await works(person)).toEqual([`${day(0)} 50000 THB, paid ${day(0)} 50000`]);
+});
+
+test('without a connection work is added and sent later, paid or not, and nothing can be marked', async ({page, person}) => {
+  const name = await begun(person, async (at, bank, category) => {await at.work(bank, 50_000, day(0), {category})});
+  await open(page, person, 'income');
+  const line = await wire(page);
+  await expect.poll(async () => (await kept(page)).form?.incomeCategories?.some(({nameEn, work}) => nameEn === name && work)).toBe(true);
+  await expect(item(page, name)).toBeVisible();
+  await line.lose();
+  await expect(pill(page)).toBeVisible();
+  await drag(item(page, name).locator('.swipe > .money'), left(12, 200, 2_000));
+  await expect(page.locator('.pay')).toHaveCount(0);
+  await item(page, name).getByRole('button').click();
+  await expect(sheet(page).getByRole('button', {name: 'Mark as Paid'})).toBeDisabled();
+  await press(page, 'Cancel');
+  await done(page);
+  for (const [amount, isPaid] of [['120', false], ['80', true]] as const) {
+    await add(page, 'Work').click();
+    await page.keyboard.type(amount);
+    await choose(page, name);
+    if (isPaid) await tap(sheet(page).getByRole('switch', {name: 'Already Paid'}));
+    await press(page, `Save ${amount} THB`);
+    await done(page);
+    await expect(status(page, 'aved on this device. Waiting to send.')).toBeVisible();
+  }
+  await expect(waits(page, '120 THB')).toContainText('Not Paid');
+  await expect(waits(page, '80 THB')).not.toContainText('Not Paid');
+  expect((await kept(page)).waiting.map(({schema, operation}) => `${schema} ${operation}`)).toEqual(['2 work.create', '2 work.create']);
+  // It is not among the transactions, but Overview leads to it.
+  await goTo(page, 'Transactions');
+  await expect(title(page)).toHaveText('Transactions');
+  await expect(group(page)).toHaveCount(0);
+  await goTo(page, 'Overview');
+  await page.getByRole('main').getByRole('link', {name: /^Work · .*2/}).click();
+  await expect(title(page)).toHaveText('Income');
+  // One that waits is opened and changed here.
+  await waits(page, '120 THB').getByRole('button').click();
+  await expect(sheet(page).getByRole('button', {name: /^Mark as/})).toHaveCount(0);
+  await sheet(page).getByLabel('Amount', {exact: true}).fill('130');
+  await press(page, 'Save 130 THB');
+  await done(page);
+  // Opened again without a connection there is only what waits, and more can be added.
+  await page.reload();
+  await expect(page.getByRole('main')).toContainText('Income appears when you are online.');
+  await expect(waits(page, '130 THB')).toContainText('Not Paid');
+  await add(page, 'Work').click();
+  await page.keyboard.type('60');
+  await expect(sheet(page).getByRole('radio', {name: 'Salary'})).toHaveCount(0);
+  await choose(page, name);
+  await press(page, 'Save 60 THB');
+  await done(page);
+  await expect(waits(page, '60 THB')).toContainText('Not Paid');
+  await line.back();
+  await expect(status(page, '3 entries sent')).toBeVisible();
+  await expect(group(page)).toHaveCount(0);
+  await expect(item(page, '130 THB')).toBeVisible();
+  await expect(got(page, '80 THB')).toBeVisible();
+  expect((await works(person)).slice(1).sort()).toEqual([`${day(0)} 13000 THB`, `${day(0)} 6000 THB`, `${day(0)} 8000 THB, paid ${day(0)} 8000`]);
+});
+
+test('the work of the other person is only looked at, and with full control it is paid for them', async ({page}) => {
+  const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
+  await begun(alex);
+  const name = await begun(sam, async (at, bank, category) => {await at.work(bank, 50_000, day(1), {category}); await at.work(bank, 20_000, day(0), {category, paid: [20_000, 20_000]})});
+  await open(page, alex, 'overview', [sam]);
+  await openWallet(page, sam);
+  await goTo(page, 'Income');
+  await expect(item(page, name)).toContainText(/500 THB.*Not Paid$/);
+  await expect(got(page, name)).toContainText('200 THB');
+  await expect(page.getByRole('button', {name: /Add|Mark/})).toHaveCount(0);
+  await expect(page.locator('.swipe')).toHaveCount(0);
+  await item(page, name).getByRole('button').click();
+  await expect(sheet(page)).toContainText('Paid OnNot Paid');
+  await expect(sheet(page).getByRole('button', {name: /Mark|Delete|Save/})).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await done(page);
+  await page.locator('.adders .view-exit').click();
+  await openWallet(page, sam, true);
+  await goTo(page, 'Income');
+  await drag(item(page, name).locator('.swipe > .money'), left(12, 200, 2_000));
+  await expect(status(page, 'Marked as paid')).toBeVisible();
+  expect(await works(sam)).toEqual([`${day(1)} 50000 THB, paid ${day(0)} 50000`, `${day(0)} 20000 THB, paid ${day(0)} 20000`]);
+  expect(await works(alex)).toEqual([]);
+});
+
+test('categories for work have a part of their own, where one is added', async ({page, person}) => {
+  const name = unique('Work two');
+  await seed(person, async at => {await at.account('Bank')});
+  await open(page, person, 'categories');
+  await expect(page.locator('.segments').getByRole('radio')).toHaveCount(3);
+  await page.getByRole('radio', {name: 'Work', exact: true}).click();
+  await page.getByRole('button', {name: 'Add Category'}).click();
+  await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText('Add Work Category');
+  await sheet(page).getByLabel('English Name').fill(name);
+  await press(page, 'Save');
+  await done(page);
+  await expect(row(page, name)).toBeVisible();
+  await page.getByRole('radio', {name: 'Income', exact: true}).click();
+  await expect(row(page, 'Salary')).toBeVisible();
+  await expect(row(page, name)).toHaveCount(0);
+  await add(page, 'Work').click();
+  await choose(page, name);
+});
+
+test('work and other income are sorted apart and saved as one list, work first', async ({page, person}) => {
+  const [one, two] = [unique('Work one'), unique('Work two')], ids = await seed(person, async at => {await at.account('Bank'); return {one: await at.category(one, {work: true}), two: await at.category(two, {work: true}), salary: await at.idOf('Salary')}});
+  await open(page, person, 'categories');
+  const line = await wire(page), sent = () => (line.sent.at(-1)?.data.categoryIds ?? []) as string[], at = (id: string) => sent().indexOf(id);
+  await page.getByRole('radio', {name: 'Work', exact: true}).click();
+  await page.getByRole('button', {name: 'Edit Order'}).click();
+  await page.getByRole('button', {name: `Move ${two}`}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Move to Top'}));
+  await expect.poll(() => line.sent.length).toBe(1);
+  expect(at(ids.two)).toBe(0);
+  expect(at(ids.one)).toBeGreaterThan(0);
+  expect(at(ids.salary)).toBeGreaterThan(at(ids.one));
+  await page.getByRole('radio', {name: 'Income', exact: true}).click();
+  await page.getByRole('button', {name: 'Move Salary'}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Move to Bottom'}));
+  await expect.poll(() => line.sent.length).toBe(2);
+  expect([at(ids.two), at(ids.salary)]).toEqual([0, sent().length - 1]);
+});
+
+test('a deleted payment is restored from the transactions, and its work with it', async ({page, person}) => {
+  const name = await begun(person, async (at, bank, category) => {await at.work(bank, 70_000, day(0), {category, paid: [70_000, 70_000]})});
+  await open(page, person, 'transactions');
+  await row(page, name).getByRole('button').click();
+  await press(page, 'Delete Work');
+  await press(page, 'Delete');
+  await done(page);
+  await expect(row(page, name)).toHaveCount(0);
+  await page.getByLabel('Show').selectOption('Deleted');
+  await row(page, name).getByRole('button', {name: /Restore/}).click();
+  await expect(row(page, name)).toHaveCount(0);
+  expect(await works(person)).toEqual([`${day(0)} 70000 THB, paid ${day(0)} 70000`]);
+  await goTo(page, 'Income');
+  await expect(got(page, name)).toBeVisible();
+});
+
+for (const language of ['en', 'th'] as const) test(`Income and the form for work fit at 320 px with the largest text in a wide font, and what is said is readable (${language})`, async ({page}) => {
+  test.slow();
+  const person = await addPerson(language), name = await begun(person, async (at, bank, category) => {
+    await at.work(bank, 123_456_700, day(2), {category}); await at.work(bank, 50_000, day(0), {category, currency: 'USD'}); await at.work(bank, 98_765_400, day(0), {category, paid: [98_765_400, 98_765_400]});
+  });
+  await open(page, person, 'income');
+  await expect(item(page, name)).toHaveCount(2);
+  for (const font of ['', '"DejaVu Sans"']) for (const [width, size] of [[320, '212.5%'], [320, ''], [390, ''], [820, '212.5%'], [1180, '']] as const) {
+    await page.setViewportSize({width, height: 700});
+    await page.evaluate(([size, font]) => {document.documentElement.style.fontSize = size; document.documentElement.style.fontFamily = font}, [size, font]);
+    const where = `${width} px, text ${size || '100%'} ${font}`;
+    await expect.poll(() => misfits(page), where).toEqual({wide: false, cut: []});
+    await expect.poll(() => brokenAmounts(page), where).toEqual({found: true, broken: []});
+  }
+  await page.setViewportSize({width: 320, height: 700});
+  await page.evaluate(() => {document.documentElement.style.fontSize = '212.5%'});
+  await page.locator('.adder-work').click();
+  await tap(sheet(page).getByRole('switch'));
+  await expect.poll(() => misfits(page), 'add work').toEqual({wide: false, cut: []});
+  await tap(sheet(page).locator('.sheet-cancel'));
+  if (await sheet(page).count()) await tap(page.locator('.action-sheet-destructive'));
+  await done(page);
+  for (const what of [item(page, name).first(), got(page, name).first()]) {
+    await what.getByRole('button').click();
+    await expect.poll(() => misfits(page), 'edit work').toEqual({wide: false, cut: []});
+    await tap(sheet(page).locator('.sheet-cancel'));
+    await done(page);
+  }
+  // Text on what is behind it, in light, dark and high contrast.
+  for (const colorScheme of ['light', 'dark'] as const) for (const contrast of ['no-preference', 'more'] as const) {
+    await page.emulateMedia({colorScheme, contrast});
+    await drag(unpaid(page).locator('.swipe > .money').first(), left(12, 90));
+    await expect(page.locator('.pay')).toBeVisible();
+    const low = await page.evaluate(() => {
+      const context = document.createElement('canvas').getContext('2d', {willReadFrequently: true}) as CanvasRenderingContext2D;
+      const read = (color: string) => {context.clearRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1); return [...context.getImageData(0, 0, 1, 1).data]};
+      const light = ([red, green, blue]: number[]) => {const [r, g, b] = [red, green, blue].map(part => {const x = part / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4}); return .2126 * r + .7152 * g + .0722 * b};
+      return [...document.querySelectorAll('.unpaid h2, .unpaid .total .main, .unpaid .total small, .not-paid, .unpaid .row-text > span, .unpaid .row-text small, .unpaid .row-value span, .pay span, .paid h2, .paid .is-paid, .paid .row-text small')].map(node => {
+        let ground: Element | null = node;
+        while (ground && read(getComputedStyle(ground).backgroundColor)[3] < 255) ground = ground.parentElement;
+        const behind = read(getComputedStyle(ground ?? document.body).backgroundColor), text = read(getComputedStyle(node).color), alpha = text[3] / 255, front = text.map((part, at) => part * alpha + behind[at] * (1 - alpha));
+        const [high, lower] = [light(front), light(behind)].sort((a, b) => b - a), ratio = (high + .05) / (lower + .05);
+        return {what: `${node.className || node.tagName} in ${node.parentElement?.className}`, ratio};
+      }).filter(({ratio}) => ratio < 4.5);
+    });
+    expect(low, `${colorScheme}, ${contrast}`).toEqual([]);
+    await title(page).dispatchEvent('pointerdown');
+    await expect(page.locator('.pay')).toHaveCount(0);
+  }
+});

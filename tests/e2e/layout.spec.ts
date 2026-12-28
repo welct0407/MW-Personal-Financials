@@ -7,13 +7,13 @@ test('every screen opens from the main navigation, and what is not in it from Mo
   await page.goto('/');
   await signIn(page, person.email);
   await expect(heading).toHaveText('Overview');
-  for (const name of narrow ? ['Transactions', 'More', 'Overview'] : ['Transactions', 'Budgets', 'Accounts', 'Categories', 'Settings', 'Overview']) {
+  for (const name of narrow ? ['Transactions', 'Income', 'More', 'Overview'] : ['Transactions', 'Income', 'Budgets', 'Accounts', 'Categories', 'Settings', 'Overview']) {
     await nav.getByRole('link', {name}).click();
     await expect(heading).toHaveText(name);
     await expect(nav.getByRole('link', {name})).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveTitle(`${name} · MW Wallet TEST`);
   }
-  await expect(nav.getByRole('link')).toHaveText(narrow ? ['Overview', 'Transactions', 'More'] : ['Overview', 'Transactions', 'Budgets', 'Accounts', 'Categories', 'Settings']);
+  await expect(nav.getByRole('link')).toHaveText(narrow ? ['Overview', 'Transactions', 'Income', 'More'] : ['Overview', 'Transactions', 'Income', 'Budgets', 'Accounts', 'Categories', 'Settings']);
   if (narrow) for (const name of ['Budgets', 'Accounts', 'Categories', 'Settings']) {
     await goTo(page, name as 'Budgets');
     await expect(heading).toHaveText(name);
@@ -34,11 +34,11 @@ test('phones and an upright iPad have the buttons over a floating tab bar, wider
   await page.setViewportSize({width: 440, height: 850});
   await page.goto('/');
   await signIn(page, person.email);
-  const [expense, income] = ['Add Expense', 'Add Income'].map(name => page.getByRole('button', {name}));
+  const [expense, work] = ['Add Expense', 'Add Work'].map(name => page.getByRole('button', {name}));
   // Two rows: what is added above, where one goes below.
   expect(await nav.boundingBox()).toMatchObject({x: 12, width: 416, height: 56, y: 850 - 12 - 56});
   expect(await expense.boundingBox()).toMatchObject({x: 12, width: 205, height: 48, y: 850 - 12 - 56 - 6 - 48});
-  expect(await income.boundingBox()).toMatchObject({x: 12 + 205 + 6, width: 205, height: 48});
+  expect(await work.boundingBox()).toMatchObject({x: 12 + 205 + 6, width: 205, height: 48});
   // The highlight is as far from the left end on the first tab as from the right end on the last one.
   await page.emulateMedia({reducedMotion: 'reduce'});
   const gap = (end: 'left' | 'right') => nav.evaluate((bar, side) => {
@@ -57,7 +57,7 @@ test('phones and an upright iPad have the buttons over a floating tab bar, wider
   await page.setViewportSize({width: 1180, height: 746});
   expect(await nav.boundingBox()).toMatchObject({x: 10, width: 232});
   // Beside a wide screen they are at the top of the sidebar, one above the other.
-  const [upper, lower, bar] = await Promise.all([expense, income, nav].map(async item => await item.boundingBox() as {x: number; y: number; width: number; height: number}));
+  const [upper, lower, bar] = await Promise.all([expense, work, nav].map(async item => await item.boundingBox() as {x: number; y: number; width: number; height: number}));
   expect([upper, lower].map(({x, width}) => ({x, width}))).toEqual([{x: 10, width: 232}, {x: 10, width: 232}]);
   expect(upper.y).toBeGreaterThanOrEqual(60);
   expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height);
@@ -96,7 +96,7 @@ for (const language of ['en', 'th'] as const) test(`at the end of every screen n
   for (const [width, height, size] of [[320, 568, '212.5%'], [375, 667, ''], [844, 390, ''], [820, 1106, '212.5%'], [1180, 746, '212.5%']] as const) {
     await page.setViewportSize({width, height});
     await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
-    for (const screen of ['overview', 'transactions', 'more', 'budgets', 'accounts', 'settings', 'categories', 'rates', 'net-worth']) {
+    for (const screen of ['overview', 'transactions', 'income', 'more', 'budgets', 'accounts', 'settings', 'categories', 'rates', 'net-worth']) {
       if (screen === 'more' && width > 1050) continue;
       await page.evaluate(to => {location.hash = to}, screen);
       await expect(page.locator('.connecting, [aria-busy=true]')).toHaveCount(0);
@@ -123,7 +123,7 @@ for (const language of ['en', 'th'] as const) test(`the names of the tabs stay w
   await page.evaluate(() => {document.documentElement.style.fontFamily = '"DejaVu Sans"'});
   for (const width of [320, 375]) for (const size of ['', '212.5%']) {
     await page.setViewportSize({width, height: 667});
-    await expect(page.locator('nav a')).toHaveCount(3);
+    await expect(page.locator('nav a')).toHaveCount(4);
     await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
     const found = await page.evaluate(() => {
       const bar = (document.querySelector('nav') as HTMLElement).getBoundingClientRect(), names = [...document.querySelectorAll('nav a > span')].map(node => {
@@ -133,7 +133,7 @@ for (const language of ['en', 'th'] as const) test(`the names of the tabs stay w
       });
       return {lines: names.map(({lines}) => lines), apart: names.every(({left, right}, at) => left >= (names[at - 1]?.right ?? bar.left) + 2 && right <= bar.right - 2)};
     });
-    expect(found, `${width} px, text ${size || '100%'}`).toEqual({lines: [1, 1, 1], apart: true});
+    expect(found, `${width} px, text ${size || '100%'}`).toEqual({lines: [1, 1, 1, 1], apart: true});
   }
 });
 
@@ -176,7 +176,7 @@ test('Categories are under More or in the sidebar, no longer in Settings, and an
   await context.setOffline(false);
   await expect(main.getByRole('link', {name: 'Categories'})).toBeVisible();
   await page.setViewportSize({width: 1180, height: 820});
-  await expect(bar.locator('a, button')).toHaveText(['Overview', 'Transactions', 'Budgets', 'Accounts', 'Categories', 'Transfer', 'Settings']);
+  await expect(bar.locator('a, button')).toHaveText(['Overview', 'Transactions', 'Income', 'Budgets', 'Accounts', 'Categories', 'Transfer', 'Settings']);
   await bar.getByRole('link', {name: 'Categories'}).click();
   await expect(bar.getByRole('link', {name: 'Categories'})).toHaveAttribute('aria-current', 'page');
   await expect(back).toHaveCount(0);
@@ -198,6 +198,8 @@ for (const language of ['en', 'th'] as const) test(`the logo stands at the start
   const logo = page.locator('.topbar .app-icon');
   /** What is wrong in the bar with its title in it: too far left or right, over one another, or cut. Offline and in the other person's app, too. */
   const look = () => page.evaluate(() => {
+    // The title is in the bar once the large one has gone under it, and the pill is short then on the smallest screens.
+    document.querySelector('.app')?.setAttribute('data-title-collapsed', '');
     const bar = document.querySelector('.topbar') as HTMLElement, name = bar.querySelector('h1') as HTMLElement, wrong: string[] = [];
     const parts = [...bar.querySelectorAll(':scope > :not(.view-strip, .topbar-actions), .topbar-actions > *')].filter(node => node.checkVisibility()).map(node => ({what: node.className || node.tagName, box: node.getBoundingClientRect()}));
     parts.forEach(({what, box}, index) => {
@@ -221,14 +223,14 @@ for (const language of ['en', 'th'] as const) test(`the logo stands at the start
     if (mode.endsWith('offline')) {await context.setOffline(true); await expect(page.locator('.offline-pill')).toHaveCount(1)}
     const base = mode === 'own' || mode === 'offline' ? '' : 'view/', account = base ? theirs : bank;
     // Each screen is opened once, because WebKit stops answering to many changes of the address in a short time.
-    for (const screen of ['overview', 'transactions', 'more', 'accounts', `account/${account}`]) {
+    for (const screen of ['overview', 'transactions', 'income', 'more', 'accounts', `account/${account}`]) {
       await page.setViewportSize({width: 320, height: 667});
       await page.evaluate(to => {location.hash = to}, base + screen);
       for (const font of ['', '"DejaVu Sans"']) for (const [width, size] of [[320, ''], [320, '212.5%'], [375, ''], [375, '212.5%'], [390, '212.5%'], [430, '212.5%'], [820, ''], [1280, '']] as const) {
         if (screen === 'more' && width > 1050) continue;
         await page.setViewportSize({width, height: 667});
         await page.evaluate(([size, font]) => {document.documentElement.style.fontSize = size; document.documentElement.style.fontFamily = font}, [size, font]);
-        const where = `${mode}, ${screen.split('/')[0]}, ${width} px, text ${size || '100%'} ${font}`, inside = !['overview', 'transactions', 'more'].includes(screen) && width <= 1050;
+        const where = `${mode}, ${screen.split('/')[0]}, ${width} px, text ${size || '100%'} ${font}`, inside = !['overview', 'transactions', 'income', 'more'].includes(screen) && width <= 1050;
         await expect(page.locator('.topbar > .round-button'), where).toHaveCount(inside || screen.startsWith('account/') ? 1 : 0);
         if (inside) await expect(logo, where).toBeHidden();
         else {
@@ -236,13 +238,11 @@ for (const language of ['en', 'th'] as const) test(`the logo stands at the start
           await expect(logo, where).toBeVisible();
           // It comes with the wide layout, a moment after the window has changed.
           await expect(logo, where).toBeVisible();
-          expect(await logo.boundingBox(), where).toMatchObject({width: side, height: side, ...(!screen.startsWith('account/') && {x: width > 1050 ? 16 : 12})});
+          await expect.poll(() => logo.boundingBox(), where).toMatchObject({width: side, height: side, ...(!screen.startsWith('account/') && {x: width > 1050 ? 16 : 12})});
         }
-        // The title is in the bar once the large one has gone under it, and the pill is short then on the smallest screens.
-        await page.evaluate(() => {document.querySelector('.app')?.setAttribute('data-title-collapsed', '')});
         // The name of an account can be longer than any bar.
-        const found = (await look()).filter(what => !(screen.startsWith('account/') && what.startsWith('cut')));
-        expect(found, where).toEqual([]);
+        const found = async () => (await look()).filter(what => !(screen.startsWith('account/') && what.startsWith('cut')));
+        await expect.poll(found, where).toEqual([]);
       }
     }
   }

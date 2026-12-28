@@ -72,7 +72,7 @@ export function DeleteRow({disabled, word = 'deleteTransaction', choose}: {disab
 }
 const QUESTIONS: Record<Transaction['kind'], Word> = {expense: 'askExpense', income: 'askIncome', refund: 'askRefund', transfer: 'askTransfer', opening: 'askOpening', adjustment: 'askCorrection'};
 /** Nothing is deleted before this was answered. `both`: the other person of a shared transfer, who loses it, too. */
-export function DeleteQuestion({kind, both, close, choose}: {kind: Transaction['kind']; both?: string; close: () => void; choose: () => void}) {
+export function DeleteQuestion({kind, ask = QUESTIONS[kind], both, close, choose}: {kind: Transaction['kind']; ask?: Word; both?: string; close: () => void; choose: () => void}) {
   const say = useSay();
-  return <ActionSheet title={both === undefined ? say(QUESTIONS[kind]) : say('deleteShared', {name: both})} action={say(both === undefined ? 'delete' : 'deleteBoth')} cancel={say('cancel')} close={close} choose={choose}/>;
+  return <ActionSheet title={both === undefined ? say(ask) : say('deleteShared', {name: both})} action={say(both === undefined ? 'delete' : 'deleteBoth')} cancel={say('cancel')} close={close} choose={choose}/>;
 }

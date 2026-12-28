@@ -13,11 +13,11 @@ import {useSay} from './wording.ts';
 /* What the form for an expense or for income offers to choose from. */
 
 type Offered = {/** On the form itself. */ chips: Category[]; /** Behind "More". Without any there is no "More". */ others: Category[]; chosen: Category | undefined};
-/** The categories for a form. They keep their places while it is open. One that was archived stays on the entry that has it, but is not offered. */
-export function useOffered(kind: Kind, value: string): Offered {
-  const all = useCategories().filter(item => item.kind === kind), [ranked] = useState(() => all.map(item => item.categoryId)), chosen = all.find(item => item.categoryId === value);
+/** The categories for a form. They keep their places while it is open. One that was archived, or is for work where work is not offered, stays on the entry that has it, but is not offered. */
+export function useOffered(kind: Kind, value: string, /** Only those for work. */ work = false): Offered {
+  const all = useCategories().filter(item => item.kind === kind), [ranked] = useState(() => all.filter(item => item.work === work).map(item => item.categoryId)), chosen = all.find(item => item.categoryId === value);
   const live = ranked.map(id => all.find(item => item.categoryId === id && !item.archivedAt)).filter(item => item !== undefined), more = splits(live.length);
-  return {chips: more ? live.slice(0, CHIPS) : chosen?.archivedAt ? [...live, chosen] : live, others: more ? live.slice(CHIPS) : [], chosen};
+  return {chips: more ? live.slice(0, CHIPS) : chosen && !live.includes(chosen) ? [...live, chosen] : live, others: more ? live.slice(CHIPS) : [], chosen};
 }
 /** The first categories, one tap away, and "More", which shows the chosen one when it is not among them. */
 export function CategoryChips({chips, others, chosen, change, more}: Offered & {change: (id: string) => void; more: () => void}) {

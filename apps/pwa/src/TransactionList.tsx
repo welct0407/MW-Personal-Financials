@@ -1,9 +1,9 @@
 import {type ReactNode, useEffect, useRef, useState} from 'react';
-import type {Changed, Transaction, TransactionPage} from './api.ts';
+import {type Changed, isWork, type Transaction, type TransactionPage} from './api.ts';
 import {Group} from './fields.tsx';
 import {Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {extended, type Filter, type Loaded, refreshed, shown} from './ledger.ts';
+import {extended, type Filter, type Loaded, refreshed, shown, without} from './ledger.ts';
 import {dayText, Spoken, useLedger} from './money.tsx';
 import {localDay} from './months.ts';
 import {OfflineHere, useAway} from './offline.tsx';
@@ -35,10 +35,14 @@ function useTransactions({ask, filter, watch}: Asked) {
   useEffect(() => {
     void latest.current.load('first');
     const stop = latest.current.watch(record => {
-      if (!record) void latest.current.load('first');
-      else if ('transactionId' in record) {
+      const saved = record && isWork(record) ? record.transaction : record;
+      // Work that is not paid is no transaction any more. Whether it is a deleted one now, the list says.
+      if (!saved) {
+        if (record && isWork(record)) setLoaded(known => known && without(known, record.workId));
+        void latest.current.load('first');
+      } else if ('transactionId' in saved) {
         const at = ++changes.current;
-        setLoaded(known => known && {...known, changed: [...known.changed, {record, at}]});
+        setLoaded(known => known && {...known, changed: [...known.changed, {record: saved, at}]});
       }
     });
     return () => {turn.current++; stop()};
@@ -76,7 +80,7 @@ function Item({transaction, inAccount, tap, control}: {transaction: Transaction;
   return tap ? <li><button className="row money" type="button" onClick={tap}>{row}<Icon name="next"/></button></li> : <li className="row money money-plain">{row}{control}</li>;
 }
 /** `first` starts the small line. `state` stands where the second amount does. */
-export function Row({transaction, inAccount, first: start, state}: {transaction: Transaction; inAccount?: string; first?: string; state?: string}) {
+export function Row({transaction, inAccount, first: start, state}: {transaction: Transaction; inAccount?: string; first?: string; state?: ReactNode}) {
   const ledger = useLedger(), say = useSay(), {icon, title, spokenTitle, details: about, lines: [first, second]} = ledger.describe(transaction, inAccount);
   // In the list of deleted ones this is the only place that can say who else did it.
   const deletedBy = transaction.voidedAt && transaction.changedBy ? [say('deletedBy', {name: ledger.nameOf(transaction.changedBy)})] : [];

@@ -385,7 +385,7 @@ for (const language of ['en', 'th'] as const) {
     for (const size of ['', '212.5%']) for (const [width, height] of [[320, 690], [375, 750], [390, 760], [402, 790], [440, 850], [820, 1106], [1180, 746], [1440, 900]]) {
       await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
       await page.setViewportSize({width, height});
-      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(width > 1050 ? 6 : 3);
+      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(width > 1050 ? 7 : 4);
       // With room to spare, because the font of a real iPhone has other widths.
       const tight = await page.locator('nav :is(a, button) > span, .adder > span').evaluateAll(labels => labels.map(label => {
         const range = document.createRange();

@@ -8,16 +8,25 @@ export const row = (page: Page, name: string | RegExp) => page.getByRole('main')
 export const done = (page: Page) => expect(page.locator('dialog')).toHaveCount(0);
 export const status = (page: Page, text: string) => page.getByRole('status').filter({hasText: text});
 export const balance = (page: Page, account: string) => expect(row(page, account).getByRole('link'));
-export const add = (page: Page, kind: 'Expense' | 'Income' = 'Expense') => page.getByRole('button', {name: `Add ${kind}`, exact: true}).first();
+/** The button for something new. That for income is only on its own screen (`begin`). */
+export const add = (page: Page, kind: 'Expense' | 'Work' | 'Income' = 'Expense') => page.getByRole('button', {name: `Add ${kind}`, exact: true}).first();
 /** Whether there is a sidebar, with everything that is under More on a phone. */
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) > 1050;
 /** Opens a screen by its name: a tab, a row of the sidebar or, on a phone, a row under More. */
-export async function goTo(page: Page, screen: 'Overview' | 'Transactions' | 'More' | 'Budgets' | 'Accounts' | 'Categories' | 'Settings') {
+export async function goTo(page: Page, screen: 'Overview' | 'Transactions' | 'Income' | 'More' | 'Budgets' | 'Accounts' | 'Categories' | 'Settings') {
   const bar = page.getByRole('navigation'), link = bar.getByRole('link', {name: screen, exact: true});
   await expect(bar).toBeVisible();
-  if (wide(page) || ['Overview', 'Transactions', 'More'].includes(screen)) return link.click();
+  if (wide(page) || ['Overview', 'Transactions', 'Income', 'More'].includes(screen)) return link.click();
   await bar.getByRole('link', {name: 'More', exact: true}).click();
   await page.getByRole('main').getByRole('link', {name: screen, exact: true}).click();
+}
+/** Opens the form for something new. For income that is done on its screen, where the person then stays. */
+export async function begin(page: Page, kind: 'Expense' | 'Work' | 'Income' = 'Expense') {
+  if (kind === 'Income' && !(await add(page, kind).count())) {
+    await goTo(page, kind);
+    await expect(title(page)).toHaveText(kind);
+  }
+  await add(page, kind).click();
 }
 /** Opens the form for a transfer, on a phone from More. */
 export async function addTransfer(page: Page, transfer = 'Transfer', more = 'More') {
@@ -140,11 +149,11 @@ export const brokenAmounts = (page: Page, codes: string[] = []) => page.evaluate
 }, codes);
 
 /** Another width can mean other tabs, or none beside a sidebar. The app draws them once it has heard of it. */
-export const drawn = (page: Page) => expect(page.locator('nav a')).toHaveCount(wide(page) ? 6 : 3);
+export const drawn = (page: Page) => expect(page.locator('nav a')).toHaveCount(wide(page) ? 7 : 4);
 /** Whether the page or the sheet in front is wider than the screen, and texts that end outside of what they stand in. */
 export const misfits = async (page: Page) => {await drawn(page); return page.evaluate(() => {
   const front = document.querySelector('dialog:modal') ?? document.body;
   const wide = [document.documentElement, front].some(node => node.scrollWidth > node.clientWidth);
-  const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .choices button, .segments span, .note, .view-strip span, .for-person, .adder, nav a, label, .summary p, .summary button, .months select, .budget-row, .primary-button')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
+  const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .choices button, .segments span, .note, .view-strip span, .for-person, .adder, nav a, label, .summary p, .summary button, .months select, .budget-row, .primary-button, .not-paid, .is-paid, .pay, .total > :not(.visually-hidden)')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
   return {wide, cut};
 })};

@@ -56,7 +56,7 @@ export function Shell({place: {id, tab}, wide, at, opener, title: name, named, o
       <div className="topbar-actions"><OfflinePill/>{actions}</div>
     </header>
     {buttons}
-    <nav aria-label={t('Main', 'หลัก')} style={{'--i': items.indexOf(current)} as CSSProperties}>
+    <nav aria-label={t('Main', 'หลัก')} style={{'--i': items.indexOf(current), '--n': items.length} as CSSProperties}>
       {items.flatMap(item => {
         const link = <a key={item} className={item === 'budgets' ? 'apart' : undefined} href={to(item)} aria-current={item !== current ? undefined : inside ? 'true' : 'page'}>
           {solid[item] ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d={solid[item]}/></svg> : <Icon name="settings"/>}<span>{t(...screens[item].label)}</span></a>;

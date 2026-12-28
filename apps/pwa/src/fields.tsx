@@ -118,17 +118,20 @@ export function AmountField({id: given, label, value, currency, exponent, first,
 }
 
 const FIRST_DAY = '2000-01-01';
-export const dayFits = (day: string): boolean => day >= FIRST_DAY && day <= localDay();
-/** A day, today at the latest. Some devices let a later one through all the same, so that is explained here. */
-export function DayField({label, value, change}: {label: string; value: string; change: (value: string) => void}) {
-  const say = useSay(), id = useId(), error = value !== '' && !dayFits(value);
+/** `last`: the latest one that can be chosen. */
+export const dayFits = (day: string, last = localDay()): boolean => day >= FIRST_DAY && day <= last;
+/** A day, today at the latest unless `last` says otherwise. Some devices let a later one through all the same, so that is explained here. */
+export function DayField({label, value, last = localDay(), change}: {label: string; value: string; last?: string; change: (value: string) => void}) {
+  const say = useSay(), id = useId(), error = value !== '' && !dayFits(value, last);
   return <div className="row field">
     <label htmlFor={id}>{label}</label>
-    <input id={id} type="date" value={value} min={FIRST_DAY} max={localDay()} required aria-invalid={error || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={event => change(event.target.value)}/>
+    <input id={id} type="date" value={value} min={FIRST_DAY} max={last} required aria-invalid={error || undefined} aria-describedby={error ? `${id}-error` : undefined} onChange={event => change(event.target.value)}/>
     {error && <p className="row-error" id={`${id}-error`} role="alert">{say('future')}</p>}
   </div>;
 }
 
+/** What was to be changed is not as it was here. */
+const OUTDATED: readonly string[] = ['version_conflict', 'budget_exists', 'already_paid', 'not_paid'];
 /** Why a change was not saved, beside the control it belongs to, with the one way on. */
 export function Trouble({saving, loadLatest}: {saving: Saving; loadLatest?: () => void}) {
   const {t} = useLanguage(), {other} = useSession();
@@ -146,6 +149,6 @@ export function Trouble({saving, loadLatest}: {saving: Saving; loadLatest?: () =
   return <div className="trouble" role="alert" ref={message}>
     <p>{problemText(problem, t)}</p>
     {problem.unknown && <button ref={button} className="secondary-button" type="button" onClick={() => void retry().then(() => returnFocus())}>{t('Try Again', 'ลองอีกครั้ง')}</button>}
-    {(problem.code === 'version_conflict' || problem.code === 'budget_exists') && !isDeleted(problem) && loadLatest && <button ref={button} className="secondary-button" type="button" onClick={() => {saving.clear(); loadLatest(); returnFocus()}}>{t('Load Latest', 'โหลดข้อมูลล่าสุด')}</button>}
+    {OUTDATED.includes(problem.code) && !isDeleted(problem) && loadLatest && <button ref={button} className="secondary-button" type="button" onClick={() => {saving.clear(); loadLatest(); returnFocus()}}>{t('Load Latest', 'โหลดข้อมูลล่าสุด')}</button>}
   </div>;
 }

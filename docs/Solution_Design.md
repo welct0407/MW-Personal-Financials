@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B8 are complete: B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B8 since 28 December 2026 (database V6), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B8 are complete; B9 (work and income, below) is built and not online yet. B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B8 since 28 December 2026 (database V6), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -83,7 +83,8 @@ Purpose and key columns only. Baht is a constant, so there is no settings table.
 | `currencies` | code, exponent |
 | `fx_rates` | currency, date, currency amount and whole-baht amount of one proportion, removed_at, version (V3, B3); source: `bot` for the Bank of Thailand, empty for typed (V6, B7) |
 | `accounts` | name, type, owner (one person, never changes), currency (never changes; archive and add again), archived_at, version |
-| `categories` | name, kind, icon (V4), archived_at |
+| `categories` | name, kind, icon (V4), work mark (V7, B9), archived_at |
+| `work_entries` | owner, work day, work category, account, amount as typed, note, its one transaction once paid, deleted_at, version (V7, B9) |
 | `category_orders` | owner, kind, ordered category ids, version: each person's own order of the categories (V5, B6) |
 | `transactions` | kind, occurred_on, category, original amount and currency and baht amount (the original, account and baht amounts live on the transaction and its entries), is_estimate, note, created by, version, voided_at |
 | `entries` | transaction, account, signed amount in account currency; one per income or expense, two per transfer |
@@ -755,6 +756,61 @@ Tests: the form sends `isEstimate: false`; the order of suggestions and the fall
 ### CI
 
 Since commit 33fff83 the browser tests run as four parallel jobs (desktop Chromium, iPhone WebKit, upright and sideways iPad), each with its own throwaway database and only its browser. A full run went from about 30 to about 11 minutes (run 52217188655: 689 passed, 27 skipped).
+
+## B9 build design
+
+Batch B9 (28 December 2026): work that is done first and paid later, and an Income page. Built, not online yet. DEV holds B8 with V6. Privacy: this repository is public, so these pages say only "work". The first work categories are data, entered into the DEV database at release by a private script outside Git, not by a migration.
+
+### Owner decisions, 28 December 2026
+
+- The batch as described below; PROD untouched.
+- "Yes, add them" for the new table and the Work group of categories on DEV, after GitHub's full check.
+
+### Work entry and its one transaction (`V7__work.sql`)
+
+Additive; owner-role guard and a 5 second lock limit; fails whole and can be repeated.
+
+- `categories.work` (boolean, default false): a work category is an income category with the mark (`categories_work_check`, `(category_id, work)` unique). It never changes (`guard_work`): archive and add again. No third kind, so `category_kind` and the B8 website, which knows two kinds, are untouched.
+- `work_entries`: `work_id`, owner, `worked_on`, category (the mark is in the foreign key, so only a work category fits), account, `original_currency`, `original_amount` (as typed), `note`, `transaction_id`, `voided_at`, version, audit columns. The API cannot delete; row security as for budgets (own through `app.person()`, write through `app.writer()`).
+- **One transaction, for life.** An entry has at most one transaction, with the entry's own id (`work_entries_transaction_check`). Paid means that transaction exists and is not deleted; nothing stores "paid". Unpaid work is in no balance, net worth, budget or Transactions list.
+- **While paid, the transaction leads.** `follow_transaction` (after update on `transactions`) copies category, currency, amount and note to the entry, moves its version, and brings a restored transaction's entry back. A deferred `check_work` refuses any saved state where they disagree (`work_entries_agree`, `_deleted_paid`, `_income`, `_transaction_kept`). So the B8 API and website, which know nothing of work, cannot break it.
+
+| Action | Work entry | Transaction |
+| --- | --- | --- |
+| Add, not paid | Row, no transaction | None |
+| Add with "Already Paid" (one command) | Row with transaction | Income, same id, dated the work day |
+| Mark as Paid | Gets the transaction | Created, dated the paid day; or the earlier one comes back with the new day, account and amounts |
+| Mark as Not Paid, or Undo | Stays | Deleted, link kept |
+| Change a paid entry | Updated | Updated in the same command |
+| Delete work | Deleted | Deleted at the same moment; Undo brings both back |
+| Delete the income on the B8 website | Becomes not paid | Deleted |
+
+The link is kept on "not paid" (the brief said unlink): an unlinked deleted income could be restored from the Deleted list and paid twice. The Deleted list leaves out a deleted transaction whose entry is still there; deleted unpaid work comes back only through Undo.
+
+### API
+
+- Commands: `work.create` (`paid` makes both rows or neither), `work.update`, `work.pay`, `work.unpay`, `work.void`, `work.restore`; `category.create` takes optional `work`. All with `for` as elsewhere, idempotent, version-checked. Refusals: 404 `not_found` (also an account or category that is not the person's, or a category that is not a work category), 409 `version_conflict`, `voided`, `already_paid`, `not_paid`, 400 for a day after tomorrow or before 2000, and the four `work_entries_*` checks as 400 `data`.
+- `GET /api/income?month=YYYY-MM` (also with `as`): `unpaid` (every unpaid entry of any month, oldest first, up to 500) and `paid` (income of that month by day, plain income included). `GET /api/categories` rows carry `work`. Transaction records also carry `workId`, `workedOn` and `workVersion`.
+- Work uses the existing entry form; the income form offers income categories without the mark.
+
+### Website
+
+- **Four tabs:** Overview, Transactions, Income, More (sidebar the same). The second button above the tabs is "Work"; "+" on the Income page adds ordinary income.
+- **Noon changeover:** for work only, the default day is the Bangkok day of twelve hours ago (`workDay()`, UTC minus 5 hours), so before noon it is still yesterday; the latest day that can be picked is the later of that and the local day. Expense and other income keep the calendar day. The paid day when marked later follows the same rule.
+- **Income page:** "Not Paid Yet" in its own amber block with its total and a "Not Paid" label on each row; below, "Paid in <month>" with checks and its total and a month control. Never by colour alone. Totals in whole baht; entries without a rate are counted in one line.
+- **Swipe:** a row swiped left shows "Paid" (88 px); a swipe past 60 % pays; it starts after 10 px sideways and mostly sideways, so scrolling never pays; reduced motion shows the action without sliding. Alternatives: the row opens the entry, which has "Mark as Paid" or "Mark as Not Paid". Mark as Paid and Not Paid are off without a connection. After paying, a message with Undo.
+- **Categories:** three parts, Expense, Work, Income; the order of Work and Income is saved as one income list, work first. "More" in the work window only above six work categories.
+- **Offline (schema 2):** a waiting work entry is stored with `schema: 2` and `operation: work.create`; the B9 website reads 1 and 2, and the B8 website counts a 2 as from a newer version and neither sends nor loses it. Expenses and income stay schema 1. Waiting income shows on Income and Transactions, waiting work only on Income, with its own row on Overview. Changing and deleting need a connection.
+- **The other person:** read only shows the page without swipe or buttons; full control acts for the other person with `for`.
+- Five new icons are in the code lists; the database needs nothing for them.
+
+### Release order and way back
+
+V7, then the B9 API, then the B9 website, then the work categories by the private script (so the B8 website never meets a category icon it does not know). The B8 website works on the B9 API (work categories show among income, unpaid work is not shown). The B8 API works on V7: one case fails with a general error instead of a clear refusal, giving a paid work income a category that is not a work category. V7 stays; no way back removes it.
+
+### Tests
+
+Database: category and entry rules, row security, each row of the table above consistent and a forced disagreement refused, B8-style changes of a linked transaction followed, unpaid work in no balance. API: each command and refusal, replay, `for`, `/api/income`, the Deleted rule, B8 requests unchanged. Browser: unpaid work on Income only, mark paid and Undo, swipe and scroll, "Already Paid", four tabs, three category parts, offline waiting, read only and full control; unit tests for `workDay` before and after noon. Results are in the change note.
 
 ## Login across the two apps
 

@@ -95,10 +95,10 @@ test('acting opens the rows of the other person and none of the super user, and 
       await refused(as(ids, client => client.query("INSERT INTO app.commands (request_id, owner_user_id, operation, payload_hash) VALUES (gen_random_uuid(), $1, 'x', 'x')", [person])), '42501', what);
     }
     const reach = await as(ids, async client => [
-      ...(await Promise.all(['transactions', 'entries', 'accounts', 'budgets', 'category_orders', 'commands', 'categories', 'fx_rates'].map(async table => (await client.query(`SELECT 1 FROM app.${table}`)).rowCount))),
+      ...(await Promise.all(['transactions', 'entries', 'accounts', 'budgets', 'category_orders', 'work_entries', 'commands', 'categories', 'fx_rates'].map(async table => (await client.query(`SELECT 1 FROM app.${table}`)).rowCount))),
       (await client.query('UPDATE app.users SET version = version + 1')).rowCount, (await client.query('UPDATE app.accounts SET version = version + 1')).rowCount, (await client.query('UPDATE app.transactions SET version = version + 1')).rowCount,
     ]);
-    assert.deepEqual(reach, Array(11).fill(0), what);
+    assert.deepEqual(reach, Array(12).fill(0), what);
   }
   // Something that is no id at all is an error. In a view it is nobody, like every other id there.
   for (const wrong of ['x', ' ', `${idaId}x`]) {
@@ -156,7 +156,7 @@ const actor = {owner: idaId, created: sueId, updated: sueId};
 /** Everything of the super user: it has to be the same after any command for somebody else. */
 const mine = async () => {
   const rows = [];
-  for (const [table, column] of [['transactions', 'owner_user_id'], ['entries', 'owner_user_id'], ['accounts', 'owner_user_id'], ['budgets', 'owner_user_id'], ['category_orders', 'owner_user_id'], ['commands', 'owner_user_id'], ['users', 'user_id']]) rows.push(...await asOwner(`SELECT to_jsonb(t) AS row FROM app.${table} t WHERE ${column} = $1 ORDER BY 1`, [sueId]));
+  for (const [table, column] of [['transactions', 'owner_user_id'], ['entries', 'owner_user_id'], ['accounts', 'owner_user_id'], ['budgets', 'owner_user_id'], ['category_orders', 'owner_user_id'], ['work_entries', 'owner_user_id'], ['commands', 'owner_user_id'], ['users', 'user_id']]) rows.push(...await asOwner(`SELECT to_jsonb(t) AS row FROM app.${table} t WHERE ${column} = $1 ORDER BY 1`, [sueId]));
   return JSON.stringify(rows);
 };
 test('with full control every change is made in the book of the other person, and says who made it', async () => {

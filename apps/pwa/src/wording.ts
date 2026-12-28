@@ -197,6 +197,7 @@ export const words = {
   offlineOverview: ['Net worth and budgets appear when you are online. You can add expenses and income now.', 'มูลค่าทรัพย์สินสุทธิและงบประมาณจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและรายรับได้'],
   offlineTransactions: ['Earlier transactions appear when you are online. You can add expenses and income now.', 'รายการก่อนหน้าจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและรายรับได้'],
   offlineBudgets: ['Budgets appear when you are online.', 'งบประมาณจะแสดงเมื่อออนไลน์'],
+  offlineIncome: ['Income appears when you are online. You can add work and income now.', 'รายรับจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มงานและรายรับได้'],
   offlineAccounts: ['Accounts and balances appear when you are online.', 'บัญชีและยอดคงเหลือจะแสดงเมื่อออนไลน์'],
   offlineHere: ['This appears when you are online.', 'ส่วนนี้จะแสดงเมื่อออนไลน์'], // any other part that cannot load: another month, Show More, Categories, Rates
   offlineSettings: ['Settings can be changed when you are online.', 'เปลี่ยนการตั้งค่าได้เมื่อออนไลน์'],
@@ -227,6 +228,7 @@ export const words = {
   deleteExpense: ['Delete Expense', 'ลบรายจ่าย'], waitingDeleted: ['Entry deleted', 'ลบรายการแล้ว'], waitingRestored: ['Entry restored', 'กู้คืนรายการแล้ว'],
   alreadySent: ['Already sent. Open it in Transactions to change it.', 'ส่งแล้ว เปิดในหน้ารายการเพื่อแก้ไข'], // it was sent while its sheet was open
 
+  alreadySentWork: ['Already sent. Open it in Income to change it.', 'ส่งแล้ว เปิดในหน้ารายรับเพื่อแก้ไข'], // the same for work
   noReplyKept: ['No reply yet. {amount} is kept on this device.', 'ยังไม่ได้รับการตอบกลับ เก็บ {amount} ไว้ในอุปกรณ์นี้แล้ว'], // saved online, but no answer came
   waitingNewer: ['Update the app to see entries waiting on this device.', 'อัปเดตแอปเพื่อดูรายการที่รออยู่ในอุปกรณ์นี้'], // storage written by a newer version
 
@@ -252,7 +254,7 @@ export const words = {
   // The tab and the title of its screen: `more`. The row for a transfer: `transfer`. Both exist.
   addGroup: ['Add', 'เพิ่ม'], // spoken name of the two buttons together
   addGroupFor: ['Add for {name}', 'เพิ่มให้ {name}'], // the same with full control
-  // Labels under the buttons: `expense` and `income`. Spoken names: `addExpense` and `addIncome`.
+  // Labels under the buttons: `expense` and `work`. Spoken names: `addExpense` and `addWork`.
   transferOffline: ['Transfers can be added when you are online.', 'เพิ่มการโอนได้เมื่อออนไลน์'], // said when one is chosen offline
   // Notes on More, offline: with a transfer, and where nothing can be changed.
   moreOffline: ['Categories and transfers are available when you are online.', 'หมวดหมู่และการโอนใช้ได้เมื่อออนไลน์'], categoriesOffline: ['Categories are available when you are online.', 'หมวดหมู่ใช้ได้เมื่อออนไลน์'],
@@ -279,6 +281,21 @@ export const words = {
   merchantNone: ['No Merchant', 'ไม่ระบุร้านค้า'], // takes it away; only when one is chosen
   merchantEmpty: ['No merchants yet. Type a name to add one.', 'ยังไม่มีร้านค้า พิมพ์ชื่อเพื่อเพิ่ม'],
   merchantFound: ['{count} merchants', 'ร้านค้า {count} แห่ง'], merchantFoundOne: ['1 merchant', 'ร้านค้า 1 แห่ง'], merchantFoundNone: ['No match', 'ไม่พบร้านค้า'], // spoken while typing
+
+  // ---------- Work and Income ----------
+  // Work is done first and paid later. The tab and the title of its screen: `income`. The button on that screen: `addIncome`.
+  work: ['Work', 'งาน'], addWork: ['Add Work', 'เพิ่มงาน'], editWork: ['Edit Work', 'แก้ไขงาน'], // `work` is also the button in the bar and the part of Categories
+  paidSwitch: ['Already Paid', 'ได้รับเงินแล้ว'], workDay: ['Work Day', 'วันที่ทำงาน'], paidOn: ['Paid On', 'วันที่ได้รับเงิน'],
+  notPaidYet: ['Not Paid Yet', 'ยังไม่ได้รับเงิน'], notPaid: ['Not Paid', 'ยังไม่ได้รับ'], // the block, and the label on each row in it
+  paidIn: ['Paid in {month}', 'ได้รับเงินในเดือน{month}'], paid: ['Paid', 'ได้รับแล้ว'], paidDay: ['Paid {day}', 'ได้รับ {day}'], // paidDay: when that was another day than the work
+  markPaid: ['Mark as Paid', 'บันทึกว่าได้รับเงินแล้ว'], markUnpaid: ['Mark as Not Paid', 'เปลี่ยนเป็นยังไม่ได้รับเงิน'],
+  markedPaid: ['Marked as paid', 'บันทึกแล้วว่าได้รับเงิน'], markedUnpaid: ['Marked as not paid', 'เปลี่ยนกลับเป็นยังไม่ได้รับเงิน'],
+  alreadyPaid: ['Already marked as paid', 'รายการนี้ได้รับเงินแล้ว'], notMarkedPaid: ['Not marked as paid', 'รายการนี้ยังไม่ได้รับเงิน'],
+  nothingUnpaid: ['Nothing waiting to be paid', 'ไม่มีงานที่รอรับเงิน'], nothingPaid: ['Nothing paid in {month}', 'ไม่มีเงินที่ได้รับในเดือน{month}'],
+  withoutRate: ['{count} without a rate. Not included.', '{count} รายการไม่มีอัตรา ไม่ได้รวม'],
+  incomeFailed: ['Unable to load income.', 'โหลดรายรับไม่ได้'],
+  noWorkCategory: ['Add a work category in Categories first.', 'เพิ่มหมวดหมู่งานในหน้าหมวดหมู่ก่อน'],
+  deleteWork: ['Delete Work', 'ลบงาน'], askWork: ['Delete this work entry?', 'ลบงานนี้ใช่ไหม'], workDeleted: ['Work deleted', 'ลบงานแล้ว'], workRestored: ['Work restored', 'กู้คืนงานแล้ว'],
 
   // ---------- Order of the categories ----------
   editList: ['Edit', 'แก้ไข'], editOrder: ['Edit order', 'แก้ไขลำดับ'], // the button, and its spoken name

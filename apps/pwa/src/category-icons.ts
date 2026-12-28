@@ -44,6 +44,12 @@ export const categoryIcons = {
   savings: 'M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1zM16 10h.01M2 8v1a2 2 0 0 0 2 2h1', // piggy-bank
   money: 'M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17M7 21l1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9M2 16l6 6M13.1 9a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0zM3 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z', // hand-coins
   other: 'M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1ZM4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1zM14 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z', // shapes
+  // The next five were drawn for this app.
+  cocktail: 'M4 7h14l-7 8zM11 15v6M7.5 21h7M8 7l-2-4M16.5 4.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM7 10.4h8',
+  bed: 'M3 11v10M3 18h18M21 21v-4a3 3 0 0 0-3-3H3M6 14v-1.5a1.5 1.5 0 0 1 1.5-1.5H10a1.5 1.5 0 0 1 1.5 1.5V14M17 10.2l-3-2.9a1.9 1.9 0 0 1 3-2.3 1.9 1.9 0 0 1 3 2.3z',
+  door: 'M13 21V4.5a1.5 1.5 0 0 0-1.5-1.5h-6A1.5 1.5 0 0 0 4 4.5V21M2.5 21H15M10 12v.5M16.5 12H22M19.5 9.5L22 12l-2.5 2.5',
+  envelope: 'M4.5 8h15a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-15a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM12 17l-2.6-2.5a1.6 1.6 0 0 1 2.6-2 1.6 1.6 0 0 1 2.6 2zM6 4.5h12',
+  'calendar-heart': 'M5.5 5h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5zM3 10h18M8 3v4M16 3v4M12 18.5l-2.6-2.5a1.6 1.6 0 0 1 2.6-2 1.6 1.6 0 0 1 2.6 2z',
 } as const;
 // Not to choose from and never stored: a category without an icon, and rows without a category.
 export const rowIcons = {
@@ -55,12 +61,13 @@ export const rowIcons = {
 } as const;
 export type CategoryIcon = keyof typeof categoryIcons;
 
-/** The icons to choose from, in groups. The keys are what the database stores (lower-case letters only); never rename one. */
+/** The icons to choose from, in groups. The keys are what the database stores (lower-case letters and hyphens only); never rename one. */
 export const iconGroups: readonly {label: Label; icons: Partial<Record<CategoryIcon, Label>>}[] = [
   {label: ['Food and Shopping', 'อาหารและของใช้'], icons: {
     meal: ['Meals', 'อาหาร'],
     groceries: ['Groceries', 'ของใช้ในบ้าน'],
     coffee: ['Coffee', 'กาแฟ'],
+    cocktail: ['Cocktail', 'ค็อกเทล'],
     shopping: ['Shopping', 'ช้อปปิ้ง'],
     clothes: ['Clothes', 'เสื้อผ้า'],
     hair: ['Hair', 'ตัดผม'],
@@ -73,6 +80,8 @@ export const iconGroups: readonly {label: Label; icons: Partial<Record<CategoryI
     internet: ['Internet', 'อินเทอร์เน็ต'],
     furniture: ['Furniture', 'เฟอร์นิเจอร์'],
     repairs: ['Repairs', 'ซ่อมแซม'],
+    bed: ['Bed', 'เตียง'],
+    door: ['Door', 'ประตู'],
   }},
   {label: ['Getting Around', 'การเดินทาง'], icons: {
     transport: ['Transport', 'ขนส่ง'],
@@ -95,6 +104,7 @@ export const iconGroups: readonly {label: Label; icons: Partial<Record<CategoryI
     games: ['Games', 'เกม'],
     party: ['Celebrations', 'งานฉลอง'],
     donation: ['Giving', 'บริจาค'],
+    'calendar-heart': ['Calendar', 'ปฏิทิน'],
   }},
   {label: ['Money', 'การเงิน'], icons: {
     insurance: ['Insurance', 'ประกัน'],
@@ -106,5 +116,6 @@ export const iconGroups: readonly {label: Label; icons: Partial<Record<CategoryI
     savings: ['Savings', 'เงินออม'],
     money: ['Money Received', 'เงินที่ได้รับ'],
     other: ['Other', 'อื่น ๆ'],
+    envelope: ['Envelope', 'ซอง'],
   }},
 ];

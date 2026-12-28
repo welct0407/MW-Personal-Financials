@@ -1,10 +1,12 @@
-import type {Account, Category, Change, Command, Currency, Kind, Merchant, Order, Rate, RateHint, Transaction} from './records.ts';
+import type {Account, Category, Change, Command, Currency, Kind, Merchant, Order, Rate, RateHint, Transaction, Work} from './records.ts';
 
 /* What this app keeps on the device: what the forms for expenses and income need, and those that are still to be sent. Nothing else. */
 
 export const SCHEMA = 1;
+/** Of work that waits. A version of the app from before it neither sends such an entry nor loses it, and says that there is one. */
+export const WORK_SCHEMA = 2;
 /** What can wait here until there is a connection. A transfer cannot. */
-export const canWait = (kind: string): kind is Kind => kind === 'expense' || kind === 'income';
+export const canWait = (kind: string): boolean => kind === 'expense' || kind === 'income' || kind === 'work';
 /** An answer to what the last exchange between two currencies was. */
 export type Pair = {from: string; to: string} & RateHint;
 /** What those forms need without a connection. One person's at a time, and never a balance or what something is worth. */
@@ -17,14 +19,16 @@ export type FormRecord = {
   rates: (Pick<Rate, 'currency' | 'rateOn' | 'currencyAmount' | 'bahtAmount'> & Partial<Pick<Rate, 'source'>>)[];
   pairs: Pair[];
   /* Not in a record from before they came. They have no number of their own, so an earlier version still reads the rest. */
-  defaultAccountId?: string | null; merchants?: Merchant[]; order?: Partial<Order>; incomeCategories?: FormRecord['categories'];
+  defaultAccountId?: string | null; merchants?: Merchant[]; order?: Partial<Order>; incomeCategories?: (FormRecord['categories'][number] & {/** Left out when it is not. */ work?: true})[];
 };
 /**
- * An expense or income on its way. `waiting`: no try has started. `maybe`: one has, and what became of it is not known, so nothing
+ * An expense, income or work on its way. `waiting`: no try has started. `maybe`: one has, and what became of it is not known, so nothing
  * about it may change. `refused`: the API said no, so nothing was saved.
  */
 export type Waiting = {
   transactionId: string; uid: string; schema: number; requestId: string; seq: number; typedAt: string;
+  /** What it asks for. Without one it is a transaction. Work has its own id as `transactionId` here. */
+  operation?: 'work.create';
   /** Exactly what is sent. */
   data: Change['data'];
   /** Names it even when the account or the category is no longer known here. */
@@ -43,18 +47,23 @@ export class DeviceProblem extends Error {
   constructor(code: DeviceProblem['code'], cause?: unknown) {super(code, {cause}); this.code = code}
 }
 
+export const isWaitingWork = ({operation}: Pick<Waiting, 'operation'>): boolean => operation === 'work.create';
+/** Work that is not paid changes no figure, whether it was sent or not. */
+export const isUnpaid = ({operation, data}: Pick<Waiting, 'operation' | 'data'>): boolean => operation === 'work.create' && data.paid !== true;
+export const isIncome = (entry: Pick<Waiting, 'operation' | 'data'>) => isWaitingWork(entry) || entry.data.kind === 'income';
+const dayOf = ({occurredOn, workedOn}: Change['data']) => String(occurredOn ?? workedOn);
 /** The entry as a transaction, to be shown and opened like one. */
-export const asTransaction = ({transactionId, data, typedAt}: Waiting, ownerUserId: string): Transaction => ({
-  transactionId, kind: data.kind === 'income' ? 'income' : 'expense', ownerUserId, counterpartyUserId: null, occurredOn: String(data.occurredOn), categoryId: String(data.categoryId), originalCurrency: String(data.originalCurrency), originalAmount: Number(data.originalAmount),
-  bahtAmount: data.bahtAmount === null ? null : Number(data.bahtAmount), isEstimate: data.isEstimate === true, merchant: data.merchant ? String(data.merchant) : null, note: data.note === null ? null : String(data.note), voidedAt: null, version: 0, createdAt: typedAt, enteredBy: null, changedBy: null,
-  entries: [{lineNo: 1, accountId: String(data.accountId), amount: (data.kind === 'income' ? 1 : -1) * Number(data.accountAmount)}],
+export const asTransaction = ({transactionId, operation, data, typedAt}: Waiting, ownerUserId: string): Transaction => ({
+  transactionId, kind: isIncome({operation, data}) ? 'income' : 'expense', ownerUserId, counterpartyUserId: null, occurredOn: dayOf(data), categoryId: String(data.categoryId), originalCurrency: String(data.originalCurrency), originalAmount: Number(data.originalAmount),
+  bahtAmount: data.bahtAmount == null ? null : Number(data.bahtAmount), isEstimate: data.isEstimate === true, merchant: data.merchant ? String(data.merchant) : null, note: data.note == null ? null : String(data.note), voidedAt: null, version: 0, createdAt: typedAt, enteredBy: null, changedBy: null,
+  entries: [{lineNo: 1, accountId: String(data.accountId), amount: (isIncome({operation, data}) ? 1 : -1) * Number(data.accountAmount ?? 0)}],
 });
 
 /* ---------- What may happen to an entry. Each step looks at what is there first, and leaves it alone if that is not what it expects. ---------- */
 
 const mine = ({waiting}: Kept, uid: string) => waiting.filter(entry => entry.uid === uid);
 /** Of this version, so one that a newer version wrote is neither shown nor sent, and never lost. */
-const known = (kept: Kept, uid: string) => mine(kept, uid).filter(({schema}) => schema === SCHEMA).sort((a, b) => a.seq - b.seq);
+const known = (kept: Kept, uid: string) => mine(kept, uid).filter(({schema}) => schema === SCHEMA || schema === WORK_SCHEMA).sort((a, b) => a.seq - b.seq);
 const found = (kept: Kept, uid: string, transactionId: string) => known(kept, uid).find(entry => entry.transactionId === transactionId);
 const isLocked = ({state}: Waiting) => state === 'maybe';
 const same = (a: Waiting, b: Waiting) => a.requestId === b.requestId && JSON.stringify(a.data) === JSON.stringify(b.data);
@@ -62,11 +71,11 @@ const same = (a: Waiting, b: Waiting) => a.requestId === b.requestId && JSON.str
 /** The person's entries in the order they were typed, and how many there are that only a newer version understands. */
 export const listWaiting = (device: Device, uid: string) => device.change(kept => {const entries = known(kept, uid); return {result: {entries, newer: mine(kept, uid).length - entries.length}}});
 
-export type Typed = Pick<Waiting, 'transactionId' | 'requestId' | 'data' | 'labels'>;
+export type Typed = Pick<Waiting, 'transactionId' | 'requestId' | 'operation' | 'data' | 'labels'>;
 /** Keeps a new one: `maybe` when a try has left the device, `waiting` when none has. */
 export const keepEntry = (device: Device, uid: string, typed: Typed, state: 'waiting' | 'maybe', typedAt = new Date().toISOString()) => device.change<void>(({waiting}) =>
   waiting.some(({transactionId}) => transactionId === typed.transactionId) ? {result: undefined}
-    : {put: [{...typed, uid, schema: SCHEMA, state, problem: null, typedAt, seq: Math.max(0, ...waiting.map(({seq}) => seq)) + 1}], result: undefined});
+    : {put: [{...typed, uid, schema: isWaitingWork(typed) ? WORK_SCHEMA : SCHEMA, state, problem: null, typedAt, seq: Math.max(0, ...waiting.map(({seq}) => seq)) + 1}], result: undefined});
 /** A try starts. Null when there is nothing to try, or when `held` says that the person has it open. */
 export const beginTry = (device: Device, uid: string, transactionId: string, held: (transactionId: string) => boolean = () => false) => device.change<Waiting | null>(kept => {
   const entry = found(kept, uid, transactionId);
@@ -95,7 +104,7 @@ export const editEntry = (device: Device, before: Waiting, {data, labels}: Pick<
   if (!entry) return {result: {done: null, why: 'gone', entry: null}};
   if (isLocked(entry)) return {result: {done: null, why: 'locked', entry}};
   if (!same(entry, before)) return {result: {done: null, why: 'changed', entry}};
-  const edited: Waiting = {...entry, data: {...data, transactionId: entry.transactionId}, labels, state: 'waiting', problem: null, requestId: entry.state === 'refused' ? crypto.randomUUID() : entry.requestId};
+  const edited: Waiting = {...entry, data: {...data, [isWaitingWork(entry) ? 'workId' : 'transactionId']: entry.transactionId}, labels, state: 'waiting', problem: null, requestId: entry.state === 'refused' ? crypto.randomUUID() : entry.requestId};
   return {put: [edited], result: {done: edited}};
 });
 /** Deletes an entry as it is now, and gives it back for Undo. */
@@ -128,7 +137,7 @@ type FormSource = {
 /** Written field by field, so nothing else that the app knows ever comes along. */
 export function formRecord(uid: string, {user, accounts, categories, currencies, rates, merchants, order}: FormSource, before: FormRecord | null, savedAt = new Date().toISOString()): FormRecord {
   const earlier = before?.uid === uid && before.schema === SCHEMA ? before : null, names = merchants?.map(item => ({name: item.name, lastOn: item.lastOn, count: item.count, categories: item.categories.map(({categoryId, count}) => ({categoryId, count}))})) ?? earlier?.merchants;
-  const of = (kind: Kind): FormRecord['categories'] => categories.filter(item => !item.archivedAt && item.kind === kind).map(item => ({categoryId: item.categoryId, nameEn: item.nameEn, nameTh: item.nameTh, icon: item.icon, sortOrder: item.sortOrder, recentCount: item.recentCount ?? 0}));
+  const of = (kind: Kind) => categories.filter(item => !item.archivedAt && item.kind === kind).map(item => ({categoryId: item.categoryId, nameEn: item.nameEn, nameTh: item.nameTh, icon: item.icon, sortOrder: item.sortOrder, recentCount: item.recentCount ?? 0, ...(item.work && {work: true as const})}));
   return {
     uid, schema: SCHEMA, savedAt,
     person: {userId: user.userId, defaultCurrency: user.defaultCurrency, language: user.language},
@@ -155,8 +164,9 @@ export function withPair(pairs: readonly Pair[], {from, to, fromAmount, toAmount
 export const keepPair = (device: Device, uid: string, pair: Pair) => device.change<void>(({form}) => form?.uid === uid && form.schema === SCHEMA ? {form: {...form, pairs: withPair(form.pairs, pair)}, result: undefined} : {result: undefined});
 /** The last exchange up to a day as far as this device knows: from earlier answers and from what waits. A real one comes first, as at the API. */
 export function hintFrom(pairs: readonly Pair[], entries: readonly Waiting[], from: string, to: string, on: string): RateHint | null {
-  const typed = entries.flatMap(({data, labels: {currency}}): Pair[] => {
-    const occurredOn = String(data.occurredOn), charged = Number(data.accountAmount), pair = (first: string, fromAmount: number, second: string, toAmount: number, isReal: boolean) => ({from: first, fromAmount, to: second, toAmount, occurredOn, isReal});
+  const typed = entries.flatMap(({operation, data, labels: {currency}}): Pair[] => {
+    if (isUnpaid({operation, data})) return [];
+    const occurredOn = dayOf(data), charged = Number(data.accountAmount), pair = (first: string, fromAmount: number, second: string, toAmount: number, isReal: boolean) => ({from: first, fromAmount, to: second, toAmount, occurredOn, isReal});
     return [...(data.originalCurrency !== currency ? [pair(String(data.originalCurrency), Number(data.originalAmount), currency, charged, !data.isEstimate)] : []), ...(currency !== 'THB' && Number(data.bahtAmount) > 0 ? [pair(currency, charged, 'THB', Number(data.bahtAmount), false)] : [])];
   }).reverse();
   const both = [...typed, ...pairs].flatMap(pair => [pair, {...pair, from: pair.to, to: pair.from, fromAmount: pair.toAmount, toAmount: pair.fromAmount}]);
@@ -172,11 +182,11 @@ type Sending = {
   device: Device; uid: string;
   /** Entries that the person has open in this tab. */ held: (transactionId: string) => boolean;
   /** Fetched before anything is written down: without one, nothing has left the device. */ token: () => Promise<string>;
-  send: (command: Command, token: string) => Promise<Transaction>;
+  send: (command: Command, token: string) => Promise<Transaction | Work>;
   /** Null when what was thrown is not about the request. */ problemOf: (error: unknown) => Refusal | null;
   /** Something changed in the list. The entry that is on its way, or none. */ told: (sending: string | null) => void;
 };
-export type Run = {saved: Transaction[]; refused: number; /** It ended before everything had been tried. */ stopped: boolean};
+export type Run = {saved: (Transaction | Work)[]; refused: number; /** It ended before everything had been tried. */ stopped: boolean};
 const FOR_GOOD = [400, 404, 409, 413, 415];
 /** Sends what waits, in the order it was typed and one at a time. The same request is sent every time, so it is saved once. */
 export async function sendWaiting({device, uid, held, token, send, problemOf, told}: Sending): Promise<Run> {
@@ -190,7 +200,7 @@ export async function sendWaiting({device, uid, held, token, send, problemOf, to
       if (!entry) continue;
       told(entry.transactionId);
       try {
-        const record = await send({requestId: entry.requestId, operation: 'transaction.create', data: entry.data}, pass);
+        const record = await send({requestId: entry.requestId, operation: entry.operation ?? 'transaction.create', data: entry.data}, pass);
         await settleTry(device, entry);
         run.saved.push(record);
       } catch (error) {

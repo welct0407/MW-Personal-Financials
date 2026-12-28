@@ -477,6 +477,8 @@ test('back from a category the person is at its row again, once the figures are 
   await seen('Entertainment');
   // Once only: another month starts at the top, and whoever has gone on is not called back.
   await page.getByRole('button', {name: 'Next Month'}).press('Enter');
+  // The line of the last month reads the same, so first it has to be the next one.
+  await expect(page.getByLabel('Month', {exact: true})).toHaveValue(month(1));
   await expect(page.locator('.months [role=status]')).toHaveText(/ Left$/);
   await expect(page.getByRole('button', {name: 'Next Month'})).toBeFocused();
   // A tap leaves no focus on a button in Safari.
@@ -564,7 +566,7 @@ test('an icon is chosen for a category and seen wherever the category is', async
   await page.getByRole('button', {name: 'Add Category'}).click();
   await sheet(page).getByLabel('English Name').fill(pets);
   await expect(sheet(page)).toContainText('Not Chosen');
-  await expect(sheet(page).getByRole('group', {name: 'Icon'}).getByRole('radio')).toHaveCount(40);
+  await expect(sheet(page).getByRole('group', {name: 'Icon'}).getByRole('radio')).toHaveCount(45);
   await tap(sheet(page).getByRole('radio', {name: 'Pet', exact: true}));
   await expect(sheet(page).locator('.row-value')).toHaveText('Pet');
   await saveAll(page);
@@ -646,7 +648,7 @@ test('the month of the other person is for reading only', async ({page}) => {
   await expect(title(page)).toHaveText('Overview');
   const worth = page.locator('.summary').first(), nothing = async () => {
     await expect(page.locator('main button, main [role=switch]').filter({hasNotText: /^$/})).toHaveCount(0);
-    await expect(page.locator('body')).not.toContainText(/Edit Budget|Set Budget|Add \w+ Rate|777|1,234|456/);
+    await expect(page.locator('body')).not.toContainText(/Edit Budget|Set Budget|Add \w+ Rate|777 T|1,234|456 T/);
   };
   await expect(worth).toContainText('3,700 THB');
   await expect(worth).toContainText('Incomplete');

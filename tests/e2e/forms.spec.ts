@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addTransfer, done, goTo, open, openWallet, press, remove, row, sheet, status, tap, title} from './ledger.ts';
+import {add, addTransfer, begin, done, goTo, open, openWallet, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, expect, type Person, test, unique} from './people.ts';
 import {seed} from './seed.ts';
 import {kept, today, waits, wire} from './wire.ts';
@@ -24,8 +24,8 @@ const three = (person: Person) => seed(person, async at => {const Alpha = await 
 const enter = async (page: Page, name: string) => {await goTo(page, 'Accounts'); await row(page, name).getByRole('link').click(); await expect(title(page)).toHaveText(name)};
 /** Each form for something new starts with this account. */
 async function starts(page: Page, name: string) {
-  for (const kind of ['Expense', 'Income'] as const) {
-    await add(page, kind).click();
+  for (const kind of ['Expense', 'Work', 'Income'] as const) {
+    await begin(page, kind);
     await expect(chosenAccount(page)).toHaveText(`${name} · THB`);
     await press(page, 'Cancel');
     await done(page);
@@ -245,7 +245,7 @@ test('a merchant is typed once, offered for its category the next time, found by
   await done(page);
   expect(await details(person)).toEqual([['Blue Door', null], ['Blue Door', null], [null, null]]);
   // Only an expense has one.
-  await add(page, 'Income').click();
+  await begin(page, 'Income');
   await expect(sheet(page)).toBeVisible();
   await expect(merchant(page)).toHaveCount(0);
 });
@@ -337,7 +337,7 @@ test('a category behind More stands on the form once it is chosen, and stays cho
   await expect(more).toBeVisible();
   // Income has few enough for all of them.
   await press(page, 'Cancel');
-  await add(page, 'Income').click();
+  await begin(page, 'Income');
   await expect(sheet(page).getByRole('radio', {name: 'Salary'})).toBeVisible();
   await expect(sheet(page).getByRole('switch')).toHaveCount(0);
 });
@@ -360,7 +360,7 @@ test('a saved refund is opened, changed and deleted, and nothing offers a new on
   await page.getByRole('button', {name: 'Undo'}).click();
   await expect(row(page, 'Refund')).toContainText('+45 THB');
   for (const kind of ['Expense', 'Income'] as const) {
-    await add(page, kind).click();
+    await begin(page, kind);
     await expect(sheet(page)).toBeVisible();
     await expect(sheet(page)).not.toContainText('Refund');
     await press(page, 'Cancel');
@@ -400,11 +400,11 @@ test('without a connection an expense keeps its new merchant and its lines, is o
 });
 
 test('a second tap at once leaves the form as it opened: the amount can be typed, and nothing else was chosen', async ({page, person, isMobile}) => {
-  await seed(person, async at => {await at.account('Alpha'); await at.account('Beta')});
+  await seed(person, async at => {await at.account('Alpha'); await at.account('Beta'); await at.category(unique('Work one'), {work: true})});
   await open(page, person, 'overview');
-  for (const [width, height] of [[320, 690], [440, 956], [820, 1106], [1180, 746]]) for (const kind of ['Expense', 'Income'] as const) {
+  for (const [width, height] of [[320, 690], [440, 956], [820, 1106], [1180, 746]]) for (const kind of ['Expense', 'Work'] as const) {
     await page.setViewportSize({width, height});
-    await expect(page.locator('nav a')).toHaveCount(width > 1050 ? 6 : 3);
+    await expect(page.locator('nav a')).toHaveCount(width > 1050 ? 7 : 4);
     const button = await add(page, kind).boundingBox();
     if (!button) throw new Error('No button');
     const x = button.x + button.width / 2, y = button.y + button.height / 2, where = `${kind}, ${width} px`;

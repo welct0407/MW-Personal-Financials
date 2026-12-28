@@ -4,7 +4,7 @@ import {invalid, Refusal} from '../lib/refusal.ts';
 import {isCurrency, isDate, isMonth, isRateDay, isUuid} from './formats.ts';
 import {ICONS} from './icons.ts';
 import {USER_COLUMNS, type User} from './people.ts';
-import {ACCOUNT_COLUMNS, BUDGET_COLUMNS, CATEGORY_COLUMNS, DEFAULT_ACCOUNT, RATE_COLUMNS, TRANSACTION_COLUMNS, VIEWED_COLUMNS} from './reads.ts';
+import {ACCOUNT_COLUMNS, BUDGET_COLUMNS, CATEGORY_COLUMNS, DEFAULT_ACCOUNT, RATE_COLUMNS, TRANSACTION_COLUMNS, VIEWED_COLUMNS, WORK_COLUMNS} from './reads.ts';
 
 type Values = Record<string, unknown>;
 type Parse = (value: unknown, field: string) => unknown;
@@ -56,6 +56,7 @@ const CATEGORIES: Table = {name: 'app.categories', id: 'category_id', columns: C
 const RATES: Table = {name: 'app.fx_rates', id: 'rate_id', columns: RATE_COLUMNS};
 const BUDGETS: Table = {name: 'app.budgets', id: 'budget_id', columns: BUDGET_COLUMNS};
 const TRANSACTIONS: Table = {name: 'app.transactions', id: 'transaction_id', columns: TRANSACTION_COLUMNS};
+const WORK: Table = {name: 'app.work_entries', id: 'work_id', columns: WORK_COLUMNS};
 
 const find = async (client: Client, table: Table, id: unknown): Promise<Values | undefined> =>
   (await client.query(`SELECT ${table.columns} FROM ${table.name} WHERE ${table.id} = $1 AND ${table.kept ?? 'true'}`, [id])).rows[0];
@@ -192,7 +193,8 @@ async function updateTransaction(change: Change): Promise<Values> {
  */
 async function confirmTransaction(change: Change): Promise<Values> {
   await openForChange(change);
-  return update(change, TRANSACTIONS, change.data.transactionId, 'is_estimate = $3, updated_by = $4', [!change.data.confirmed, change.by]);
+  await update(change, TRANSACTIONS, change.data.transactionId, 'is_estimate = $3, updated_by = $4', [!change.data.confirmed, change.by]);
+  return await find(change.client, TRANSACTIONS, change.data.transactionId) as Values;
 }
 /** A rate, held until the change is saved, so that nobody else removes it in between. */
 async function holdRate({client, data}: Change): Promise<Values> {
@@ -207,11 +209,131 @@ const setVoided = (set: string): Operation => ({
     await mustBeOwn(change.client, change.user, change.data.transactionId);
     const changed = await update(change, TRANSACTIONS, change.data.transactionId, `${set}, updated_by = $3`, [change.by]);
     await holdAccounts(change.client, changed.entries as Entry[]);
-    return changed;
+    // The work that it pays follows only once it is changed, so its version is read after that.
+    return await find(change.client, TRANSACTIONS, change.data.transactionId) as Values;
   },
 });
 
+/* ---------- Work. Once paid it has an income transaction with its own id, for as long as it lives; see V7. ---------- */
+
+const workDetails = {categoryId: uuid, workedOn: rateDay, accountId: uuid, originalCurrency: currency, originalAmount: integer(1), note};
+/** What the account gets, and the value in baht. They are only there with the payment. */
+const paidAmounts = {accountAmount: optional(integer(1)), bahtAmount: optional(integer(0))};
+/** With the payment, while there is one. */
+async function findWork(client: Client, workId: unknown): Promise<Values | undefined> {
+  const work = await find(client, WORK, workId);
+  return work && {...work, transaction: work.paidOn === null ? null : await find(client, TRANSACTIONS, workId)};
+}
+/**
+ * The person's work at the version they were looking at, held until the change is saved. The payment is held before it,
+ * because whoever changes a payment comes to its work after that, too.
+ */
+async function openWork({client, data: {workId}, expectedVersion}: Change, deletedToo = false): Promise<Values & {transaction: Values | null}> {
+  await client.query('SELECT 1 FROM app.transactions WHERE transaction_id = $1 AND owner_user_id = app.writer() FOR NO KEY UPDATE', [workId]);
+  await client.query('SELECT 1 FROM app.work_entries WHERE work_id = $1 FOR NO KEY UPDATE', [workId]);
+  const current = await findWork(client, workId) as Values & {transaction: Values | null} | undefined;
+  if (!current) throw new Refusal(404, 'not_found');
+  if (current.version !== expectedVersion) throw new Refusal(409, 'version_conflict', {current});
+  if (current.voidedAt && !deletedToo) throw new Refusal(409, 'voided', {current});
+  return current;
+}
+/** Changes the work itself. That comes before its payment, which moves the version once more. */
+const setWork = ({client, by, data}: Change, set: string, values: unknown[] = []) => client.query(`UPDATE app.work_entries SET version = version + 1, updated_by = $2, ${set} WHERE work_id = $1`, [data.workId, by, ...values]);
+/** Deletes the payment, or brings it back as it was. */
+async function setPayment({client, by, data}: Change, set: string): Promise<void> {
+  await client.query(`UPDATE app.transactions SET version = version + 1, updated_by = $2, ${set} WHERE transaction_id = $1`, [data.workId, by]);
+  await holdAccounts(client, (await client.query('SELECT account_id AS "accountId" FROM app.entries WHERE transaction_id = $1', [data.workId])).rows);
+}
+/** The payment of this work with everything in it. `paid` are all fields of an income. */
+async function savePayment({client, by}: Change, paid: Values): Promise<void> {
+  checkFields('income', paid);
+  const [line] = linesOf('income', paid), {rows: before} = await client.query('SELECT account_id AS "accountId" FROM app.entries WHERE transaction_id = $1', [paid.transactionId]);
+  await holdAccounts(client, [line, ...before]);
+  await client.query(`UPDATE app.transactions SET version = version + 1, voided_at = NULL, updated_by = $2, occurred_on = $3, category_id = $4, original_currency = $5, original_amount = $6, baht_amount = $7, is_estimate = $8, note = $9 WHERE transaction_id = $1`, [paid.transactionId, by, ...parentValues(paid)]);
+  await client.query('UPDATE app.entries SET account_id = $2, amount = $3 WHERE transaction_id = $1 AND (account_id, amount) IS DISTINCT FROM ($2::uuid, $3::bigint)', [paid.transactionId, line.accountId, line.amount]);
+}
+/** The fields of the payment: what the work brings, where it went and when. */
+const paymentOf = (work: Values, {accountId, accountAmount, bahtAmount}: Values, occurredOn: unknown): Values => ({
+  transactionId: work.workId, kind: 'income', occurredOn, accountId, note: work.note, categoryId: work.categoryId, originalCurrency: work.originalCurrency, originalAmount: work.originalAmount, accountAmount, bahtAmount, isEstimate: false,
+});
+/** Which fields belong to a payment that is there, or is not. */
+function checkPayment(data: Values, fields: string[], paid: boolean): void {
+  const wrong = fields.find(field => (data[field] !== undefined) !== paid);
+  if (wrong) throw invalid(wrong);
+}
+const readWork = async ({client, data}: Change) => await findWork(client, data.workId) as Values;
+
+const WORK_OPERATIONS: Record<string, Operation> = {
+  'work.create': {
+    fields: {workId: uuid, ...workDetails, paid: flag, ...paidAmounts}, creates: true,
+    run: async change => {
+      const {client, user, by, data} = change;
+      checkPayment(data, ['accountAmount', 'bahtAmount'], data.paid === true);
+      // Money for work that is paid already came on the day of the work.
+      if (data.paid) await createTransaction({...change, data: paymentOf(data, data, data.workedOn)});
+      await client.query('INSERT INTO app.work_entries (work_id, owner_user_id, worked_on, category_id, account_id, original_currency, original_amount, note, transaction_id, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)',
+        [data.workId, user.userId, data.workedOn, data.categoryId, data.accountId, data.originalCurrency, data.originalAmount, data.note, data.paid ? data.workId : null, by]);
+      return readWork(change);
+    },
+  },
+  'work.update': {
+    fields: {workId: uuid, ...workDetails, paidOn: optional(rateDay), ...paidAmounts},
+    run: async change => {
+      const {data} = change, {transaction} = await openWork(change);
+      checkPayment(data, ['paidOn', 'accountAmount', 'bahtAmount'], transaction !== null);
+      await setWork(change, 'worked_on = $3, category_id = $4, account_id = $5, original_currency = $6, original_amount = $7, note = $8', [data.workedOn, data.categoryId, data.accountId, data.originalCurrency, data.originalAmount, data.note]);
+      if (transaction) await savePayment(change, paymentOf(data, data, data.paidOn));
+      return readWork(change);
+    },
+  },
+  'work.pay': {
+    fields: {workId: uuid, paidOn: rateDay, accountId: uuid, accountAmount: integer(1), bahtAmount: integer(0)},
+    run: async change => {
+      const {client, data} = change, current = await openWork(change), payment = paymentOf(current, data, data.paidOn);
+      if (current.transaction) throw new Refusal(409, 'already_paid', {current});
+      // One that was paid before gets the same payment back, so that no second one can ever be there.
+      const {rows: [{before}]} = await client.query('SELECT transaction_id IS NOT NULL AS before FROM app.work_entries WHERE work_id = $1', [data.workId]);
+      if (!before) await createTransaction({...change, data: payment});
+      await setWork(change, 'account_id = $3, transaction_id = work_id', [data.accountId]);
+      if (before) await savePayment(change, payment);
+      return readWork(change);
+    },
+  },
+  'work.unpay': {
+    fields: {workId: uuid},
+    run: async change => {
+      const current = await openWork(change);
+      if (!current.transaction) throw new Refusal(409, 'not_paid', {current});
+      await setWork(change, 'account_id = $3', [current.accountId]);
+      await setPayment(change, 'voided_at = now()');
+      return readWork(change);
+    },
+  },
+  'work.void': {
+    fields: {workId: uuid},
+    run: async change => {
+      const {transaction} = await openWork(change);
+      await setWork(change, 'voided_at = now()');
+      if (transaction) await setPayment(change, 'voided_at = now()');
+      return readWork(change);
+    },
+  },
+  'work.restore': {
+    fields: {workId: uuid},
+    run: async change => {
+      const {client, data} = change;
+      await openWork(change, true);
+      // Deleted in one go, they come back in one go. A payment that was gone before that stays so.
+      const {rowCount: together} = await client.query('SELECT 1 FROM app.work_entries w JOIN app.transactions t ON t.transaction_id = w.transaction_id WHERE w.work_id = $1 AND t.voided_at = w.voided_at', [data.workId]);
+      await setWork(change, 'voided_at = NULL');
+      if (together) await setPayment(change, 'voided_at = NULL');
+      return readWork(change);
+    },
+  },
+};
+
 const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
+  ...WORK_OPERATIONS,
   'settings.update': {
     // Null for no default account.
     fields: {defaultCurrency: optional(currency), language: optional(oneOf('en', 'th')), defaultAccountId: optional(orNull(uuid))}, own: ['language'],
@@ -241,11 +363,12 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
   'account.archive': putAway(ACCOUNTS, 'accountId'),
   'account.restore': bringBack(ACCOUNTS, 'accountId'),
   'category.create': {
-    fields: {categoryId: uuid, kind: oneOf('income', 'expense'), nameEn: optional(categoryName), nameTh: optional(categoryName), icon}, creates: true,
+    // Only an income category can be one for work, and it stays what it is. An app that knows of no work does not say so.
+    fields: {categoryId: uuid, kind: oneOf('income', 'expense'), nameEn: optional(categoryName), nameTh: optional(categoryName), icon, work: optional(flag)}, creates: true,
     run: async ({client, by, data}) => {
       needsName(data);
-      return (await client.query(`INSERT INTO app.categories (category_id, kind, name_en, name_th, icon, created_by, updated_by) VALUES ($1, $2, $3, $4, coalesce($5, ''), $6, $6) RETURNING ${CATEGORY_COLUMNS}`,
-        [data.categoryId, data.kind, data.nameEn, data.nameTh, data.icon, by])).rows[0];
+      return (await client.query(`INSERT INTO app.categories (category_id, kind, name_en, name_th, icon, work, created_by, updated_by) VALUES ($1, $2, $3, $4, coalesce($5, ''), coalesce($7, false), $6, $6) RETURNING ${CATEGORY_COLUMNS}`,
+        [data.categoryId, data.kind, data.nameEn, data.nameTh, data.icon, by, data.work])).rows[0];
     },
   },
   // Both names are always sent (null clears one), so leaving one out can never erase it by accident.
@@ -329,6 +452,7 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   categories_pkey: () => invalid('categoryId'),
   accounts_currency_fkey: () => invalid('currency'),
   categories_icon_check: () => invalid('icon'),
+  categories_work_check: () => invalid('work'),
   budgets_month_key: () => new Refusal(409, 'budget_exists', {field: 'month'}),
   budgets_pkey: () => invalid('budgetId'),
   budgets_category_fkey: () => invalid('categoryId'),
@@ -355,6 +479,15 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   transactions_amounts: () => invalid('accountAmount'),
   transactions_baht_amount: () => invalid('bahtAmount'),
   transactions_estimate: () => invalid('isEstimate'),
+  work_entries_pkey: () => invalid('workId'),
+  work_entries_category_fkey: () => new Refusal(404, 'not_found', {field: 'categoryId'}),
+  work_entries_account_fkey: () => new Refusal(404, 'not_found', {field: 'accountId'}),
+  work_entries_currency_fkey: () => invalid('originalCurrency'),
+  // A safety net: work and its payment always say the same. See check_work in V7.
+  work_entries_agree: () => invalid('data'),
+  work_entries_deleted_paid: () => invalid('data'),
+  work_entries_income: () => invalid('data'),
+  work_entries_transaction_kept: () => invalid('data'),
 }));
 
 /** The person that a super user works as. The database says who that is; anything it does not allow is a person who does not exist. */

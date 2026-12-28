@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {Account, Category, Command, Rate, Transaction} from '../../apps/pwa/src/records.ts';
-import {beginTry, countPerson, type Device, deleteEntry, editEntry, forgetPerson, formRecord, hintFrom, type Kept, keepEntry, keepForm, keepPair, listWaiting, openEntry, type Pair, readForm, refuseTry, removeForm, restoreEntry, sendWaiting, settleTry, type Waiting, withPair, type Write} from '../../apps/pwa/src/waiting.ts';
+import {asTransaction, beginTry, countPerson, type Device, deleteEntry, editEntry, forgetPerson, formRecord, hintFrom, isUnpaid, type Kept, keepEntry, keepForm, keepPair, listWaiting, openEntry, type Pair, readForm, refuseTry, removeForm, restoreEntry, sendWaiting, settleTry, type Waiting, withPair, type Write} from '../../apps/pwa/src/waiting.ts';
 
 /** The same as the database in the browser, in memory: what is decided on is a copy, and a change is done as a whole or not at all. */
 function memoryDevice(): Device & {kept: Kept} {
@@ -91,7 +91,7 @@ async function send(device: Device, {answer = record, uid = 'alex', token = asyn
   const sent: Command[] = [], shown: (string | null)[] = [];
   const run = await sendWaiting({device, uid, held, token, told: id => {shown.push(id)}, problemOf: error => error as {status: number; code: string},
     send: async command => {sent.push(structuredClone(command)); const said = answer(command); if ('status' in said) throw said; return said}});
-  return {...run, saved: run.saved.map(({transactionId}) => transactionId), sent, ids: sent.map(({data}) => data.transactionId), shown};
+  return {...run, saved: run.saved.map(record => 'transactionId' in record ? record.transactionId : record.workId), sent, ids: sent.map(({data}) => data.transactionId), shown};
 }
 async function several(...ids: string[]) {
   const device = memoryDevice();
@@ -142,7 +142,7 @@ each('one that is open in this tab is left out, also when it was opened a moment
 each("nothing of another person, and nothing a newer version wrote, is shown or sent, and nothing of it is lost", async () => {
   const device = await several('a');
   await keepEntry(device, 'sam', typed('s'), 'waiting');
-  const later = {...await must(device, 'a'), transactionId: 'new', schema: 2};
+  const later = {...await must(device, 'a'), transactionId: 'new', schema: 3};
   device.kept.waiting.push(later);
   const {entries, newer} = await listWaiting(device, 'alex');
   assert.deepEqual([entries.map(({transactionId}) => transactionId), newer], [['a'], 1]);
@@ -156,8 +156,8 @@ const accounts: Account[] = [
   {accountId: 'a1', name: 'Card', accountType: 'card', ownerUserId: 'u1', currency: 'THB', archivedAt: null, version: 4, balance: -77_777, bahtValue: 88_888, rateOn: '2026-12-20', lastUsedAt: '2026-12-24T10:00:00Z', hasOpening: true},
   {accountId: 'a2', name: 'Old', accountType: 'bank', ownerUserId: 'u1', currency: 'THB', archivedAt: '2026-12-01T00:00:00Z', version: 1, balance: 1},
   {accountId: 'a3', name: 'Theirs', accountType: 'bank', ownerUserId: 'u2', currency: 'THB', archivedAt: null, version: 1}];
-const category = (categoryId: string, more: Partial<Category> = {}): Category => ({categoryId, kind: 'expense', nameEn: categoryId, nameTh: null, sortOrder: 1, icon: 'food', archivedAt: null, version: 9, recentCount: 2, ...more});
-const categories = [category('Food'), category('Gone', {archivedAt: '2026-12-01T00:00:00Z'}), category('Salary', {kind: 'income'})];
+const category = (categoryId: string, more: Partial<Category> = {}): Category => ({categoryId, kind: 'expense', nameEn: categoryId, nameTh: null, sortOrder: 1, work: false, icon: 'food', archivedAt: null, version: 9, recentCount: 2, ...more});
+const categories = [category('Food'), category('Gone', {archivedAt: '2026-12-01T00:00:00Z'}), category('Salary', {kind: 'income'}), category('Work one', {kind: 'income', work: true})];
 const rate: Rate = {rateId: 'rate-1', currency: 'JPY', rateOn: '2026-12-20', currencyAmount: 1_000, bahtAmount: 23_500, source: null, removedAt: null, version: 1};
 const currencies = [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย', extra: 'x'}];
 const source = {user, accounts, categories, currencies, rates: [rate, {...rate, rateId: 'rate-3', rateOn: '2026-12-18', source: 'bot' as const}, {...rate, rateId: 'rate-2', rateOn: '2026-12-01', removedAt: '2026-12-02T00:00:00Z'}], netWorth: {total: 99_999, rateOn: null, withoutRate: []}, people: [{userId: 'u2', displayName: 'Sam', canView: true}], estimateCount: 66_666};
@@ -167,7 +167,7 @@ test('the form data has exactly what the form needs, whatever else is known', ()
     accounts: [{accountId: 'a1', name: 'Card', accountType: 'card', currency: 'THB', lastUsedAt: '2026-12-24T10:00:00Z'}],
     categories: [{categoryId: 'Food', nameEn: 'Food', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2}],
     currencies: [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย'}],
-    rates: [{currency: 'JPY', rateOn: '2026-12-20', currencyAmount: 1_000, bahtAmount: 23_500}, {currency: 'JPY', rateOn: '2026-12-18', currencyAmount: 1_000, bahtAmount: 23_500, source: 'bot'}], pairs: [], defaultAccountId: null, incomeCategories: [{categoryId: 'Salary', nameEn: 'Salary', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2}]});
+    rates: [{currency: 'JPY', rateOn: '2026-12-20', currencyAmount: 1_000, bahtAmount: 23_500}, {currency: 'JPY', rateOn: '2026-12-18', currencyAmount: 1_000, bahtAmount: 23_500, source: 'bot'}], pairs: [], defaultAccountId: null, incomeCategories: [{categoryId: 'Salary', nameEn: 'Salary', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2}, {categoryId: 'Work one', nameEn: 'Work one', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2, work: true}]});
 });
 const pair = (from: string, to: string, occurredOn: string, more: Partial<Pair> = {}): Pair => ({from, to, fromAmount: 1_000, toAmount: 23_000, occurredOn, ...more});
 test('form data is replaced by each load, but keeps the pairs, and the rates when they could not be loaded', async () => {
@@ -219,4 +219,37 @@ test('signing out takes what the person was asked about, and nothing that came o
   await settleTry(device, await must(device, 'm'));
   assert.equal(await forgetPerson(device, 'alex', last), true);
   assert.deepEqual([device.kept.waiting.map(({transactionId}) => transactionId), device.kept.form], [['s'], null]);
+});
+
+const workData = (id: string, more: object = {}): Waiting['data'] => ({workId: id, categoryId: 'c9', workedOn: '2026-12-24', accountId: 'a1', originalCurrency: 'JPY', originalAmount: 1_200, note: null, paid: false, ...more});
+const work = (id: string, more: object = {}) => ({transactionId: id, requestId: `r-${id}`, operation: 'work.create' as const, data: workData(id, more), labels});
+test('work waits in a form that an older version of the app leaves alone, and is sent as what it is', async () => {
+  const device = memoryDevice();
+  await keepEntry(device, 'alex', typed('a'), 'waiting');
+  await keepEntry(device, 'alex', work('w'), 'waiting');
+  await keepEntry(device, 'alex', work('p', {paid: true, accountAmount: 28_200, bahtAmount: 28_200}), 'waiting');
+  assert.deepEqual(device.kept.waiting.map(({transactionId, schema}) => `${transactionId}${schema}`), ['a1', 'w2', 'p2']);
+  // An edit keeps its own id, whatever the form says.
+  assert.ok((await editEntry(device, await must(device, 'w'), {data: workData('another', {note: 'Later'}), labels})).done);
+  assert.deepEqual([(await must(device, 'w')).data.workId, (await must(device, 'w')).data.transactionId, (await must(device, 'w')).schema], ['w', undefined, 2]);
+  const {sent} = await send(device);
+  assert.deepEqual(sent.map(({operation, requestId}) => `${operation} ${requestId}`).sort(), ['transaction.create r-a', 'work.create r-p', 'work.create r-w']);
+});
+test('an entry of a version that this one does not know is neither sent nor removed, but counted', async () => {
+  const device = memoryDevice();
+  await keepEntry(device, 'alex', typed('a'), 'waiting');
+  device.kept.waiting.push({...device.kept.waiting[0], transactionId: 'new', schema: 3});
+  const {entries, newer} = await listWaiting(device, 'alex');
+  assert.deepEqual([entries.map(({transactionId}) => transactionId), newer], [['a'], 1]);
+  assert.equal(await beginTry(device, 'alex', 'new'), null);
+  assert.equal(device.kept.waiting.length, 2);
+});
+test('only work that is paid is something to go by for a rate, and only that changes the account', async () => {
+  const device = memoryDevice();
+  await keepEntry(device, 'alex', work('w'), 'waiting');
+  assert.equal(hintFrom([], (await listWaiting(device, 'alex')).entries, 'JPY', 'THB', '2026-12-24'), null);
+  await keepEntry(device, 'alex', work('p', {paid: true, accountAmount: 28_200, bahtAmount: 28_200}), 'waiting');
+  const {entries} = await listWaiting(device, 'alex'), found = hintFrom([], entries, 'JPY', 'THB', '2026-12-24');
+  assert.deepEqual([found?.fromAmount, found?.toAmount, found?.occurredOn], [1_200, 28_200, '2026-12-24']);
+  assert.deepEqual(entries.map(entry => [isUnpaid(entry), asTransaction(entry, 'u1').kind, asTransaction(entry, 'u1').occurredOn, asTransaction(entry, 'u1').entries[0].amount]), [[true, 'income', '2026-12-24', 0], [false, 'income', '2026-12-24', 28_200]]);
 });

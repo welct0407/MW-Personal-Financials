@@ -1,6 +1,6 @@
 import type {Page, Route} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addTransfer, brokenAmounts, done, goTo, leaveOut, misfits, open, openWallet, press, remove, row, sheet, status, tap, title} from './ledger.ts';
+import {add, addTransfer, begin, brokenAmounts, done, goTo, leaveOut, misfits, open, openWallet, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, setSuper, signIn, test, unique} from './people.ts';
 import {month, monthName, seed} from './seed.ts';
 import {group, kept, pill, states, stored, today, waits, type Wire, wire} from './wire.ts';
@@ -27,9 +27,9 @@ async function again(page: Page, mode: Wire['mode'] = 'up', screen = 'transactio
   return [opened, line];
 }
 type Kind = 'Expense' | 'Income';
-/** Three taps: Expense or Income, the category and Save. */
+/** Three taps: Expense or, on its screen, Income, then the category and Save. What waits of income is on that screen, too. */
 async function spend(page: Page, amount: string, note = '', kind: Kind = 'Expense') {
-  await add(page, kind).click();
+  await begin(page, kind);
   await page.keyboard.type(amount);
   await tap(sheet(page).getByRole('radio', {name: kind === 'Income' ? 'Salary' : 'Food'}));
   if (note) await sheet(page).getByLabel('Note', {exact: true}).fill(note);
@@ -118,7 +118,7 @@ test('opened without an answer: every screen says so, without a figure and witho
   line.mode = 'down';
   await page.reload();
   const main = page.getByRole('main');
-  for (const [name, text] of [['Overview', 'Net worth and budgets appear'], ['Transactions', 'Earlier transactions appear'], ['Budgets', 'Budgets appear'], ['Accounts', 'Accounts and balances appear']] as const) {
+  for (const [name, text] of [['Overview', 'Net worth and budgets appear'], ['Transactions', 'Earlier transactions appear'], ['Income', 'Income appears'], ['Budgets', 'Budgets appear'], ['Accounts', 'Accounts and balances appear']] as const) {
     await goTo(page, name);
     await expect(title(page)).toHaveText(name);
     await expect(main.getByRole('heading', {name: 'You’re Offline'})).toBeVisible();
@@ -418,6 +418,8 @@ for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: edited, dele
   // By their amounts, because a note is not in the list.
   const amounts = {Edit: '110 THB', Drop: '120 THB', Keep: '130 THB'};
   for (const note of ['Edit', 'Drop', 'Keep'] as const) {await spend(page, amounts[note].slice(0, 3), note); await done(page)}
+  // Income was entered on its own screen. Here all of them wait.
+  await goTo(page, 'Transactions');
   // The newest first.
   await expect(group(page).getByRole('listitem')).toContainText([amounts.Keep, amounts.Drop, amounts.Edit]);
   await waits(page, amounts.Edit).getByRole('button').click();

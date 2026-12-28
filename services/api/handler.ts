@@ -10,7 +10,7 @@ import {isUuid} from './formats.ts';
 import type {LoanReader} from './loan-profit.ts';
 import {createRateFinder, parseWanted, type RateSource} from './online-rates.ts';
 import {signedInUser, type User} from './people.ts';
-import {otherPerson, type Read, readAccounts, readBudget, readCategories, readMerchants, readOtherAccounts, readRateHint, readRates, readSession, readTransactions, readViewedSession} from './reads.ts';
+import {otherPerson, type Read, readAccounts, readBudget, readCategories, readIncome, readMerchants, readOtherAccounts, readRateHint, readRates, readSession, readTransactions, readViewedSession} from './reads.ts';
 
 const METHODS = ['GET', 'POST'];
 const HEADERS = ['authorization', 'content-type'];
@@ -21,11 +21,11 @@ export type ApiOptions = {origins: readonly string[]; verify: Verify; database: 
 type Services = ApiOptions & {findRates: ReturnType<typeof createRateFinder>};
 
 const READS = new Map<string, Read>(Object.entries({
-  '/api/session': readSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/budget': readBudget, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants, '/api/other-accounts': readOtherAccounts,
+  '/api/session': readSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/income': readIncome, '/api/budget': readBudget, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants, '/api/other-accounts': readOtherAccounts,
 }));
 /** What a super user may open for another person, with ?as=<their id>. */
 const VIEWS = new Map<string, Read>(Object.entries({
-  '/api/session': readViewedSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/budget': readBudget, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants,
+  '/api/session': readViewedSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/income': readIncome, '/api/budget': readBudget, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants,
 }));
 
 async function readJson(req: IncomingMessage): Promise<unknown> {

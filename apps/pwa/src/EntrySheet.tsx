@@ -1,27 +1,30 @@
 import {type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
-import type {Account, Change, Kind, OtherAccount, RateHint, Transaction, TransactionPage} from './api.ts';
+import type {Account, Change, Kind, OtherAccount, RateHint, Transaction, TransactionPage, Work} from './api.ts';
 import {TYPES} from './AccountList.tsx';
 import {CategoryChips, CategoryWindow, MerchantWindow, useOffered} from './Choosing.tsx';
 import {startAccount} from './choices.ts';
 import {type Amount, BAHT, NO_AMOUNT, settleAmount} from './amount.ts';
 import {DeleteQuestion, DeleteRow, deleting} from './BalanceSheet.tsx';
 import {leaveControl, Sheet} from './dialogs.tsx';
-import {AmountField, AmountInput, DayField, dayFits, Group, NoteField, Segments, SelectField, Trouble, useAmountProblem} from './fields.tsx';
+import {AmountField, AmountInput, DayField, dayFits, Group, NoteField, Segments, SelectField, SwitchRow, Trouble, useAmountProblem} from './fields.tsx';
 import {Icon} from './Icon.tsx';
+import {NotPaid} from './Income.tsx';
 import {useLanguage} from './language.tsx';
+import {asIncome} from './income.ts';
 import {dayText, marks, useLedger} from './money.tsx';
-import {localDay} from './months.ts';
+import {lastWorkDay, localDay, workDay} from './months.ts';
 import {InlineRate, RateText, useRateDay} from './Rates.tsx';
 import {byRates, daysBetween, FIND_WITHIN_MS, isOld, isOnline, likely, type Proportion, rateOf, rateOfDay, suggest} from './rates.ts';
 import {isDeleted, problemText, useSaving, useSession} from './session.tsx';
-import {asTransaction, canWait, type Outcome, type Waiting} from './waiting.ts';
+import {isWork} from './records.ts';
+import {asTransaction, canWait, isWaitingWork, type Outcome, type Waiting} from './waiting.ts';
 import {refusedText} from './Waiting.tsx';
 import {cleanNote} from './typed.ts';
 import {useSay, useSayParts, type Word} from './wording.ts';
 
-export type EntryKind = Kind | 'transfer';
-const TITLES: Record<EntryKind, Word> = {expense: 'addExpense', income: 'addIncome', transfer: 'transfer'};
+export type EntryKind = Kind | 'transfer' | 'work';
+const TITLES: Record<EntryKind, Word> = {expense: 'addExpense', income: 'addIncome', transfer: 'transfer', work: 'addWork'};
 const EDIT_TITLES: Partial<Record<Transaction['kind'], Word>> = {expense: 'editExpense', refund: 'editRefund', income: 'editIncome', transfer: 'editTransfer'};
 
 /** An amount the person typed. It means nothing in another currency than the one it was typed in. */
@@ -32,6 +35,8 @@ type Values = {
   toUserId: string; toAccountId: string; date: string; note: string;
   /** What the account was charged or got, or what a transfer brings, when that is in another currency. */
   other: Typed | null; baht: Typed | null;
+  /** Of work: that the money is there, and since when. Until then there is nothing to say about what arrived. */
+  paid: boolean; paidOn: string;
 };
 
 /** The last exchange of each pair up to a day, asked once. No answer is the same as none: it never holds up the person typing. */
@@ -92,34 +97,36 @@ function useTheirs() {
 
 /** How long a new expense waits for an answer before it is kept on the device. */
 const ANSWER_WITHIN_MS = 8_000;
-type EntrySheetProps = {/** What a new one is. */ kind?: EntryKind; transaction?: Transaction; /** One that waits on this device, instead of a transaction. */ entry?: Waiting; kept?: (text: string) => void; removed?: (entry: Waiting) => void; accountId?: string; close: () => void; saved: (record: Transaction) => void; deleted: (record: Transaction) => void};
-/** Adds or changes an expense, a refund, income or a transfer. */
-export function EntrySheet({kind: asked = 'expense', transaction, entry: opened, kept, removed, accountId, close, saved, deleted}: EntrySheetProps) {
+type EntrySheetProps = {/** What a new one is. */ kind?: EntryKind; transaction?: Transaction; /** Work, instead of a transaction. With `pay` it opens to say what arrived for it. */ work?: Work; pay?: boolean; /** One that waits on this device, instead of a transaction. */ entry?: Waiting; kept?: (text: string) => void; removed?: (entry: Waiting) => void; accountId?: string; close: () => void; saved: (record: Transaction | Work) => void; deleted: (record: Transaction | Work) => void; /** The server has said that the work is paid, or that it is not any more. */ marked?: (work: Work) => void};
+/** Adds or changes an expense, a refund, income, a transfer or work. Work is an income here that need not be paid yet. */
+export function EntrySheet({kind: asked = 'expense', transaction, work: given, pay = false, entry: opened, kept, removed, accountId, close, saved, deleted, marked}: EntrySheetProps) {
   const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), rateDay = useRateDay(), {user, people, other: theirApp, currencies, offline, waiting, rates: {list: rates}} = useSession(), [choosing, setChoosing] = useState<'category' | 'merchant' | null>(null), {accounts, categories, accountOf, nameOf, exact, exponent, toField, keptText, history, defaultAccountId} = useLedger();
-  const [base, setBase] = useState(() => opened ? asTransaction(opened, user.userId) : transaction ?? null), [newId] = useState(() => crypto.randomUUID()), [asking, setAsking] = useState(false);
+  const [base, setBase] = useState(() => opened ? asTransaction(opened, user.userId) : given ? asIncome(given) : transaction ?? null), [job, setJob] = useState(given ?? null), [paying, setPaying] = useState(pay), [newId] = useState(() => crypto.randomUUID()), [asking, setAsking] = useState(false);
   const amountId = useId(), otherId = useId(), bahtId = useId(), noteId = useId(), rateNoteId = useId(), amountProblem = useAmountProblem(), {theirs, last, load, findLast} = useTheirs();
   // One that waits is saved on the device only. `hitch` is why the device could not do what was asked.
   const [entry, setEntry] = useState(opened ?? null), [hitch, setHitch] = useState<'failed' | 'locked' | 'changed' | 'deleted' | null>(null), [keeping, setKeeping] = useState(false);
+  const forWork = asked === 'work' || job !== null || (opened !== undefined && isWaitingWork(opened)), lastDay = forWork ? lastWorkDay() : localDay();
   // Accounts used last come first, in the order they had when the sheet opened.
   const [ordered] = useState(() => accounts.filter(account => !account.archivedAt).sort((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '') || a.name.localeCompare(b.name)));
   const field = (units: number, currency: string): Typed => ({value: toField(units, currency), currency});
-  const start = (from: Transaction | null): Values => {
-    if (!from) return {amount: NO_AMOUNT, currency: asked === 'transfer' ? '' : user.defaultCurrency, accountId: startAccount(ordered, accountId, defaultAccountId), category: '', merchant: '', toUserId: '', toAccountId: '', date: localDay(), note: '', other: null, baht: null};
+  const start = (from: Transaction | null, of: Work | null = job, waits: Waiting | null = entry): Values => {
+    if (!from) return {paid: false, paidOn: '', amount: NO_AMOUNT, currency: asked === 'transfer' ? '' : user.defaultCurrency, accountId: startAccount(ordered, accountId, defaultAccountId), category: '', merchant: '', toUserId: '', toAccountId: '', date: forWork ? workDay() : localDay(), note: '', other: null, baht: null};
     const [line, second] = from.entries, own = accountOf(line.accountId)?.currency ?? BAHT, transfer = from.kind === 'transfer';
+    const paid = of ? of.paidOn !== null : waits?.data.paid === true, open = forWork && !paid;
     const amount = transfer ? field(-line.amount, own) : field(from.originalAmount ?? 0, from.originalCurrency ?? own);
     const other = transfer ? field(second.amount, accountOf(second.accountId)?.currency ?? second.currency ?? own) : field(Math.abs(line.amount), own);
     // An amount that the app worked out follows when what it depends on is changed. Any other was typed, and stays.
-    const by = byRates(rates ?? [], amount.currency, other.currency, from.occurredOn), follows = from.isEstimate || Boolean(by && amount.value.units && suggest(amount.value.units, other.currency, by) === other.value.units);
-    return {amount: amount.value, currency: amount.currency, accountId: line.accountId,
+    const by = byRates(rates ?? [], amount.currency, other.currency, of?.paidOn ?? from.occurredOn), follows = open || from.isEstimate || Boolean(by && amount.value.units && suggest(amount.value.units, other.currency, by) === other.value.units);
+    return {paid: paid || (open && paying), paidOn: of?.paidOn ?? (paying ? workDay() : ''), amount: amount.value, currency: amount.currency, accountId: line.accountId,
       category: from.categoryId ?? '', merchant: from.merchant ?? '', toUserId: from.counterpartyUserId ?? '', toAccountId: second?.accountId ?? '',
       date: from.occurredOn, note: from.note ?? '', other: follows ? null : other, baht: from.bahtAmount === 0 ? field(0, BAHT) : null};
   };
   const [first, setFirst] = useState(() => start(base)), [values, setValues] = useState(first);
-  const saving = useSaving(), {problem} = saving, conflict = problem?.current as Transaction | undefined, settled = !saving.pending && !conflict;
+  const saving = useSaving(), {problem} = saving, conflict = problem?.current as Transaction | Work | undefined, settled = !saving.pending && !conflict;
   const change = (part: Partial<Values>) => {if (!saving.pending && !keeping) {setValues(known => ({...known, ...part})); if (settled) saving.clear(); if (hitch === 'failed') setHitch(null)}};
 
   // A saved entry stays what it is. A refund has the same form as an expense, but no merchant: money that came back was not spent there.
-  const kind: EntryKind = !base ? asked : base.kind === 'transfer' || base.kind === 'income' ? base.kind : 'expense', refund = base?.kind === 'refund';
+  const kind: Exclude<EntryKind, 'work'> = forWork ? 'income' : !base ? asked as Exclude<EntryKind, 'work'> : base.kind === 'transfer' || base.kind === 'income' ? base.kind : 'expense', refund = base?.kind === 'refund';
   const {amount, date, toUserId} = values, transfer = kind === 'transfer', shared = base?.counterpartyUserId ?? null;
   const person = toUserId ? nameOf(toUserId) : '', withStored = (list: Account[], id: string | undefined) => {const stored = id && !list.some(item => item.accountId === id) ? accountOf(id) : undefined; return stored ? [...list, stored] : list};
   const mine = withStored(ordered, base?.entries[0].accountId), account = mine.find(item => item.accountId === values.accountId), own = account?.currency ?? BAHT;
@@ -130,9 +137,9 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
   const target = targets.find(item => item.accountId === values.toAccountId) ?? (values.toAccountId ? undefined : targets.length === 1 ? targets[0] : targets.find(item => item.accountId === last[toUserId]));
 
   // `from` is what the amount is in, `into` what the account it lands in, or is charged to, is in.
-  const from = transfer ? own : values.currency, into = transfer ? target?.currency : own, two = into !== undefined && into !== from, needsBaht = !transfer && from !== BAHT && own !== BAHT;
+  const from = transfer ? own : values.currency, into = transfer ? target?.currency : own, owed = forWork && !values.paid, two = !owed && into !== undefined && into !== from, needsBaht = !owed && !transfer && from !== BAHT && own !== BAHT;
   /** The day that a rate has to hold on. */
-  const day = dayFits(date) ? date : localDay();
+  const rateOn = forWork && (job?.paidOn || paying) ? values.paidOn : date, day = dayFits(rateOn, lastDay) ? rateOn : localDay();
   /** The two amounts this transaction was saved with, where they still are about the same two currencies. */
   const stored = (to: string): RateHint | null => {
     if (!base || (base.kind === 'transfer') !== transfer) return null;
@@ -145,7 +152,7 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
   const asks = (to: string) => !stored(to) && !byRates(rates ?? [], from, to, day);
   const hint = useHints(day, [two && asks(into) ? [from, into] : null, needsBaht && asks(BAHT) ? [from, BAHT] : null]);
   // The rate of the very day comes from the bank, unless it is there already. A transaction that keeps its own proportion needs none.
-  const finding = useFinding(day, dayFits(date) ? [...new Set([...(two && !stored(into) ? [from, into] : []), ...(needsBaht && !stored(BAHT) ? [from] : [])])].filter(code => isOnline(code) && !rateOfDay(rates ?? [], code, day)) : []);
+  const finding = useFinding(day, dayFits(rateOn, lastDay) ? [...new Set([...(two && !stored(into) ? [from, into] : []), ...(needsBaht && !stored(BAHT) ? [from] : [])])].filter(code => isOnline(code) && !rateOfDay(rates ?? [], code, day)) : []);
   /** The proportion between two currencies, or null when there is none to go by. Undefined while that is not known yet. */
   const proportion = (to: string): Proportion | null | undefined => {
     const own = asks(to) ? hint(from, to) : null;
@@ -160,11 +167,13 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
   };
   const typedOther = two && values.other?.currency === into, other = two ? worked(values.other, into, known, 1) : null, baht = needsBaht ? worked(values.baht, BAHT, knownBaht, 0) : null;
 
-  const {category} = values, cleaned = cleanNote(values.note), offered = useOffered(kind === 'income' ? 'income' : 'expense', category), changed = JSON.stringify(values) !== JSON.stringify(first);
+  const {category} = values, cleaned = cleanNote(values.note), offered = useOffered(kind === 'income' ? 'income' : 'expense', category, forWork), changed = JSON.stringify(values) !== JSON.stringify(first);
   const accountAmount = two && !transfer ? other?.units : amount.units;
-  const ready = Boolean(amount.units && account && dayFits(date) && (transfer ? target : category) && (!other || other.units) && (!baht || baht.units !== null));
+  const ready = Boolean(amount.units && account && dayFits(date, lastDay) && dayFits(rateOn, lastDay) && (transfer ? target : category) && (!other || other.units) && (!baht || baht.units !== null));
   /** It can wait on this device: a new one, or one that does already. Nothing of the other person's does. */
   const keeps = !theirApp && (entry !== null || (!base && canWait(kind)));
+  /** Saved as it was when it was opened, so what is done with it is about what is seen. */
+  const same = job !== null && !changed && !paying;
   /** Runs one thing at the device at a time. It keeps the sheet open for as long as that takes. */
   const atDevice = async (work: () => Promise<void>) => {
     if (keeping) return;
@@ -174,37 +183,59 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
   };
   /** The entry is no longer as it was here: it was sent, or another tab has changed it. What was typed is never lost without a word. */
   const moved = ({why, entry: now}: Extract<Outcome, {done: null}>) => {
-    if (why === 'gone' && entry && !waiting.wasDeleted(entry.transactionId)) {close(); kept?.(say('alreadySent')); return;}
+    if (why === 'gone' && entry && !waiting.wasDeleted(entry.transactionId)) {close(); kept?.(say(forWork ? 'alreadySentWork' : 'alreadySent')); return;}
     setHitch(why === 'gone' ? 'deleted' : why);
     if (why === 'changed') setLatestEntry(now);
   };
   const submit = () => {
     // A refused one can go out again as it is.
-    if (base && !changed && entry?.state !== 'refused') return close();
+    if (base && !changed && !paying && entry?.state !== 'refused') return close();
     if (!amount.units || !account || !accountAmount) return;
     // From here on it is the person's choice: if it is refused, nothing else takes its place by itself.
     if (target) setValues({...values, toAccountId: target.accountId});
+    const paid = {accountAmount, bahtAmount: from === BAHT ? amount.units : own === BAHT ? accountAmount : baht?.units ?? null};
+    if (job && paying) return void saving.save({operation: 'work.pay', data: {workId: job.workId, paidOn: values.paidOn, accountId: account.accountId, ...paid}, expectedVersion: job.version}, record => {close(); marked?.(record as Work)});
+    const work = {workId: base?.transactionId ?? newId, categoryId: category, workedOn: date, accountId: account.accountId, originalCurrency: from, originalAmount: amount.units, note: cleaned || null};
+    if (job) return void saving.save({operation: 'work.update', data: {...work, ...(values.paid && {paidOn: values.paidOn, ...paid})}, expectedVersion: job.version}, record => {close(); saved(record as Work)});
     const details: Change['data'] = {transactionId: base?.transactionId ?? newId, occurredOn: date, accountId: account.accountId, note: cleaned || null, ...(kind === 'expense' && !refund && {merchant: values.merchant || null}), accountAmount, isEstimate: false,
       ...(transfer ? {toAccountId: target?.accountId ?? '', toAmount: other ? other.units : amount.units}
-        : {categoryId: category, originalCurrency: from, originalAmount: amount.units, bahtAmount: from === BAHT ? amount.units : own === BAHT ? accountAmount : baht?.units ?? null})};
+        : {categoryId: category, originalCurrency: from, originalAmount: amount.units, bahtAmount: paid.bahtAmount})};
+    const all: Change['data'] = forWork ? {...work, paid: values.paid, ...(values.paid && paid)} : {...details, kind}, operation = forWork ? 'work.create' : 'transaction.create';
     if (keeps) {
       const {nameEn = null, nameTh = null, icon = ''} = categories.find(item => item.categoryId === category) ?? {}, labels = {account: account.name, currency: account.currency, nameEn, nameTh, icon}, amountOf = (word: 'savedHere' | 'noReplyKept') => keptText(amount.units ?? 0, from, word);
       if (entry) return void atDevice(async () => {
-        const outcome = await waiting.edit(entry, {data: {...details, kind}, labels});
+        const outcome = await waiting.edit(entry, {data: all, labels});
         if (outcome.done) close(); else moved(outcome);
       });
-      const data = {...details, kind}, typed = {transactionId: newId, data, labels}, command = {requestId: crypto.randomUUID(), operation: 'transaction.create', data};
+      const typed = {transactionId: newId, ...(forWork && {operation: 'work.create' as const}), data: all, labels}, command = {requestId: crypto.randomUUID(), operation, data: all};
       if (offline) return void atDevice(async () => {await waiting.keep({...typed, requestId: command.requestId}, 'waiting'); close(); kept?.(amountOf('savedHere'))});
-      return void saving.save(command, record => {close(); saved(record as Transaction)}, {within: ANSWER_WITHIN_MS, keep: ({requestId}, sent) => waiting.keep({...typed, requestId}, sent ? 'maybe' : 'waiting'), kept: () => {close(); kept?.(amountOf('noReplyKept'))}});
+      return void saving.save(command, record => {close(); saved(record as Transaction | Work)}, {within: ANSWER_WITHIN_MS, keep: ({requestId}, sent) => waiting.keep({...typed, requestId}, sent ? 'maybe' : 'waiting'), kept: () => {close(); kept?.(amountOf('noReplyKept'))}});
     }
-    void saving.save(base ? {operation: 'transaction.update', data: details, expectedVersion: base.version} : {operation: 'transaction.create', data: {...details, kind}},
-      record => {close(); saved(record as Transaction)});
+    void saving.save(base ? {operation: 'transaction.update', data: details, expectedVersion: base.version} : {operation, data: all},
+      record => {close(); saved(record as Transaction | Work)});
   };
-  const latest = () => {if (conflict) {const next = start(conflict); setBase(conflict); setFirst(next); setValues(next)}};
+  /** Baht in an account in baht is what it is. For anything else the form asks what arrived, and suggests it. */
+  const markPaid = () => {
+    if (!job || !same) return;
+    const paidOn = workDay();
+    if (from === BAHT && own === BAHT && account && !account.archivedAt) return void saving.save({operation: 'work.pay', data: {workId: job.workId, paidOn, accountId: account.accountId, accountAmount: job.originalAmount, bahtAmount: job.originalAmount}, expectedVersion: job.version}, record => {close(); marked?.(record as Work)});
+    const next = {...values, paid: true, paidOn};
+    leaveControl(() => {setFirst(next); setValues(next); setPaying(true)});
+  };
+  const unpay = () => {if (job && same) void saving.save({operation: 'work.unpay', data: {workId: job.workId}, expectedVersion: job.version}, record => {close(); marked?.(record as Work)})};
+  const latest = () => {
+    if (!conflict) return;
+    const now = isWork(conflict) ? conflict : null, record = isWork(conflict) ? asIncome(conflict) : conflict, next = start(record, now);
+    setBase(record);
+    setJob(now);
+    if (now?.paidOn) setPaying(false);
+    setFirst(next);
+    setValues(next);
+  };
   const [latestEntry, setLatestEntry] = useState<Waiting | null>(null);
   const loadEntry = () => {
     if (!latestEntry) return;
-    const now = asTransaction(latestEntry, user.userId), next = start(now);
+    const now = asTransaction(latestEntry, user.userId), next = start(now, null, latestEntry);
     setEntry(latestEntry);
     setBase(now);
     setFirst(next);
@@ -219,6 +250,7 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
       const outcome = await waiting.remove(entry);
       if (outcome.done) {close(); removed?.(outcome.done)} else moved(outcome);
     });
+    if (job) return void saving.save({operation: 'work.void', data: {workId: job.workId}, expectedVersion: job.version}, record => {close(); deleted(record as Work)});
     if (base) void saving.save(deleting(base), record => {close(); deleted(record as Transaction)});
   };
 
@@ -238,9 +270,9 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
   const explained = transfer && toUserId ? noteId : undefined, name = {name: person};
 
   /** Currencies of this entry that need a rate, its own first. Where it keeps its own proportion, none is needed. */
-  const needed = rates && dayFits(date) ? [...new Set([...(two && known?.source !== 'entry' ? [from, into] : []), ...(needsBaht && knownBaht?.source !== 'entry' ? [from] : [])])].filter(code => code !== BAHT) : [];
+  const needed = rates && dayFits(rateOn, lastDay) ? [...new Set([...(two && known?.source !== 'entry' ? [from, into] : []), ...(needsBaht && knownBaht?.source !== 'entry' ? [from] : [])])].filter(code => code !== BAHT) : [];
   /** Those without a rate that is fresh on its day. */
-  const lacking = needed.filter(code => {const rate = rateOf(rates ?? [], code, date); return !rate || isOld(rate.rateOn, date)});
+  const lacking = needed.filter(code => {const rate = rateOf(rates ?? [], code, day); return !rate || isOld(rate.rateOn, day)});
   // A rate that is being typed is for one currency, on a day that had none. It stays until that day has one, also when a
   // rate of another day would do by now. With another currency, or a day that needs none, it goes.
   const [rateDraft, setRateDraft] = useState<{value: Amount; currency: string; day: string; rateId: string} | null>(null), [rateDone, setRateDone] = useState<{text: ReactNode; seen: boolean} | null>(null);
@@ -280,13 +312,13 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
   const bahtNote = baht && (bahtRate ? sayParts('bahtRate', {rate: <RateText rate={bahtRate}/>, date: rateDay(bahtRate)}) : say('bahtNote'));
   const sharedNote = transfer && toUserId ? say(base ? 'changesShared' : 'transferShared', name) : null;
   const amounts = <>
-    <div className="amount" style={{'--chars': amount.text.length} as CSSProperties}>
+    {paying ? <div className="row fact"><span className="row-text">{say('amount')}</span><span className="row-value figure">{exact(amount.units ?? 0, from)}</span></div> : <div className="amount" style={{'--chars': amount.text.length} as CSSProperties}>
       <label htmlFor={amountId}>{transfer ? say('amountSent') : say('amount')}</label>
       {transfer ? <span className="amount-currency">{from}</span> : <span className="amount-currency chooses"><span aria-hidden="true">{from}</span><Icon name="choose"/>
         <select aria-label={say('currency')} value={values.currency} onChange={event => change({currency: event.target.value, ...reread(event.target.value)})}><CurrencyOptions list={currencies}/></select></span>}
       <AmountInput id={amountId} value={amount} exponent={exponent(from)} first={!base} describedBy={wrong ? `${amountId}-error` : undefined} change={value => change({amount: value})}/>
       {wrong && <p className="row-error" id={`${amountId}-error`} role="alert">{wrong}</p>}
-    </div>
+    </div>}
     {other && into && <AmountField id={otherId} label={transfer ? toUserId ? say('theyReceive', name) : say('amountReceived') : say(kind === 'income' || refund ? 'paidInto' : 'charged', {account: account?.name ?? ''})} value={other} currency={into} exponent={exponent(into)} describedBy={currencyNote ? rateNoteId : undefined} emptied={() => {if (values.other) change({other: null})}} change={typeOther}/>}
     {baht && <AmountField id={bahtId} label={say('bahtValue')} value={baht} currency={BAHT} exponent={exponent(BAHT)} change={value => change({baht: {value, currency: BAHT}})}/>}
     {adding && (draft || (!offline && !finding)) && (draft ? <InlineRate key={`${adding} ${day}`} currency={adding} day={day} rateId={draft.rateId} value={draft.value} change={value => setRateDraft({...draft, value})}/>
@@ -297,7 +329,7 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
   const deletedElsewhere = problem !== null && isDeleted(problem);
   // "You" is whoever holds the device, so in the other person's app they have their name.
   const whom = [['', theirApp ? theirApp.person.displayName : say('you')], ...people.map(item => [item.userId, item.displayName] as const)] as const, changes = base && history(base);
-  return <><Sheet title={say(base ? EDIT_TITLES[base.kind] ?? 'editExpense' : TITLES[kind])} action={deletedElsewhere ? null : t('Save', 'บันทึก')} spoken={amount.units ? say(refund ? 'saveRefund' : 'saveAmount', {amount: exact(amount.units, from)}) : undefined} describedBy={explained} ready={open} busy={busy} changed={(changed || Boolean(draft?.value.text)) && !saving.pending} keeps={keeps} close={close} submit={submit}>
+  return <><Sheet title={say(paying ? 'markPaid' : forWork && base ? 'editWork' : base ? EDIT_TITLES[base.kind] ?? 'editExpense' : TITLES[asked])} action={deletedElsewhere ? null : t('Save', 'บันทึก')} spoken={amount.units ? say(refund ? 'saveRefund' : 'saveAmount', {amount: exact(amount.units, from)}) : undefined} describedBy={explained} ready={open} busy={busy} changed={(changed || Boolean(draft?.value.text)) && !saving.pending} keeps={keeps} close={close} submit={submit}>
     {hitch ? <Hitch why={hitch} loadLatest={loadEntry}/> : entry?.state === 'refused' && <div className="trouble"><p>{refusedText(entry, say)}</p></div>}
     {!noteProblem && !merchantProblem && !gone && <Trouble saving={saving} loadLatest={latest}/>}
     <p role="status" className={rateDone?.seen ? 'note note-above' : 'visually-hidden'}>{rateDone?.text}</p>
@@ -313,22 +345,27 @@ export function EntrySheet({kind: asked = 'expense', transaction, entry: opened,
       {!targets.length && (toUserId ? theirs?.accounts && <p className="row">{say('theirAccountsNone', name)}</p> : <p className="row">{say('oneAccount')}</p>)}
       {amounts}
     </Group> : <>
+      {same && !values.paid && <Group><div className="row"><NotPaid/></div><button className="row row-action" type="button" disabled={!settled || busy || offline} onClick={markPaid}>{say('markPaid')}</button></Group>}
       <Group note={noted}>{amounts}</Group>
-      <CategoryChips {...offered} change={id => change({category: id})} more={() => setChoosing('category')}/>
+      {!paying && <CategoryChips {...offered} change={id => change({category: id})} more={() => setChoosing('category')}/>}
+      {forWork && !paying && !offered.chips.length && <p className="note note-above">{say('noWorkCategory')}</p>}
     </>}
     <Group>
+      {forWork && !job && <SwitchRow label={say('paidSwitch')} on={values.paid} disabled={busy} change={paid => change({paid})}/>}
       {kind === 'expense' && !refund && <button className="row fact" type="button" aria-haspopup="dialog" onClick={() => setChoosing('merchant')}><span className="row-text">{say('merchant')}</span><span className="row-value">{values.merchant || say('selectMerchant')}</span><Icon name="next"/></button>}
       {merchantProblem && <p className="row row-error" role="alert">{merchantProblem}</p>}
       {!transfer && <SelectField label={say('account')} value={values.accountId} options={mine.map(item => [item.accountId, text(item)])} change={chooseAccount}/>}
-      <DayField label={say('date')} value={date} change={value => change({date: value})}/>
+      {!paying && <DayField label={say(forWork ? 'workDay' : 'date')} value={date} last={lastDay} change={value => change({date: value})}/>}
+      {(paying || job?.paidOn) && <DayField label={say('paidOn')} value={values.paidOn} last={lastDay} change={value => change({paidOn: value})}/>}
     </Group>
-    <Group><NoteField value={values.note} error={noteProblem} change={value => change({note: value})}/></Group>
+    {!paying && <Group><NoteField value={values.note} error={noteProblem} change={value => change({note: value})}/></Group>}
     {changes && <p className="note history">{changes}</p>}
-    {base && !deletedElsewhere && <DeleteRow word={entry && kind === 'expense' ? 'deleteExpense' : undefined} disabled={!settled || busy || hitch === 'deleted'} choose={() => setAsking(true)}/>}
+    {same && values.paid && !deletedElsewhere && <Group><button className="row row-action" type="button" disabled={!settled || busy || offline} onClick={unpay}>{say('markUnpaid')}</button></Group>}
+    {base && !paying && !deletedElsewhere && <DeleteRow word={forWork ? 'deleteWork' : entry && kind === 'expense' ? 'deleteExpense' : undefined} disabled={!settled || busy || hitch === 'deleted'} choose={() => setAsking(true)}/>}
   </Sheet>
   {choosing === 'category' && <CategoryWindow {...offered} change={id => change({category: id})} close={() => setChoosing(null)}/>}
   {choosing === 'merchant' && <MerchantWindow value={values.merchant} category={offered.chosen} change={merchant => change({merchant})} close={() => setChoosing(null)}/>}
-  {asking && base && <DeleteQuestion kind={base.kind} both={shared ? person : undefined} close={() => setAsking(false)} choose={remove}/>}</>;
+  {asking && base && <DeleteQuestion kind={base.kind} ask={forWork ? 'askWork' : undefined} both={shared ? person : undefined} close={() => setAsking(false)} choose={remove}/>}</>;
 }
 /** Why the device did not do what was asked. */
 function Hitch({why, loadLatest}: {why: 'failed' | 'locked' | 'changed' | 'deleted'; loadLatest: () => void}) {

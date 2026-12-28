@@ -8,4 +8,5 @@ export const ICONS: readonly string[] = [
   'transport', 'car', 'fuel', 'train', 'travel', 'hotel',
   'health', 'medicine', 'fitness', 'family', 'child', 'pet', 'education', 'books', 'entertainment', 'games', 'party', 'donation',
   'insurance', 'fees', 'bank', 'salary', 'business', 'interest', 'savings', 'money', 'other',
+  'cocktail', 'bed', 'door', 'envelope', 'calendar-heart',
 ];

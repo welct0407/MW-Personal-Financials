@@ -51,7 +51,7 @@ test('read only: every screen of the other person is there, nothing can be chang
   await expect(page).toHaveURL(/#view\/overview$/);
   await expect(main).toContainText('2,670 THB');
   await expect(add(page)).toHaveCount(0);
-  await expect(add(page, 'Income')).toHaveCount(0);
+  await expect(add(page, 'Work')).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'Transfer'})).toHaveCount(0);
   const nothing = async (screen: string) => {
     await expect(page.locator('.connecting')).toHaveCount(0);
@@ -408,7 +408,7 @@ test('full control needs a connection: no form opens, an open one says so and st
   await press(page, 'Cancel');
   await tap(page.getByRole('button', {name: 'Discard Changes'}));
   await done(page);
-  await add(page, 'Income').click();
+  await add(page, 'Work').click();
   await expect(page.getByRole('main').getByRole('status').filter({hasText: `You’re offline. Nothing can be saved for ${sam.name}.`})).toBeVisible();
   await expect(sheet(page)).toHaveCount(0);
   expect(await book(sam)).toEqual(before);

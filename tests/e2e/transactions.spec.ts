@@ -150,6 +150,7 @@ test('each kind can be entered with the keyboard alone', async ({page, person, b
   };
   for (const kind of ['Expense', 'Income', 'Transfer'] as const) {
     const opener = kind === 'Transfer' ? page.getByRole('navigation').getByRole('button', {name: kind}) : add(page, kind);
+    if (kind === 'Income') await goTo(page, kind);
     await opener.focus();
     await page.keyboard.press('Enter');
     await page.keyboard.type('12');

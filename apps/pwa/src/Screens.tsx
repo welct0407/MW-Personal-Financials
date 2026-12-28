@@ -1,7 +1,7 @@
 import {type ReactNode, type RefObject, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {AccountDetail, AccountSheet, Accounts, type Opened} from './Accounts.tsx';
-import type {Person, Transaction} from './api.ts';
+import {isWork, type Person, type Transaction, type Work} from './api.ts';
 import {BalanceSheet} from './BalanceSheet.tsx';
 import {BudgetSheet} from './BudgetSheet.tsx';
 import {Budgets, CategoryMonth, type LastOpen, readMonth, useMonth} from './Budgets.tsx';
@@ -10,6 +10,8 @@ import {leaveControl, mustGo, returnFocus, useCovered} from './dialogs.tsx';
 import {type EntryKind, EntrySheet} from './EntrySheet.tsx';
 import {Group} from './fields.tsx';
 import {Icon} from './Icon.tsx';
+import {Income, incomeMonths} from './Income.tsx';
+import {asIncome} from './income.ts';
 import {useLanguage} from './language.tsx';
 import {type Message, MessageCard} from './Messages.tsx';
 import {More, RowStart} from './More.tsx';
@@ -26,7 +28,7 @@ import {ExitButton, Shell} from './Shell.tsx';
 import {DetailsSheet, OwnTransactions, ReceivedSheet, type Sheets, Transactions} from './Transactions.tsx';
 import {useToday} from './today.ts';
 import {canWait} from './waiting.ts';
-import {FIRST_REFUSED, NotCounted, WaitingGroup, WaitingLedger, WaitingLink} from './Waiting.tsx';
+import {FIRST_REFUSED, NotCounted, refusedOn, WaitingGroup, WaitingLedger, WaitingLink} from './Waiting.tsx';
 import {useSay, useSayParts} from './wording.ts';
 import {NET_WORTH, NetWorthCard, WorthPage} from './Worth.tsx';
 
@@ -49,10 +51,10 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   const unsaved = own && [own.currency, own.language].find(({problem}) => problem), cameFrom = own?.cameFrom;
   const before = useRef<string | null>(null), last: LastOpen = useRef(null), goTo = useRef<string | null>(null);
   const live = accounts.filter(account => !account.archivedAt), account = place.id === 'account' ? live.find(item => item.accountId === place.accountId) : undefined;
-  const today = useToday(), now = monthOf(today), month = place.month !== undefined && isShown(place.month, now) ? place.month : now, category = place.id === 'budget' ? categories.find(item => item.categoryId === place.categoryId && item.kind === 'expense') : undefined;
+  const today = useToday(), now = monthOf(today), months = incomeMonths(), month = place.id === 'income' ? place.month !== undefined && isShown(place.month, months.last, 0) ? place.month : months.first : place.month !== undefined && isShown(place.month, now) ? place.month : now, category = place.id === 'budget' ? categories.find(item => item.categoryId === place.categoryId && item.kind === 'expense') : undefined;
   // An account that is archived, or is not one's own, has no screen. Nor has a month too far away, or a category that is not there.
   // Without a load it is not known whether it is there.
-  const missing = stored ? null : place.id === 'account' && !account ? to('accounts') : place.id === 'net-worth' && !accounts.length ? to('overview') : (place.id === 'budget' && !category) || (place.month !== undefined && place.month !== month) ? to('budgets') : null;
+  const missing = stored ? null : place.id === 'account' && !account ? to('accounts') : place.id === 'net-worth' && !accounts.length ? to('overview') : place.id === 'income' && place.month !== undefined && place.month !== month ? to('income') : (place.id === 'budget' && !category) || (place.month !== undefined && place.month !== month) ? to('budgets') : null;
   // Asked again with every change of the address: the next wrong one can come before the last change was heard of.
   useEffect(() => {if (missing && place.hash !== missing) mustGo(missing)}, [missing, place]);
   const here = missing ? placeFromHash(missing, place.tab) : place, {id} = here, screen = screens[id], sorting = sortingHere && id === 'categories' && !offline, at = account?.accountId ?? category?.categoryId ?? id;
@@ -91,7 +93,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   const openWaiting = async (transactionId: string) => {
     show(null);
     const outcome = await waiting.open(transactionId).catch(() => null);
-    if (outcome?.done) setSheet({sheet: 'waiting', entry: outcome.done}); else if (outcome?.why === 'gone' && !waiting.wasDeleted(transactionId)) tell(say('alreadySent'));
+    if (outcome?.done) setSheet({sheet: 'waiting', entry: outcome.done}); else if (outcome?.why === 'gone' && !waiting.wasDeleted(transactionId)) tell(say(id === 'income' ? 'alreadySentWork' : 'alreadySent'));
   };
   // What a run came to waits until no form is in front of it.
   const {run, told} = waiting, covered = useCovered(), held = useRef(false), tellRun = useRef(() => {});
@@ -104,7 +106,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
     const sent = run.saved ? say(run.saved === 1 ? 'sentOne' : 'sentMany', {count: String(run.saved)}) : '';
     if (run.refused) show({refused: run.refused, sent, on: null});
     // The good news is only spoken where Undo, what still needs the person, or what the form has just said would go for it.
-    else if (message && (late || 'removed' in message || 'deleted' in message || ('refused' in message && waiting.entries.some(({state}) => state === 'refused')))) speak(sent);
+    else if (message && (late || 'removed' in message || 'deleted' in message || 'deletedWork' in message || 'paid' in message || ('refused' in message && waiting.entries.some(({state}) => state === 'refused')))) speak(sent);
     else tell(sent);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: looks again once nothing is in front
@@ -119,14 +121,17 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   notice.current = text => {if (message || run) speak(text); else tell(text)};
   const check = () => leaveControl(() => {
     show(null);
-    if (id === 'transactions') document.getElementById(FIRST_REFUSED)?.focus(); else {goTo.current = FIRST_REFUSED; location.hash = '#transactions'}
+    const here = document.getElementById(FIRST_REFUSED);
+    if (here) here.focus(); else {goTo.current = FIRST_REFUSED; location.hash = `#${refusedOn(waiting.entries)}`}
   });
   const close = () => setSheet(null);
-  const saved = ({originalAmount, originalCurrency, entries: [line]}: Transaction) => {
+  const saved = (record: Transaction | Work) => {
+    const {originalAmount, originalCurrency, entries: [line]} = isWork(record) ? asIncome(record) : record;
     const code = accounts.find(item => item.accountId === line.accountId)?.currency ?? '';
     show({text: about(originalAmount !== null && originalCurrency ? savedText(originalAmount, originalCurrency) : savedText(Math.abs(line.amount), code)), on: address});
   };
-  const deleted = (record: Transaction) => show({deleted: record, on: address});
+  const deleted = (record: Transaction | Work) => show({...(isWork(record) ? {deletedWork: record} : {deleted: record}), on: address});
+  const marked = (work: Work) => show({...(work.paidOn ? {paid: work} : {text: about(say('markedUnpaid'))}), on: address});
   const opened = (result: Opened) => {
     if (result.saved) return show({text: about(savedText(result.amount, result.currency)), on: address});
     const next = to(`account/${result.accountId}`);
@@ -137,6 +142,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   const seen = own ? people.filter(person => person.canView) : [];
   const actions = send && <>
     {account && !stored && <button className="secondary-button" type="button" onClick={() => open({sheet: 'account', account})}>{say('editAccount')}</button>}
+    {id === 'income' && <button className="round-button" type="button" aria-label={say('addIncome')} onClick={() => add('income')}><Icon name="add"/></button>}
     {id === 'accounts' && !stored && <button className="round-button" type="button" aria-label={t('Add Account', 'เพิ่มบัญชี')} onClick={() => open({sheet: 'account'})}><Icon name="add"/></button>}
     {id === 'categories' && !stored && (sorting ? <button className="primary-button" type="button" onClick={() => leaveControl(() => setSorting(false))}>{say('doneOrder')}</button> : <>
       {!offline && <button className="secondary-button" type="button" aria-label={say('editOrder')} onClick={() => leaveControl(() => setSorting(true))}>{say('editList')}</button>}
@@ -147,10 +153,10 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   // Beside the tabs, not among them: they do something, the tabs lead somewhere.
   const adders = other && !send ? <ExitButton other={other}/> : <fieldset className="adders" aria-label={other ? say('addGroupFor', {name: other.person.displayName}) : say('addGroup')}>
     <button className="adder" type="button" aria-label={say('addExpense')} onClick={() => add('expense')}><Icon name="minus"/><span>{say('expense')}</span></button>
-    <button className="adder adder-income" type="button" aria-label={say('addIncome')} onClick={() => add('income')}><Icon name="add"/><span>{say('income')}</span></button>
+    <button className="adder adder-work" type="button" aria-label={say('addWork')} onClick={() => add('work')}><Icon name="add"/><span>{say('work')}</span></button>
   </fieldset>;
   const over = <>
-    {sheet?.sheet === 'entry' && <EntrySheet kind={sheet.kind} transaction={sheet.transaction} accountId={sheet.accountId} close={close} saved={saved} deleted={deleted} kept={tell}/>}
+    {sheet?.sheet === 'entry' && <EntrySheet kind={sheet.kind} transaction={sheet.transaction} work={sheet.work} pay={sheet.pay} accountId={sheet.accountId} close={close} saved={saved} deleted={deleted} marked={marked} kept={tell}/>}
     {sheet?.sheet === 'waiting' && <WaitingLedger entry={sheet.entry}><EntrySheet key={sheet.entry.transactionId} entry={sheet.entry} close={close} saved={saved} deleted={deleted} kept={tell} removed={removed => show({removed, on: address})}/></WaitingLedger>}
     {sheet?.sheet === 'balance' && <BalanceSheet mode={sheet.mode} account={sheet.account} transaction={sheet.transaction} close={close} saved={saved} deleted={deleted}/>}
     {sheet?.sheet === 'account' && <AccountSheet account={sheet.account ?? null} hint={sheet.hint} close={close} archived={record => show({archived: record, preferred: user.defaultAccountId === record.accountId, on: to('accounts')})} opened={opened}/>}
@@ -177,10 +183,12 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
           {own && seen.length > 0 && <Group title={say('viewGroup')}>{seen.map(person => offline ? <div className="row" key={person.userId}><RowStart icon="view" text={say('openWallet', {name: person.displayName})}/></div>
             : <button className="row" type="button" key={person.userId} id={rowOf(person)} onClick={() => own.go(person)}><RowStart icon="view" text={say('openWallet', {name: person.displayName})}/><Icon name="next"/></button>)}</Group>}
         </More>}
-        {stored ? <Stored id={id} add={() => add('expense')} open={openWaiting} send={() => void sendWaiting()}/> : <>
+        {stored ? <Stored id={id} add={() => add('expense')} addWork={() => add('work')} open={openWaiting} send={() => void sendWaiting()}/> : <>
           {id === 'overview' && <OwnOverview today={today} open={open} last={last} speak={speak}/>}
           {id === 'net-worth' && <Worth today={today} open={open} speak={speak} page/>}
           {id === 'transactions' && <Transactions open={open} add={() => add('expense')}><WaitingGroup open={openWaiting} send={() => void sendWaiting()}/></Transactions>}
+          {id === 'income' && <><WaitingGroup income open={openWaiting} send={() => void sendWaiting()}/><FiguresFrom at={loadedAt}/>
+            <Income month={month} choose={next => location.replace(to(`income/${next}`))} marked={marked} open={(work, pay) => open(send ? {sheet: 'entry', work, pay} : {sheet: 'details', transaction: work})} openIncome={transaction => open(send ? {sheet: 'entry', transaction} : {sheet: 'details', transaction})}/></>}
           {id === 'budgets' && <Budgets month={month} now={now} reading={reading} last={last} address={to('budget')} choose={next => location.replace(to(`budgets/${next}`))} edit={send ? figures => open({sheet: 'budgets', figures}) : undefined} none={other ? say('viewNoBudgets', {name: other.person.displayName}) : undefined} about={<><FiguresFrom at={loadedAt}/><NotCounted/></>}/>}
           {category && <CategoryMonth key={`${category.categoryId} ${month}`} categoryId={category.categoryId} month={month} reading={reading} edit={send ? (figures, only) => open({sheet: 'budgets', figures, only}) : undefined}>
             <OwnTransactions filter={{categoryId: category.categoryId, month}} open={open} empty={<div className="card empty-state"><p>{say('noneInMonth', {month: monthText(month, spoken)})}</p></div>}/>
@@ -195,10 +203,11 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
 }
 
 /** The app without a load: what waits, and a card that says why there is nothing else. */
-function Stored({id, add, open, send}: {id: string; add: () => void; open: (transactionId: string) => void; send: () => void}) {
+function Stored({id, add, addWork, open, send}: {id: string; add: () => void; addWork: () => void; open: (transactionId: string) => void; send: () => void}) {
   const say = useSay(), button = <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>;
   if (id === 'overview') return <OfflineCard text="offlineOverview">{button}</OfflineCard>;
   if (id === 'transactions') return <><WaitingGroup open={open} send={send}/><OfflineCard text="offlineTransactions">{button}</OfflineCard></>;
+  if (id === 'income') return <><WaitingGroup income open={open} send={send}/><OfflineCard text="offlineIncome"><button className="primary-button" type="button" onClick={addWork}>{say('addWork')}</button></OfflineCard></>;
   if (id === 'budgets') return <OfflineCard text="offlineBudgets"/>;
   if (id === 'accounts') return <OfflineCard text="offlineAccounts"/>;
   return id === 'settings' || id === 'more' ? null : <OfflineHere/>;

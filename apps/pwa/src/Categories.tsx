@@ -13,25 +13,33 @@ import {problemText, useSaving, useSession} from './session.tsx';
 import {cleanName} from './typed.ts';
 import {useSay} from './wording.ts';
 
+/** The parts of the list. Work is income, but it is chosen and paid in another way. */
+type Part = Kind | 'work';
+const partOf = ({kind, work}: Pick<Category, 'kind' | 'work'>): Part => work ? 'work' : kind;
 type CategoriesProps = {adding: boolean; setAdding: (adding: boolean) => void; /** The person is putting them in order. */ sorting: boolean; sort: (kind: Kind, categoryIds: string[]) => void};
 /** One list for everybody, in the order of the person whose app this is. */
 export function Categories({adding, setAdding, sorting, sort}: CategoriesProps) {
   const {language, t} = useLanguage(), say = useSay(), {send} = useSession();
-  const [kind, setKind] = useState<Kind>('expense');
+  const [kind, setKind] = useState<Part>('expense');
   const [editing, setEditing] = useState<Category | null>(null), [archived, setArchived] = useState<Category | null>(null), [showArchived, setShowArchived] = useState(false);
   const name = (category: Category) => categoryName(category, language);
   /** The name in the other language, when the first one is not already it. */
   const other = ({nameEn, nameTh}: Category) => nameEn && nameTh ? <span lang={language === 'th' ? 'en' : 'th'}>{language === 'th' ? nameEn : nameTh}</span> : null;
-  const sorted = useCategories().filter(category => category.kind === kind);
+  const all = useCategories(), sorted = all.filter(category => partOf(category) === kind);
   const live = sorted.filter(category => !category.archivedAt), old = sorted.filter(category => category.archivedAt);
   const content = (category: Category) => <><Tile category={category.icon}/><span className="row-text"><span>{name(category)}</span><small>{other(category)}</small></span></>;
+  /** Work and other income are sorted apart, but are one list, in which work comes first. */
+  const sortPart = (ids: string[]) => {
+    const rest = (part: Part) => all.filter(category => !category.archivedAt && partOf(category) === part).map(({categoryId}) => categoryId);
+    sort(kind === 'expense' ? kind : 'income', kind === 'work' ? [...ids, ...rest('income')] : kind === 'income' ? [...rest('work'), ...ids] : ids);
+  };
   // It is about the last change, not about the order.
   if (sorting && archived) setArchived(null);
   return <>
     <ArchivedNotice item={archived} done={() => setArchived(null)}/>
-    <Segments label={t('Kind', 'ชนิด')} value={kind} options={[['expense', t('Expense', 'รายจ่าย')], ['income', t('Income', 'รายรับ')]]} change={value => {setArchived(null); setKind(value)}}/>
+    <Segments label={t('Kind', 'ชนิด')} value={kind} options={[['expense', t('Expense', 'รายจ่าย')], ['work', say('work')], ['income', say('income')]]} change={value => {setArchived(null); setKind(value)}}/>
     <p className="note note-above">{say(send ? 'categoriesShared' : 'sharedOnly')} {say('orderOwn')}</p>
-    {sorting && live.length > 0 && <SortList key={kind} items={live.map(category => ({id: category.categoryId, name: name(category), content: content(category)}))} line={say('orderSplit')} sort={ids => sort(kind, ids)}/>}
+    {sorting && live.length > 0 && <SortList key={kind} items={live.map(category => ({id: category.categoryId, name: name(category), content: content(category)}))} line={say('orderSplit')} sort={sortPart}/>}
     {!sorting && live.length > 0 && <Group list>{live.map((category, index) => <Fragment key={category.categoryId}>
       <li>{send ? <button className="row" type="button" onClick={() => {setArchived(null); setEditing(category)}}>{content(category)}<Icon name="next"/></button> : <div className="row">{content(category)}</div>}</li>
       {splits(live.length) && index === CHIPS - 1 && <li className="split">{say('orderSplit')}</li>}
@@ -43,7 +51,7 @@ export function Categories({adding, setAdding, sorting, sort}: CategoriesProps) 
   </>;
 }
 
-function CategorySheet({category, kind, close, archived}: {category: Category | null; kind: Kind; close: () => void; archived: (category: Category) => void}) {
+function CategorySheet({category, kind, close, archived}: {category: Category | null; kind: Part; close: () => void; archived: (category: Category) => void}) {
   const {t} = useLanguage();
   const {categories} = useSession();
   const [base, setBase] = useState(category), [newId] = useState(() => crypto.randomUUID());
@@ -57,7 +65,7 @@ function CategorySheet({category, kind, close, archived}: {category: Category | 
   const submit = () => {
     if (base && !changed) return close();
     void saving.save(base ? {operation: 'category.update', data: {categoryId: base.categoryId, nameEn, nameTh, ...(newIcon && {icon})}, expectedVersion: base.version}
-      : {operation: 'category.create', data: {categoryId: newId, kind, nameEn, nameTh, ...(newIcon && {icon})}}, close);
+      : {operation: 'category.create', data: {categoryId: newId, kind: kind === 'work' ? 'income' : kind, ...(kind === 'work' && {work: true}), nameEn, nameTh, ...(newIcon && {icon})}}, close);
   };
   const latest = () => {
     const now = categories.find(item => item.categoryId === base?.categoryId);
@@ -68,7 +76,7 @@ function CategorySheet({category, kind, close, archived}: {category: Category | 
     setThai(now.nameTh ?? '');
     setIcon(now.icon);
   };
-  const title = base ? t('Edit Category', 'แก้ไขหมวดหมู่') : kind === 'expense' ? t('Add Expense Category', 'เพิ่มหมวดหมู่รายจ่าย') : t('Add Income Category', 'เพิ่มหมวดหมู่รายรับ');
+  const title = base ? t('Edit Category', 'แก้ไขหมวดหมู่') : kind === 'expense' ? t('Add Expense Category', 'เพิ่มหมวดหมู่รายจ่าย') : kind === 'work' ? t('Add Work Category', 'เพิ่มหมวดหมู่งาน') : t('Add Income Category', 'เพิ่มหมวดหมู่รายรับ');
   return <Sheet shared title={title} action={t('Save', 'บันทึก')} ready={(nameEn ?? nameTh) !== null && settled || saving.busy} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
     {!inField && <Trouble saving={saving} loadLatest={latest}/>}
     <Group note={t('Enter at least one.', 'กรอกอย่างน้อยหนึ่งช่อง')}>

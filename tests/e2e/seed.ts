@@ -27,9 +27,9 @@ async function steps(owner: Awaited<ReturnType<typeof connectOwner>>, person: Pe
   };
   return {
     idOf,
-    category: async (name: string, more: {archived?: boolean; icon?: string} = {}) => {
+    category: async (name: string, more: {archived?: boolean; icon?: string; /** For income. */ kind?: 'income'; work?: boolean} = {}) => {
       const id = randomUUID();
-      await owner.query("INSERT INTO app.categories (category_id, kind, name_en, sort_order, icon, archived_at, created_by, updated_by) VALUES ($1, 'expense', $2, 1000, $3, CASE WHEN $4 THEN now() END, $5, $5)", [id, name, more.icon ?? '', more.archived ?? false, userId]);
+      await owner.query("INSERT INTO app.categories (category_id, name_en, sort_order, icon, archived_at, created_by, updated_by, kind, work) VALUES ($1, $2, 1000, $3, CASE WHEN $4 THEN now() END, $5, $5, $6, $7)", [id, name, more.icon ?? '', more.archived ?? false, userId, more.work ? 'income' : more.kind ?? 'expense', more.work ?? false]);
       return id;
     },
     account: async (name: string, {type = 'bank', currency = 'THB', opening = 0} = {}) => {
@@ -43,6 +43,16 @@ async function steps(owner: Awaited<ReturnType<typeof connectOwner>>, person: Pe
     /** An expense in baht or, below zero, a refund. */
     spend: async (account: string, amount: number, day: string, {category = FOOD, merchant, note, estimate}: {category?: string; merchant?: string; note?: string; estimate?: boolean} = {}) =>
       record(amount < 0 ? 'refund' : 'expense', day, account, -amount, {categoryId: await idOf(category), currency: estimate ? 'JPY' : 'THB', original: Math.abs(amount), baht: Math.abs(amount), estimate, merchant, note}),
+    /** Work that was done, entered at the API. It is paid on the same day, unless `paid` is left out. */
+    work: async (account: string, amount: number, day: string, {category, currency = 'THB', paid, note = null}: {/** Its id. */ category: string; currency?: string; /** In the account, and in baht. */ paid?: [account: number, baht: number]; note?: string | null}) => {
+      const workId = randomUUID();
+      await command(person, 'work.create', {workId, categoryId: category, workedOn: day, accountId: account, originalCurrency: currency, originalAmount: amount, note, paid: Boolean(paid), ...(paid && {accountAmount: paid[0], bahtAmount: paid[1]})});
+      return workId;
+    },
+    /** What is stored of the person's work: "2026-12-24 150000 THB, paid 2026-12-28 150000". */
+    works: async (): Promise<string[]> => (await owner.query(`SELECT concat_ws(' ', to_char(w.worked_on, 'YYYY-MM-DD'), w.original_amount, w.original_currency) || CASE WHEN w.voided_at IS NOT NULL THEN ', deleted' ELSE '' END
+      || coalesce(', paid ' || to_char(t.occurred_on, 'YYYY-MM-DD') || ' ' || (SELECT e.amount FROM app.entries e WHERE e.transaction_id = t.transaction_id), '') AS text
+      FROM app.work_entries w LEFT JOIN app.transactions t ON t.transaction_id = w.work_id AND t.voided_at IS NULL WHERE w.owner_user_id = $1 ORDER BY w.created_at, w.work_id`, [userId])).rows.map(({text}) => text),
     /** Money that came back, entered at the API: the app only shows, changes and deletes what there is. */
     refund: async (account: string, amount: number, {day = localToday(), category = FOOD, note = null}: {day?: string; category?: string; note?: string | null} = {}) =>
       command(person, 'transaction.create', {transactionId: randomUUID(), kind: 'refund', occurredOn: day, accountId: account, note, categoryId: await idOf(category), originalCurrency: 'THB', originalAmount: amount, accountAmount: amount, bahtAmount: amount, isEstimate: false}),

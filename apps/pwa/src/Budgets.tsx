@@ -127,9 +127,9 @@ function CategoryRow({item, address}: {item: MonthCategory; address: string}) {
   </a>;
 }
 
-type MonthsProps = {month: string; now: string; choose: (month: string) => void; /** Read out once the figures of a chosen month are there. */ announced: string};
+type MonthsProps = {month: string; now: string; /** How many months after this one there are. */ ahead?: number; choose: (month: string) => void; /** Read out once the figures of a chosen month are there. */ announced: string};
 /** One month back or on, or the device's own list behind the name. */
-function Months({month, now, choose, announced}: MonthsProps) {
+export function Months({month, now, ahead = AHEAD, choose, announced}: MonthsProps) {
   const {language} = useLanguage(), say = useSay(), [moved, setMoved] = useState(false);
   const go = (next: string) => {setMoved(true); choose(next)};
   // One that cannot go any further keeps the focus, so it is not really disabled.
@@ -137,8 +137,8 @@ function Months({month, now, choose, announced}: MonthsProps) {
   return <div className="months">
     {step(-1, month <= FIRST_MONTH)}
     <span className="chooses"><span aria-hidden="true">{monthText(month, language)}</span><Icon name="choose"/>
-      <select aria-label={say('chooseMonth')} value={month} onChange={event => go(event.target.value)}>{monthChoices(month, now).map(item => <option key={item} value={item}>{monthText(item, language)}</option>)}</select></span>
-    {step(1, month >= monthLater(now, AHEAD))}
+      <select aria-label={say('chooseMonth')} value={month} onChange={event => go(event.target.value)}>{monthChoices(month, now, ahead).map(item => <option key={item} value={item}>{monthText(item, language)}</option>)}</select></span>
+    {step(1, month >= monthLater(now, ahead))}
     <span className="visually-hidden" role="status">{moved && announced}</span>
   </div>;
 }

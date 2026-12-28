@@ -268,7 +268,7 @@ test('the API login owns nothing, passes by no policy, and every table it can re
   const {rows: functions} = await owner.query("SELECT proname FROM pg_proc WHERE pronamespace = 'app'::regnamespace AND prosecdef AND has_function_privilege($1, oid, 'EXECUTE')", [apiSettings.user]);
   assert.deepEqual(functions, []);
 });
-const PERSONAL = ['transactions', 'entries', 'budgets', 'category_orders', 'account_balances', 'rate_pairs', 'account_values'], SHARED = ['accounts', 'categories', 'fx_rates'];
+const PERSONAL = ['transactions', 'entries', 'work_entries', 'budgets', 'category_orders', 'account_balances', 'rate_pairs', 'account_values'], SHARED = ['accounts', 'categories', 'fx_rates'];
 let setUps = 0;
 /** The other person's entry and budget have amounts, and the entry a note, that are found nowhere else. */
 const setUpBoth = async (account = others) => {
@@ -277,10 +277,12 @@ const setUpBoth = async (account = others) => {
   await as(b, client => addRate(client, {currency: 'VND', day: `2010-01-0${++setUps}`}));
   for (const [person, amount] of [[a, 100], [b, 8_642_097_500]] as const) await as(person, client => addBudget(client, {person, amount, month: `2010-0${setUps}-01`}));
   for (const person of [a, b]) await as(person, client => setOrder(client, person));
+  const {rows: [work]} = await owner.query("INSERT INTO app.categories (category_id, kind, name_en, work, created_by, updated_by) VALUES (gen_random_uuid(), 'income', $1, true, $2, $2) RETURNING category_id AS id", [`Work ${setUps}`, a]);
+  for (const [person, place, amount] of [[a, cash, 100], [b, account, 97_531]] as const) await as(person, client => client.query("INSERT INTO app.work_entries (work_id, owner_user_id, worked_on, category_id, account_id, original_currency, original_amount, created_by, updated_by) VALUES (gen_random_uuid(), $1, '2010-01-01', $2, $3, 'THB', $4, $1, $1)", [person, work.id, place, amount]));
   for (const person of [a, b]) await as(person, client => client.query("INSERT INTO app.commands (request_id, owner_user_id, operation, payload_hash) VALUES ($1, $2, 'test', 'x')", [randomUUID(), person]));
   return theirs;
 };
-const ownersSeen = async (client: pg.Client): Promise<string[]> => (await client.query('SELECT owner_user_id AS id FROM app.transactions UNION SELECT unnest(ARRAY[owner_user_id, transaction_owner_user_id]) FROM app.entries UNION SELECT owner_user_id FROM app.budgets UNION SELECT owner_user_id FROM app.category_orders UNION SELECT owner_user_id FROM app.account_balances JOIN app.accounts USING (account_id)')).rows.map(row => row.id);
+const ownersSeen = async (client: pg.Client): Promise<string[]> => (await client.query('SELECT owner_user_id AS id FROM app.transactions UNION SELECT unnest(ARRAY[owner_user_id, transaction_owner_user_id]) FROM app.entries UNION SELECT owner_user_id FROM app.work_entries UNION SELECT owner_user_id FROM app.budgets UNION SELECT owner_user_id FROM app.category_orders UNION SELECT owner_user_id FROM app.account_balances JOIN app.accounts USING (account_id)')).rows.map(row => row.id);
 const rowsSeen = async (client: pg.Client, table: string): Promise<number> => (await client.query(`SELECT count(*)::int AS n FROM app.${table}`)).rows[0].n;
 
 test('with nobody set, nothing is seen and nothing is written', async () => {
@@ -293,7 +295,7 @@ test('with nobody set, nothing is seen and nothing is written', async () => {
   await refused(as(null, client => client.query(NEW_ACCOUNT, [randomUUID(), a, a])), DENIED);
   await refused(as(null, client => addRate(client, {})), DENIED);
   await refused(as(null, client => addBudget(client, {month: '2010-12-01'})), DENIED);
-  for (const table of [...SHARED, 'budgets', 'category_orders']) assert.equal((await as(null, client => client.query(`UPDATE app.${table} SET version = version + 1`))).rowCount, 0, table);
+  for (const table of [...SHARED, 'budgets', 'category_orders', 'work_entries']) assert.equal((await as(null, client => client.query(`UPDATE app.${table} SET version = version + 1`))).rowCount, 0, table);
 });
 test('a person reads and writes only their own rows', async () => {
   const theirs = await setUpBoth();
@@ -331,7 +333,7 @@ test("nothing the API login can read shows a normal person the other's amounts, 
   assert.deepEqual(await as(a, traces, {viewing: b}), []);
   assert.deepEqual(await as(boss, traces), []);
   // The search does find them where they may be seen.
-  for (const seen of [await as(b, traces), await as(boss, traces, {viewing: b})]) assert.deepEqual(seen, ['account_balances', 'account_values', 'budgets', 'entries', 'rate_pairs', 'transactions']);
+  for (const seen of [await as(b, traces), await as(boss, traces, {viewing: b})]) assert.deepEqual(seen, ['account_balances', 'account_values', 'budgets', 'entries', 'rate_pairs', 'transactions', 'work_entries']);
   // An account answers a super user alike, whether its owner has used it or not. Nobody can hold it to find out.
   for (const account of [used, unused]) {
     for (const person of [a, boss]) assert.deepEqual(await as(person, async client => (await client.query("SELECT app.hold_accounts($1::uuid[]) AS held, (SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()) AS locks", [[account, cash]])).rows), [{held: false, locks: 0}]);
