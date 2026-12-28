@@ -1,4 +1,5 @@
 import {type RefObject, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
 import type {FromLoans, LoanCash} from './worth.ts';
 
 /* A person's own profit from loans and what the loan business owes them, which the loan app knows. Both are held in memory only
@@ -18,7 +19,7 @@ const cashIn = (owed: LoanCash | undefined): LoanCash => !owed || owed.status ==
 /** Comes apart from everything else, because the loan app can take seconds. `open` is false once nobody is looking any more. */
 export function useLoan(read: <T>(path: string) => Promise<T>, open: RefObject<boolean>): Loan & {load: (after: Heard) => Promise<FromLoans | null>} {
   const [figures, setFigures] = useState<FromLoans>({profit: {status: 'loading'}, owed: {status: 'none'}}), latest = useRef(figures), [busy, setBusy] = useState(false), turn = useRef(0);
-  const load = async (after: Heard): Promise<FromLoans | null> => {
+  const load = async (after: Heard, draw = (change: () => void) => change()): Promise<FromLoans | null> => {
     if (!open.current) return null;
     // Only the answer to the latest question counts. Offline, what is there stays, and the screen says from when it is.
     const mine = ++turn.current;
@@ -33,12 +34,13 @@ export function useLoan(read: <T>(path: string) => Promise<T>, open: RefObject<b
     } catch {/* An earlier figure would pass for a current one, so it goes. */}
     if (mine !== turn.current || !open.current) return null;
     latest.current = found;
-    setFigures(found);
+    draw(() => setFigures(found));
     return found;
   };
   const retry = async () => {
     setBusy(true);
-    try { return await load('loaded'); } finally { setBusy(false); }
+    // Drawn at once: the button goes with what it was about, and the focus is moved after that, not before.
+    try { return await load('loaded', flushSync); } finally { setBusy(false); }
   };
-  return {...figures, busy, retry, load};
+  return {...figures, busy, retry, load: after => load(after)};
 }

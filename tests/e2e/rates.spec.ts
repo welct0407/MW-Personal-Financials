@@ -499,10 +499,14 @@ for (const language of ['en', 'th'] as const) {
     await done(page);
     await expect(main.locator('.budget-row').first()).toContainText('200 THB');
     await whole('budgets with figures');
+    const summary = main.locator('.summary'), thisMonth = await summary.textContent() ?? '';
     await page.locator('.months button').last().click();
-    await expect(main.locator('.summary')).toContainText('290 THB');
+    await expect(summary).toContainText('290 THB');
+    await expect(summary).not.toHaveText(thisMonth);
     await whole('next month');
     await page.locator('.months button').first().click();
+    // The rows of the other month look the same, and lead to that month, where nothing was spent.
+    await expect(summary).toHaveText(thisMonth);
     await main.locator('.budget-row').first().click();
     // The figures and the list are two answers, and only this screen has the row with the budget.
     await expect(main.locator('.fact')).toBeVisible();
