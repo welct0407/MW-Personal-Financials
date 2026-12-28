@@ -181,8 +181,11 @@ test('a default account that could not be saved is not shown as saved, and with 
   await expect(alert).toHaveCount(0);
   await expect(chosen(page)).not.toBeChecked();
   await expect(chosen(page)).toHaveAccessibleDescription('The default is Beta. Turn on to use this account instead.');
+  // The switch moves at once. A reload before the answer could stop the saving.
+  const saved = page.waitForResponse(answer => answer.url().endsWith('/api/commands') && answer.request().method() === 'POST');
   await chosen(page).click();
   await expect(chosen(page)).toBeChecked();
+  expect((await saved).ok()).toBe(true);
   await page.reload();
   await expect(chosen(page)).toBeChecked();
   await expect(page).toHaveURL(new RegExp(`#account/${first}$`));

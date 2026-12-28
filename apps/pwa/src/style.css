@@ -400,11 +400,10 @@ a.summary:active { background: var(--fill-pressed) }
 .leads h2 a:focus-visible::after { outline: 3px solid var(--tint); outline-offset: 2px }
 .leads:has(h2 a:active) { background: var(--fill-pressed) }
 .leads .summary-actions { position: relative }
-/* A line about something beside the total. Its amount goes below when there is no room. */
-.beside { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin-top: 4px; padding-top: 8px; border-top: .5px solid var(--separator); font-size: min(var(--type-subhead),7.2vw) }
-.beside>span:first-child { min-width: 0; overflow-wrap: anywhere }
-.beside .figure { margin-left: auto; text-align: right }
-.beside small { font-size: inherit }
+/* Behind the balance of the default account the net worth is the second figure: smaller, in the same colour. */
+.leads-second h2:first-child { overflow-wrap: anywhere }
+.leads-second .main~h2 { margin-top: 4px; padding-top: 8px; border-top: .5px solid var(--separator) }
+.leads-second h2~h2~.main { font-size: min(var(--type-title3),8vw,calc(118vw/max(1,var(--chars)))) }
 /* One amount for each category. The name and the field share a row, or the field goes below when there is no room. */
 .budget-field>.tile + .row-text { flex-grow: 1 }
 /* Amounts stay in one piece: with little room what stands beside them goes below. */

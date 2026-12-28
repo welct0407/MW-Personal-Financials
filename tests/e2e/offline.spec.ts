@@ -213,6 +213,8 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: the app is close
   await page.close();
   const [opened, next] = await again(page);
   await expect(status(opened, '1 entry sent')).toBeVisible();
+  // For a moment it can stand under what waits and in the list.
+  await expect(row(opened, '120 THB')).toHaveCount(1);
   await expect(row(opened, '120 THB')).toContainText(`${sign('Closed')}120 THB`);
   expect(next.sent).toHaveLength(1);
   expect(await stored(person)).toEqual([is(12_000, 'Closed')]);

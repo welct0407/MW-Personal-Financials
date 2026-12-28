@@ -75,8 +75,11 @@ function Meter({part, left}: Standing) {
   return <span className={left < 0 ? 'meter meter-over' : 'meter'} style={{'--part': part} as CSSProperties} aria-hidden="true"/>;
 }
 /** The amount that a card is about, with a small word after it. */
-export function Main({units, word, over}: {units: number; word?: string; over?: boolean}) {
-  const {text, spoken} = useLedger().baht(units);
+export function Main({units, ...rest}: {units: number; word?: string; over?: boolean}) {
+  return <Figure {...useLedger().baht(units)} {...rest}/>;
+}
+/** The same for an amount in any currency, as `useLedger` writes it. */
+export function Figure({text, spoken, word, over}: {text: string; spoken: string; word?: string | null; over?: boolean}) {
   return <p className={over ? 'main over' : 'main'} style={{'--chars': text.length + (word ? word.length + 1 : 0)} as CSSProperties}><span className="whole"><Spoken text={text} spoken={spoken}/></span>{word && <> <small className={over ? 'over' : undefined}>{word}</small></>}</p>;
 }
 /** What is left of a budget, or by how much it is over. */

@@ -2,7 +2,7 @@ import {type ReactNode, useContext, useId} from 'react';
 import {ByType} from './AccountList.tsx';
 import {BAHT} from './amount.ts';
 import type {Account, NetWorth} from './api.ts';
-import {Main} from './Budgets.tsx';
+import {Figure, Main} from './Budgets.tsx';
 import {returnFocus} from './dialogs.tsx';
 import {Group} from './fields.tsx';
 import {Icon} from './Icon.tsx';
@@ -58,18 +58,19 @@ function AskAgain({loan: {profit, busy, retry}, describedBy, speak}: Pick<WorthP
 export function NetWorthCard({address, addRate, finding, ...figures}: WorthProps & {address: string}) {
   const {accounts, accountOf, defaultAccountId} = useLedger(), say = useSay(), {worth: {withoutRate}, loan, speak} = figures, loanId = useId(), chosen = accountOf(defaultAccountId ?? '');
   const lacking = [...new Set(withoutRate.map(id => accountOf(id)?.currency))].filter(currency => currency !== undefined).filter(currency => !(finding && isOnline(currency)));
-  return <div className="card summary leads"><h2><a id={NET_WORTH} href={address}>{say('netWorth')}<Icon name="next"/></a></h2>
+  // As in the list of accounts: with one account there is no default to speak of.
+  const first = chosen && accounts.filter(({archivedAt}) => !archivedAt).length > 1 ? chosen : null;
+  return <div className={first ? 'card summary leads leads-second' : 'card summary leads'}>{first && <DefaultBalance account={first}/>}
+    <h2><a id={NET_WORTH} href={address}>{say('netWorth')}<Icon name="next"/></a></h2>
     <Total {...figures} loanId={loanId}/>
-    {/* As in the list of accounts: with one account there is no default to speak of. */}
-    {chosen && accounts.filter(({archivedAt}) => !archivedAt).length > 1 && <DefaultLine account={chosen}/>}
     {(loan.profit.status === 'missing' || (addRate && lacking.length > 0)) && <div className="summary-actions"><AskAgain loan={loan} describedBy={loanId} speak={speak}/>
       {addRate && lacking.map(currency => <button key={currency} className="secondary-button" type="button" onClick={() => addRate(currency)}>{say('addRateOf', {currency})}</button>)}</div>}
   </div>;
 }
-/** The account that new entries start with, and what is in it. */
-function DefaultLine({account}: {account: Account}) {
-  const say = useSay(), {balance, about} = useLedger(), {text, spoken, word} = balance(account), {currency, bahtValue, name} = account, baht = currency !== BAHT && account.balance && typeof bahtValue === 'number' ? about(bahtValue, account) : null;
-  return <p className="beside"><span>{say('defaultLine', {name})}</span><span className="figure"><span className="whole"><Spoken text={text} spoken={spoken}/></span>{word && <> <small>{word}</small></>}{baht && <> <small><Spoken text={baht.text} spoken={baht.spoken}/></small></>}</span></p>;
+/** What is in the account that new entries start with: the first figure of the card, before the net worth. */
+function DefaultBalance({account}: {account: Account}) {
+  const say = useSay(), {balance, about} = useLedger(), {currency, bahtValue, name} = account, baht = currency !== BAHT && account.balance && typeof bahtValue === 'number' ? about(bahtValue, account) : null;
+  return <><h2>{say('defaultLine', {name})}</h2><Figure {...balance(account)}/>{baht && <small><Spoken text={baht.text} spoken={baht.spoken}/></small>}</>;
 }
 
 /** The accounts one by one, and the loan profit, with what each comes to in baht. */

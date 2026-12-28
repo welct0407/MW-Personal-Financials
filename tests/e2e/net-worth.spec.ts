@@ -41,7 +41,14 @@ test('the card counts the loan profit, says so, and leads to the list of what is
   // 1,000.50 + 2,000.50 − 100 + 10,645.50 + 12,345.60 = 25,892.10
   await expect(card(page)).toContainText('25,892 THB');
   await expect(card(page)).toContainText(/Includes 12,346 THB.* loan profit not yet settled\./);
-  await expect(card(page).locator('.beside')).toHaveText(/^Default Account · Bank1,001 THB/);
+  // The default account comes first and is the larger one. The net worth has the same colour.
+  await expect(card(page).locator('h2')).toHaveText(['Default Account · Bank', 'Net Worth']);
+  const figures = card(page).locator('.main');
+  await expect(figures).toHaveText([/^1,001 THB/, /^25,892 THB/]);
+  const [first, second] = await figures.evaluateAll(all => all.map(one => {const {fontSize, color} = getComputedStyle(one); return {size: Number.parseFloat(fontSize), color}}));
+  expect(first.size).toBeGreaterThan(second.size * 1.2);
+  expect(second.size).toBeGreaterThan(Number.parseFloat(await card(page).locator('small').first().evaluate(one => getComputedStyle(one).fontSize)) * 1.2);
+  expect(second.color).toBe(first.color);
   // Not only the title: the whole card can be tapped.
   await card(page).click({position: {x: 40, y: 60}});
   await expect(title(page)).toHaveText('Net Worth');
@@ -249,18 +256,22 @@ test('what has no rate is not counted, says so, and gets one from here; archived
   await expect(row(page, 'Purse')).not.toContainText('No rate');
 });
 
-test('the line of the default account: a foreign one with its value, none without a choice', async ({page, person}) => {
+test('the default account comes first on the card: a foreign one with its value, and without a choice the net worth is the large one', async ({page, person}) => {
   const code = await addCurrency();
   const {bank, purse} = await seed(person, async at => {const bank = await at.account('Bank', {opening: 100_000}), purse = await at.account('Purse', {type: 'cash', currency: code, opening: 45_300}); await at.rate(code, `${month()}-01`, 1_000, 23_500); return {bank, purse}});
   await open(page, person, 'overview', [], [code]);
   await expect(card(page)).toContainText('11,646 THB');
-  const line = card(page).locator('.beside');
-  await expect(line).toHaveCount(0);
+  const size = (figure: ReturnType<Page['locator']>) => figure.evaluate(one => getComputedStyle(one).fontSize), figures = card(page).locator('.main'), line = card(page);
+  await expect(card(page).locator('h2')).toHaveText(['Net Worth']);
+  await expect(figures).toHaveCount(1);
+  const large = await size(figures);
   await seed(person, at => at.prefer(purse));
   await page.reload();
   await expect(line).toContainText('Default Account · Purse');
   await expect(line).toContainText(`45,300 ${code}`);
   await expect(line).toContainText('About 10,646 THB');
+  await expect(figures).toHaveText([new RegExp(`^45,300 ${code}`), /^11,646 THB/]);
+  expect(await size(figures.first())).toBe(large);
   await seed(person, at => at.prefer(bank));
   await page.reload();
   await expect(line).toContainText('Default Account · Bank');
@@ -289,7 +300,7 @@ for (const language of ['en', 'th'] as const) test(`the card and the page fit at
       expect(await page.evaluate(() => [...document.querySelectorAll('main button')].filter(node => node.checkVisibility() && node.getBoundingClientRect().height < 43.9).map(node => node.textContent)), at).toEqual([]);
     }
   };
-  await expect(card(page).locator('.beside')).toBeVisible();
+  await expect(card(page).locator('.main')).toHaveCount(2);
   await fits('card');
   await page.goto('/#net-worth');
   await expect(main(page).locator('.row').last()).toContainText('−1,000,000,000,000');

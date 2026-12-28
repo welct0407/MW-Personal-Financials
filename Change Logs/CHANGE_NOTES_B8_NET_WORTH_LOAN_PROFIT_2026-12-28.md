@@ -11,7 +11,7 @@ Make net worth complete and plain: a page that shows every account, the default 
 1. **No more estimates in the website.** No switch, mark, count, filter or Estimates screen. The website always sends `isEstimate: false`. The API keeps every estimate part (`is_estimate`, `transaction.confirm`, `estimateCount`, `show=estimates`) so the B7 website keeps working. Saved estimates keep their amounts and flag. Suggested amounts now come from: the entry's own amounts when editing; the rate of the entry's day (online, or typed, which replaces the online one); the person's last pair only when no rate can be had. An amount is fixed when saved and never recalculated.
 2. **Logo** in the top bar (`/icons/icon-192.png`), as in the loan app. It is not a link.
 3. **Net worth page** behind the Net Worth card: one row for each account (balance, rate and day, baht value; "No rate. Not included."; archived with a balance counted), one row for loan profit, and a total rounded once. Built from data the website already has.
-4. **Default account balance** as a second line on the Net Worth card, in the account's own currency.
+4. **Default account balance** as a second line on the Net Worth card, in the account's own currency. Later the same day it became the large figure (below).
 5. **Default account inside the account:** a "Default Account" switch on the account's screen, saved at once. The drop-down on Accounts is gone.
 6. **Loan profit** in net worth: new `GET /api/loan-profit`. The API reads the loan app's existing partner list on its DEV command service with the person's own token, and keeps only that person's unsettled profit (earned minus completed settlements, rounded once to satang). In the other person's app (read only and full control) it shows that person's own figure, as for any user. Answers: `ok`, `none`, `off`, or 503 `loan_unavailable`; the website then says "Loan profit unavailable. Not included." and offers Try Again. When the loan app refuses the caller while they look at the other person's app, that is 503 too, because it says nothing about that person.
 
@@ -67,6 +67,12 @@ Not checked online: the new screens and the first answer of the loan app with a 
 
 The browser tests now run as four parallel jobs (desktop Chromium, iPhone WebKit, upright iPad, sideways iPad), each with its own throwaway database and only the browser it needs. One machine had run them one after another, about 28 of 30 minutes. A full run now takes about 11 minutes. Run 52217188655 was green: 689 passed, 27 skipped.
 
+## Default account first on the card, 28 December 2026
+
+At the owner's request the balance of the default account is now the large figure of the Net Worth card. The net worth stands below it, smaller, in the same colour, and larger than the default account's amount was before. Without a default account the net worth stays the large figure. The page behind the card is unchanged. Website only.
+
+Checked locally: `npm run check` (148 unit tests); the net worth and budget tests and the two changed tests in Chromium, the net worth and layout tests in iPhone WebKit; pictures at 320, 390 and 1280 px in both languages. Two unsteady tests now wait for what they depend on: the default account test for the saving, the offline test for the entry to stand once.
+
 ## Browser tests only when they can tell something, 28 December 2026
 
 The owner asked why the browser tests ran for the loan address, which they never use, and decided to leave them out of such checks. A new job `scope` in the workflow runs `scripts/browser-tests-needed.ts`. It compares the commit with the last one whose check passed and leaves the browser tests out only when every changed file is on a short list of files that no browser test loads or runs. Everything else, and any doubt, runs them all. The other jobs always run. `all_tests` in a manual start runs everything.
@@ -93,5 +99,5 @@ The loan address moved from `services/lib/config.ts` to `services/lib/loan-addre
 
 ## Remaining work
 
-- Steady the three browser tests that needed a second try. One looked for "Getting the rate…" after the app's 5 second wait had passed; the other looked while an entry moved from waiting to saved. The third (`forms.spec.ts`, default account) reloads the page while the switch is still being saved. None is a fault of the app.
+- Steady the browser test in `rates.spec.ts` that needed a second try: it looks for "Getting the rate…" and can come too late, after the app's 5 second wait. It is not a fault of the app.
 - Later: drop the estimate parts of the API once no B7 website is in use.
