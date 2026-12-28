@@ -29,6 +29,8 @@ Record work that is done first and paid later, see what is still unpaid, and mar
 | B8 website on the B9 API | Passed |
 | B8's 142 database tests on V7 | Passed |
 | 600 parallel attempts at paying, undoing and deleting one entry, three times | No broken state |
+| `scripts/live-database.test.sh` (V7 on a database that holds V6 data) | Passed: every row as it was |
+| GitHub run 52283751562 (b1dcd07) | Failed: this script still expected V6, and in a wide font "Transactions" was cut in the tab bar of an upright iPad with large text. Both corrected |
 | GitHub run | To be filled in |
 | DEV release (V7, API, website, then the work categories) | To be filled in |
 

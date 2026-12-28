@@ -258,6 +258,7 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 @media (max-width:360px) { nav a { font-size: 10px } }
 /* iPad upright: the same two rows, no wider than a thumb can cross. */
 @media (min-width:768px) and (max-width:1050px) and (min-height:501px) {
+  :root { --type-tab-label: min(calc(12rem/17),16px) } /* the longest name of four, in a wide font */
   nav,.adders { left: 0; right: 0; width: min(560px,100% - 32px); margin-inline: auto }
 }
 /* A phone held sideways: one row, or the bar would take a third of the height. */

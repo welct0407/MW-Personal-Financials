@@ -1,4 +1,4 @@
-import {goTo, open, openWallet, title} from './ledger.ts';
+import {goTo, misfits, open, openWallet, title} from './ledger.ts';
 import {addPerson, expect, signIn, test} from './people.ts';
 import {month, seed} from './seed.ts';
 
@@ -115,14 +115,16 @@ for (const language of ['en', 'th'] as const) test(`at the end of every screen n
   }
 });
 
-for (const language of ['en', 'th'] as const) test(`the names of the tabs stay whole and apart on a small phone in a wide font (${language})`, async ({page}) => {
+for (const language of ['en', 'th'] as const) test(`the names of the tabs stay whole and apart in a wide font, on a small phone and an iPad (${language})`, async ({page}) => {
   const person = await addPerson(language);
   await page.goto('/');
   await signIn(page, person.email);
   await expect(page.locator('nav a').first()).toBeVisible();
-  await page.evaluate(() => {document.documentElement.style.fontFamily = '"DejaVu Sans"'});
-  for (const width of [320, 375]) for (const size of ['', '212.5%']) {
-    await page.setViewportSize({width, height: 667});
+  // The longest name, in the heavier type of the current tab.
+  await page.evaluate(() => {location.hash = 'transactions'; document.documentElement.style.fontFamily = '"DejaVu Sans"'});
+  await expect(title(page)).toHaveText(language === 'en' ? 'Transactions' : 'รายการ');
+  for (const [width, height] of [[320, 667], [375, 667], [768, 1024], [820, 1106]] as const) for (const size of ['', '212.5%']) {
+    await page.setViewportSize({width, height});
     await expect(page.locator('nav a')).toHaveCount(4);
     await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
     const found = await page.evaluate(() => {
@@ -134,6 +136,7 @@ for (const language of ['en', 'th'] as const) test(`the names of the tabs stay w
       return {lines: names.map(({lines}) => lines), apart: names.every(({left, right}, at) => left >= (names[at - 1]?.right ?? bar.left) + 2 && right <= bar.right - 2)};
     });
     expect(found, `${width} px, text ${size || '100%'}`).toEqual({lines: [1, 1, 1, 1], apart: true});
+    if (width > 700) expect((await misfits(page)).cut, `${width} px, text ${size || '100%'}`).toEqual([]);
   }
 });
 
