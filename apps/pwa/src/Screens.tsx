@@ -9,6 +9,7 @@ import {Categories} from './Categories.tsx';
 import {leaveControl, mustGo, returnFocus, useCovered} from './dialogs.tsx';
 import {type EntryKind, EntrySheet} from './EntrySheet.tsx';
 import {Group} from './fields.tsx';
+import {useHold} from './holds.ts';
 import {Icon} from './Icon.tsx';
 import {Income, incomeMonths} from './Income.tsx';
 import {asIncome} from './income.ts';
@@ -35,7 +36,7 @@ import {NET_WORTH, NetWorthCard, WorthPage} from './Worth.tsx';
 
 /** What only one's own app has. */
 export type OwnParts = {
-  update: ReactNode; currency: Saving; language: Saving; go: (person: Person) => void;
+  currency: Saving; language: Saving; go: (person: Person) => void;
   /** The row that opened the app of someone else, for the way back. */ cameFrom: RefObject<string | null>;
 };
 type ScreensProps = {
@@ -49,6 +50,7 @@ type ScreensProps = {
 export function Screens({place, wide, orders, message, setMessage, speak, own}: ScreensProps) {
   const {language: spoken, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), about = useFor(), to = useTo(), {user, people, other, send, accounts, categories, outdated, read, refresh, watch, offline, stored, loadedAt, waiting} = useSession(), {savedText} = useLedger();
   const [sheet, setSheet] = useState<Sheets | null>(null), [addingCategory, setAddingCategory] = useState(false), [addingRate, setAddingRate] = useState(false), [sortingHere, setSorting] = useState(false), [listed, setListed] = useState(EVERYTHING);
+  useHold(Object.keys(filterOf(listed, accounts)).length > 0, 'seen');
   const unsaved = own && [own.currency, own.language].find(({problem}) => problem), cameFrom = own?.cameFrom;
   const before = useRef<string | null>(null), last: LastOpen = useRef(null), goTo = useRef<string | null>(null);
   const live = accounts.filter(account => !account.archivedAt), account = place.id === 'account' ? live.find(item => item.accountId === place.accountId) : undefined;
@@ -170,7 +172,6 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
     {sheet?.sheet === 'details' && <DetailsSheet transaction={sheet.transaction} close={close}/>}
   </>;
   return <Shell place={here} wide={wide} at={at} opener={opener} title={shown} named={named} other={other} back={sorting ? false : category ? to(`budgets/${month}`) : undefined} actions={actions} buttons={adders} transfer={send && (() => add('transfer'))} over={over}>
-        {own?.update}
         <div role="status">
           {id !== 'settings' && unsaved && <div className="card notice">
             <p>{t('Settings not saved.', 'ยังไม่ได้บันทึกการตั้งค่า')}</p>
@@ -202,7 +203,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
           {id === 'categories' && <Categories adding={addingCategory} setAdding={setAddingCategory} sorting={sorting} sort={orders.set}/>}
           {id === 'rates' && <Rates adding={addingRate} setAdding={setAddingRate}/>}
         </>}
-        {id === 'settings' && (own ? <Settings currency={own.currency} chosen={own.language} wide={wide} go={own.go}/> : <OtherSettings/>)}
+        {id === 'settings' && (own ? <Settings currency={own.currency} chosen={own.language} wide={wide} go={own.go}/> : other && <OtherSettings speakIn={other.speakIn}/>)}
   </Shell>;
 }
 

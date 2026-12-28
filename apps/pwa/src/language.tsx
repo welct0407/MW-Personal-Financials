@@ -1,4 +1,4 @@
-import {createContext, useContext} from 'react';
+import {createContext, useContext, useLayoutEffect} from 'react';
 import type {Label, Language} from './labels.ts';
 
 export type {Label, Language} from './labels.ts';
@@ -10,4 +10,8 @@ export const LanguageContext = createContext<Language>('en');
 export function useLanguage(): {language: Language; t: Translate} {
   const language = useContext(LanguageContext);
   return {language, t: (english, thai) => language === 'th' ? thai : english};
+}
+/** For what fills the page: before it is painted, it says what language it is in. */
+export function usePageLanguage(language: Language) {
+  useLayoutEffect(() => {document.documentElement.lang = language}, [language]);
 }

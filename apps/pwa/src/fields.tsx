@@ -11,9 +11,9 @@ import {fitted, lengthOf} from './typed.ts';
 import {useSay} from './wording.ts';
 
 /** Rows on one card, with an optional heading above and note below. */
-export function Group({title, note, noteId, list, children}: {title?: string; note?: ReactNode; noteId?: string; list?: boolean; children: ReactNode}) {
+export function Group({title, day, note, noteId, list, children}: {title?: string; /** The title is a day, by which a long list is read. */ day?: boolean; note?: ReactNode; noteId?: string; list?: boolean; children: ReactNode}) {
   const Rows = list ? 'ul' : 'div';
-  return <section className="group">{title && <h2>{title}</h2>}<Rows className="rows">{children}</Rows>{note && <p className="note" id={noteId}>{note}</p>}</section>;
+  return <section className={day ? 'group day' : 'group'}>{title && <h2>{title}</h2>}<Rows className="rows">{children}</Rows>{note && <p className="note" id={noteId}>{note}</p>}</section>;
 }
 
 type TextFieldProps = {label: string; value: string; maxLength: number; error?: string | null; first?: boolean; lang?: string; change: (value: string) => void};

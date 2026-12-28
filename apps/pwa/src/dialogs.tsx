@@ -1,5 +1,6 @@
 import {type FormEvent, type ReactNode, type RefObject, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {flushSync} from 'react-dom';
+import {hold} from './holds.ts';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {pictureOf} from './leave.ts';
@@ -71,6 +72,7 @@ function useModal(dismiss: () => void, first: string): RefObject<HTMLDialogEleme
     const closed = () => {show(); latest.current()};
     show();
     cover(1);
+    const release = hold();
     node.addEventListener('cancel', cancel);
     node.addEventListener('close', closed);
     return () => {
@@ -79,6 +81,7 @@ function useModal(dismiss: () => void, first: string): RefObject<HTMLDialogEleme
       node.removeEventListener('close', closed);
       node.close();
       cover(-1);
+      release();
       returnFocus(opener);
     };
   }, [first]);

@@ -3,6 +3,7 @@ import {connectOwner} from '../db/connections.ts';
 import {add, addTransfer, begin, brokenAmounts, done, goTo, leaveOut, misfits, open, openWallet, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, setSuper, signIn, test, unique} from './people.ts';
 import {month, monthName, seed} from './seed.ts';
+import {builds, lookFor, publish} from './updates.ts';
 import {group, kept, pill, states, stored, today, waits, type Wire, wire} from './wire.ts';
 
 // The service worker would hide the requests from page.route. Starting with it and without a network is a test of its own below.
@@ -94,17 +95,12 @@ test.describe('with the service worker, as on a phone in flight mode', () => {
     await context.setOffline(true);
     await spend(page, '120', 'Before');
     await done(page);
-    // See serve.ts.
-    await context.addCookies([{name: 'next-build', value: '1', url: page.url()}]);
     // The API is still away, so nothing is sent before the update.
     await context.route('**/api/**', route => route.abort('internetdisconnected'));
     await context.setOffline(false);
-    await page.clock.fastForward(61_000);
-    await page.evaluate(() => {dispatchEvent(new Event('focus'))});
-    const notice = page.getByRole('status').filter({hasText: 'A new version is ready. Entries waiting to send are kept.'});
-    await expect(notice).toBeVisible();
-    await Promise.all([page.waitForEvent('load'), notice.getByRole('button', {name: 'Update Now'}).click()]);
-    expect(await page.evaluate(() => caches.keys())).toEqual(['mw-financials-shell-next']);
+    await publish(context, page, 'next');
+    await Promise.all([page.waitForEvent('load'), lookFor(page)]);
+    expect((await builds(page)).at(-1)).toBe('next');
     await expect(waits(page, '120 THB')).toBeVisible();
     expect(await stored(person)).toEqual([]);
     await context.unroute('**/api/**');

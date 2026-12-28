@@ -3,7 +3,7 @@ import {Group, Segments, SelectField, Shut, Trouble} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {type Language, useLanguage} from './language.tsx';
 import {useLeaving} from './leaving.tsx';
-import {type Saving, useSaving, useSession, useTo} from './session.tsx';
+import {type Other, type Saving, useSaving, useSession, useTo} from './session.tsx';
 import {useSay} from './wording.ts';
 
 /** Names the row that opens the app of someone else. */
@@ -33,11 +33,8 @@ export function Settings({currency, chosen, wide, go}: {currency: Saving; chosen
         change={value => {if (!locked && value !== user.defaultCurrency) void currency.save(update({defaultCurrency: value}), chosen.clear)}}/>}
     </Group>
     <Group>
-      {shut(chosen) ? <Shut label={t('Language', 'ภาษา')} value={user.language === 'th' ? 'ไทย' : 'English'}/> : <div className="row field"><span className="row-text">{t('Language', 'ภาษา')}</span>
-        <Segments<Language> label={t('Language', 'ภาษา')} value={(chosen.busy && chosen.pending?.data.language as Language) || user.language} options={[['en', 'English', 'en'], ['th', 'ไทย', 'th']]} disabled={locked && !chosen.busy}
-          change={value => {if (!locked) void chosen.save(update({language: value}), currency.clear)}}/>
-        <Trouble saving={chosen}/>
-      </div>}
+      {shut(chosen) ? <Shut label={t('Language', 'ภาษา')} value={user.language === 'th' ? 'ไทย' : 'English'}/> : <LanguageRow label={t('Language', 'ภาษา')} value={(chosen.busy && chosen.pending?.data.language as Language) || user.language} disabled={locked && !chosen.busy} trouble={chosen}
+        change={value => {if (!locked) void chosen.save(update({language: value}), currency.clear)}}/>}
     </Group>
     <RatesLink offline={offline}/>
     {others.length > 0 && <Group title={say('viewGroup')} list>{others.map(person => {
@@ -50,13 +47,22 @@ export function Settings({currency, chosen, wide, go}: {currency: Saving; chosen
     {question}
   </>;
 }
+function LanguageRow({label, value, disabled, trouble, change}: {label: string; value: Language; disabled?: boolean; trouble?: Saving; change: (language: Language) => void}) {
+  return <div className="row field"><span className="row-text">{label}</span>
+    <Segments<Language> label={label} value={value} options={[['en', 'English', 'en'], ['th', 'ไทย', 'th']]} disabled={disabled} change={change}/>
+    {trouble && <Trouble saving={trouble}/>}
+  </div>;
+}
 /** They belong to everybody. */
 function RatesLink({offline}: {offline: boolean}) {
   const say = useSay(), to = useTo();
   return <Group>{offline ? <Shut label={say('rates')}/> : <a className="row" href={to('rates')}><span className="row-text">{say('rates')}</span><Icon name="next"/></a>}</Group>;
 }
-/** The settings of the other person: what new entries of theirs start with, and the rates. Everything else is only theirs to see. */
-export function OtherSettings() {
+/**
+ * The settings of the other person: what new entries of theirs start with, and the rates. Everything else is only theirs to
+ * see. The language is not theirs: it is what the person looking on reads here, and is not saved.
+ */
+export function OtherSettings({speakIn}: Pick<Other, 'speakIn'>) {
   const {language, t} = useLanguage(), {user, currencies, offline, send} = useSession(), saving = useSaving(), {busy, pending, problem} = saving, label = t('Default Currency', 'สกุลเงินเริ่มต้น');
   return <>
     <Group note={t('Used for new entries.', 'ใช้กับรายการใหม่')}>
@@ -65,5 +71,6 @@ export function OtherSettings() {
         change={value => {if (!pending && value !== user.defaultCurrency) void saving.save({operation: 'settings.update', data: {defaultCurrency: value}, expectedVersion: user.version})}}/>}
     </Group>
     <RatesLink offline={offline}/>
+    <Group><LanguageRow label={t('Your Language', 'ภาษาของคุณ')} value={language} change={speakIn}/></Group>
   </>;
 }

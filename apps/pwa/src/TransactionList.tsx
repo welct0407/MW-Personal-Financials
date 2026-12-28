@@ -66,7 +66,7 @@ export function TransactionList({inAccount, open, control, empty, ...asked}: Lis
   const heading = (day: string) => day === localDay() ? say('today') : day === localDay(new Date(), -1) ? say('yesterday') : dayText(day, language);
   return <>
     {items && !items.length && !more && !failed && empty}
-    {[...days].map(([day, inDay]) => <Group key={day} title={heading(day)} list>
+    {[...days].map(([day, inDay]) => <Group key={day} title={heading(day)} day list>
       {inDay.map(item => <Item key={item.transactionId} transaction={item} inAccount={inAccount} tap={open?.(item) ?? null} control={control?.(item)}/>)}
     </Group>)}
     {away && <OfflineHere/>}

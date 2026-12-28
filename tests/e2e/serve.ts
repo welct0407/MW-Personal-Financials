@@ -1,6 +1,6 @@
 // Serves a build as Firebase Hosting does, with the headers and the security policy that are published:
 //   node tests/e2e/serve.ts <mode> <address>
-// A browser with the cookie "next-build" gets the worker of a build that differs, so an update can be tested.
+// A browser with the cookie "next-build" gets the worker of another build, which is called what the cookie says.
 import {preview} from 'vite';
 import {hostingConfig} from '../../scripts/publish-hosting.mjs';
 import {API_ORIGIN} from './addresses.ts';
@@ -14,9 +14,10 @@ await preview({mode, preview: {host: '127.0.0.1', port: Number(new URL(address).
     response.setHeaders(values);
     const set = response.setHeader.bind(response);
     response.setHeader = (name, value) => values.has(name.toLowerCase()) ? response : set(name, value);
-    if (request.url !== '/sw.js' || !request.headers.cookie?.includes('next-build')) return next();
+    const build = request.url === '/sw.js' && request.headers.cookie?.match(/next-build=(\w+)/)?.[1];
+    if (!build) return next();
     const worker = await (await fetch(`${address}/sw.js`)).text();
     response.setHeader('Content-Type', 'text/javascript');
-    response.end(worker.replace(/VERSION = '\w+'/, "VERSION = 'next'"));
+    response.end(worker.replace(/VERSION = '\w+'/, `VERSION = '${build}'`));
   });
 }}]});

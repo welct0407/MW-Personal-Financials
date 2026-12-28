@@ -1,5 +1,5 @@
 import type {Locator, Page} from '@playwright/test';
-import {add, balance, brokenAmounts, choose, contrast, done, goTo, misfits, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
+import {add, balance, brokenAmounts, choose, done, goTo, misfits, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, expect, type Person, test, unique} from './people.ts';
 import {month, monthName, seed} from './seed.ts';
 import {group, kept, pill, stored, waits, wire} from './wire.ts';
@@ -82,22 +82,85 @@ test('work that is added waits to be paid and changes no figure, and marked as p
   expect(await works(person)).toEqual([`${workDay()} 150000 THB`]);
 });
 
-test('the button for work is as solid as the one for an expense, in a green of its own, and unlike the menu', async ({page}) => {
+test('the buttons for an expense and for work are coloured glass, unlike each other and the menu, and their text can be read whatever is below', async ({page, context}) => {
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
   await open(page, alex, 'overview', [sam]);
-  const ground = (what: Locator) => what.evaluate(node => getComputedStyle(node).backgroundColor), work = add(page, 'Work'), looks = async () => {
-    for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as const) for (const more of ['no-preference', 'more'] as const) {
+  // Pictures are read in a page without the app's security policy.
+  const reader = await context.newPage(), adders = [add(page), add(page, 'Work')];
+  /** The brightest spot behind the text of a button, as the contrast of white text with it. */
+  const worst = async (button: Locator) => {
+    const text = await button.evaluate(node => {
+      const range = document.createRange(), {left, top, width: whole} = node.getBoundingClientRect();
+      range.selectNodeContents(node);
+      const part = range.getBoundingClientRect();
+      return {left: part.left - left, top: part.top - top, width: part.width, height: part.height, whole};
+    });
+    const picture = (await button.screenshot({animations: 'disabled', style: '.adder > * {visibility: hidden}'})).toString('base64');
+    return reader.evaluate(async ([picture, {left, top, width, height, whole}]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${picture}`;
+      await image.decode();
+      const canvas = document.createElement('canvas'), draw = canvas.getContext('2d') as CanvasRenderingContext2D, scale = image.width / whole;
+      [canvas.width, canvas.height] = [image.width, image.height];
+      draw.drawImage(image, 0, 0);
+      const {data} = draw.getImageData(left * scale, top * scale, width * scale, height * scale), part = (value: number) => value / 255 <= .03928 ? value / 255 / 12.92 : ((value / 255 + .055) / 1.055) ** 2.4;
+      let light = 0;
+      for (let at = 0; at < data.length; at += 4) light = Math.max(light, .2126 * part(data[at]) + .7152 * part(data[at + 1]) + .0722 * part(data[at + 2]));
+      return 1.05 / (light + .05);
+    }, [picture, text] as const);
+  };
+  const looks = async (whose: string) => {
+    for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as const) for (const contrast of ['no-preference', 'more'] as const) {
       await page.setViewportSize({width, height: 800});
-      await page.emulateMedia({colorScheme, contrast: more});
-      const at = `${width} px, ${colorScheme}, ${more}`, grounds = [await ground(work), await ground(add(page)), await ground(page.locator('nav')), await ground(page.locator('nav a[aria-current=page]'))];
-      expect(grounds[0], at).toBe('rgb(47, 125, 18)');
-      expect(new Set(grounds).size, at).toBe(new Set(grounds.slice(1)).size + 1);
-      expect(await contrast(work, 'button'), at).toBeGreaterThan(4.5);
+      await page.emulateMedia({colorScheme, contrast});
+      const at = `${whose}, ${width} px, ${colorScheme}, ${contrast}`, style = (what: Locator) => what.evaluate(node => {const {backgroundColor, color, backdropFilter} = getComputedStyle(node); return {ground: backgroundColor, color, blur: /blur/.test(backdropFilter)}});
+      const [expense, work, bar, tab] = [await style(adders[0]), await style(adders[1]), await style(page.locator('nav')), await style(page.locator('nav a[aria-current=page]'))], solid = contrast === 'more';
+      expect([expense.color, work.color], at).toEqual(['rgb(255, 255, 255)', 'rgb(255, 255, 255)']);
+      expect([expense.blur, work.blur], at).toEqual([!solid, !solid]);
+      expect([expense.ground, work.ground], at).toEqual(solid ? ['rgb(79, 70, 229)', 'rgb(47, 125, 18)'] : colorScheme === 'light' ? ['rgba(62, 50, 216, 0.78)', 'rgba(14, 92, 0, 0.78)'] : ['rgba(72, 62, 220, 0.82)', 'rgba(34, 98, 12, 0.82)']);
+      expect(new Set([expense.ground, work.ground, bar.ground]).size, at).toBe(3);
+      expect([expense.ground, work.ground], at).not.toContain(tab.ground);
+      if (solid || width > 1050) for (const button of adders) expect(await worst(button), at).toBeGreaterThan(4.5);
     }
   };
-  await looks();
+  await looks('own');
+  // What scrolls below: all white, a bright icon, green and red amounts, the ground in the dark. In the colours of the other build, too.
+  await page.setViewportSize({width: 390, height: 800});
+  await page.evaluate(() => {const below = document.body.appendChild(document.createElement('div')); below.id = 'below'; Object.assign(below.style, {position: 'fixed', inset: '0', zIndex: '44'})});
+  for (const colorScheme of ['light', 'dark'] as const) for (const build of ['dev', 'prod']) {
+    await page.emulateMedia({colorScheme, contrast: 'no-preference'});
+    for (const colour of ['#fff', '#ffcc00', '#30d158', '#ff6961', '#000']) {
+      await page.evaluate(([build, colour]) => {document.documentElement.dataset.env = build; (document.getElementById('below') as HTMLElement).style.background = colour}, [build, colour]);
+      for (const [index, button] of adders.entries()) expect(await worst(button), `${colorScheme}, ${build}, over ${colour}, ${index}`).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  await page.evaluate(() => {document.getElementById('below')?.remove(); document.documentElement.dataset.env = 'dev'});
+  // Where the browser gives the colours, nothing shines through either.
+  await page.emulateMedia({colorScheme: 'light', contrast: 'no-preference', forcedColors: 'active'});
+  for (const button of adders) expect(await button.evaluate(node => {const {backgroundColor, backgroundImage, backdropFilter} = getComputedStyle(node); return [/^rgb\(/.test(backgroundColor), backgroundImage, backdropFilter]})).toEqual([true, 'none', 'none']);
+  await page.emulateMedia({forcedColors: 'none'});
   await openWallet(page, sam, true);
-  await looks();
+  await looks('the other');
+});
+
+test('a button that is pressed lights up and gives a little, without moving anything, and only lights up where motion is reduced', async ({page, person}) => {
+  await open(page, person, 'overview');
+  const button = add(page), look = () => button.evaluate(node => {const {boxShadow, scale} = getComputedStyle(node); return {boxShadow, scale}});
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({reducedMotion});
+    const before = await look(), beside = await add(page, 'Work').boundingBox(), {x, y, width, height} = await button.boundingBox() as {x: number; y: number; width: number; height: number};
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await expect.poll(async () => (await look()).scale).toBe(reducedMotion === 'reduce' ? 'none' : '0.97');
+    await expect.poll(async () => (await look()).boxShadow).toContain('12px 2px');
+    expect(before.boxShadow).not.toContain('12px 2px');
+    expect(await add(page, 'Work').boundingBox()).toEqual(beside);
+    // Let go beside it, so nothing opens.
+    await page.mouse.move(5, 5);
+    await page.mouse.up();
+    await expect.poll(look).toEqual(before);
+  }
+  await expect(sheet(page)).toHaveCount(0);
 });
 
 test('work that was paid at once is in the account, among the transactions, and opens as work from there', async ({page, person}) => {

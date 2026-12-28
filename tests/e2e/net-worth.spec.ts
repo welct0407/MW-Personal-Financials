@@ -58,7 +58,7 @@ test('the card counts the loan profit, says so, and leads to the list of what is
   await expect(main(page).locator('.summary')).toContainText('25,892 THB');
   await expect(main(page).locator('.summary')).toContainText('Accounts minus debts. Oldest rate:');
   await expect(main(page).locator('.summary')).not.toContainText(/Includes|loan/i);
-  await expect(main(page).locator('h2')).toHaveText(['Total', 'Cash', 'Bank', 'Card']);
+  await expect(main(page).locator('h2')).toHaveText(['Total', 'Cash', 'Bank', 'Card', 'Loan Business']);
   const value = (name: string) => row(page, name).locator('.row-value');
   await expect(value('Savings')).toContainText('2,001 THB');
   await expect(value('Card')).toContainText('−100 THB');
@@ -108,6 +108,7 @@ test('a total without the loan profit says so: while it loads, when it fails, an
   // What is missing stands on the page behind it, with the way to ask again.
   await enter(page);
   await expect(main(page).locator('.summary')).toContainText('Loan profit unavailable. Not included.');
+  await expect(main(page).locator('.group').last().getByRole('heading')).toHaveText('Loan Business');
   await expect(main(page).locator('.row').last()).toContainText('Loan profit unavailable. Not included.');
   await expect(again(page)).toHaveAccessibleDescription('Loan profit unavailable. Not included.');
   const before = asked.length, spoken = page.locator('p.visually-hidden[role=status]');
@@ -128,7 +129,7 @@ test('a total without the loan profit says so: while it loads, when it fails, an
 
 test('what the loan business owes is a row of its own, in the total, and what is missing is asked for with one button', async ({page, person}) => {
   await simple(person);
-  const MISSING = 'Amount owed by the loan business unavailable. Not included.', NO_PROFIT = 'Loan profit unavailable. Not included.', rows = main(page).locator('.group').last().locator('.row'), summary = main(page).locator('.summary'), spoken = page.locator('p.visually-hidden[role=status]');
+  const MISSING = 'Amount owed by the loan business unavailable. Not included.', NO_PROFIT = 'Loan profit unavailable. Not included.', block = main(page).locator('.group').last(), rows = block.locator('.row'), heading = block.getByRole('heading', {level: 2, name: 'Loan Business', exact: true}), summary = main(page).locator('.summary'), spoken = page.locator('p.visually-hidden[role=status]');
   const {now, asked} = await loans(page, {status: 'ok', unsettled: 100_000, owed: {status: 'ok', amount: 250_040}});
   await open(page, person, 'overview');
   // 900 − 0.20 + 1,000 + 2,500.40 = 4,400.20
@@ -139,6 +140,7 @@ test('what the loan business owes is a row of its own, in the total, and what is
   // The rows say what is in it.
   await expect(summary).toHaveText(/^Total4,400 THB4,400 Thai bahtAccounts minus debts\.$/);
   await expect(rows).toHaveText([/^Loan profit not yet settled1,000 THB/, /^Owed by the loan business2,500 THB/]);
+  await expect(heading).toBeVisible();
   // Only that is missing: the profit stays in the total.
   now.own = {status: 'ok', unsettled: 100_000, owed: {status: 'missing'}};
   await refresh(page);
@@ -155,6 +157,7 @@ test('what the loan business owes is a row of its own, in the total, and what is
   await refresh(page);
   await expect(rows).toHaveText([NO_PROFIT, `${MISSING}Try Again`]);
   await expect(again(page)).toHaveCount(1);
+  await expect(heading).toBeVisible();
   await expect(again(page)).toHaveAccessibleDescription(`${NO_PROFIT} ${MISSING}`);
   // Without any answer the app still knows that something belongs here.
   now.own = 'fails';

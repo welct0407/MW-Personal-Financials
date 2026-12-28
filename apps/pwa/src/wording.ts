@@ -1,5 +1,5 @@
 import {createElement, Fragment, type ReactNode} from 'react';
-import {type Label, useLanguage} from './language.tsx';
+import {type Label, type Language, useLanguage} from './language.tsx';
 
 /* What the screens for accounts and transactions say, English then Thai. {x} is filled in. Amounts read "250 THB" or
    "12.50 USD"; screen readers hear the name of the currency. {rate} is always two amounts, "1,000 JPY = 235 THB". */
@@ -147,7 +147,7 @@ export const words = {
   owedRow: ['Owed by the loan business', 'เงินที่ธุรกิจสินเชื่อต้องคืน'], owedIncluded: ['Includes {amount} owed by the loan business.', 'รวมเงินที่ธุรกิจสินเชื่อต้องคืน {amount}'],
   owedMissing: ['Amount owed by the loan business unavailable. Not included.', 'โหลดเงินที่ธุรกิจสินเชื่อต้องคืนไม่ได้ จึงไม่ได้รวม'],
   // The page behind the card: one row for each account, and one for the loan profit
-  total: ['Total', 'รวม'], noRateRow: ['No rate. Not included.', 'ไม่มีอัตรา ไม่ได้รวม'], loanProfit: ['Loan profit not yet settled', 'กำไรสินเชื่อที่ยังไม่ได้จัดสรร'],
+  total: ['Total', 'รวม'], noRateRow: ['No rate. Not included.', 'ไม่มีอัตรา ไม่ได้รวม'], loanBusiness: ['Loan Business', 'ธุรกิจสินเชื่อ'], loanProfit: ['Loan profit not yet settled', 'กำไรสินเชื่อที่ยังไม่ได้จัดสรร'],
   roundedApart: ['Amounts are rounded, so they may not add up exactly.', 'จำนวนเงินปัดเศษแล้ว ผลรวมจึงอาจไม่ตรงกับยอดรวมพอดี'],
   overviewFailed: ['Unable to load net worth.', 'โหลดมูลค่าทรัพย์สินสุทธิไม่ได้'],
 
@@ -252,7 +252,6 @@ export const words = {
   endedWaiting: ['Your sign-in has ended. Entries waiting on this device are kept. Sign in again to send them.', 'การลงชื่อเข้าใช้สิ้นสุดแล้ว รายการที่รอส่งยังอยู่ในอุปกรณ์นี้ ลงชื่อเข้าใช้อีกครั้งเพื่อส่ง'],
   noAccessOne: ['1 entry is waiting on this device. It stays here until you sign out.', 'มี 1 รายการรออยู่ในอุปกรณ์นี้ และจะอยู่จนกว่าจะออกจากระบบ'],
   noAccessMany: ['{count} entries are waiting on this device. They stay here until you sign out.', 'มี {count} รายการรออยู่ในอุปกรณ์นี้ และจะอยู่จนกว่าจะออกจากระบบ'],
-  updateKeeps: ['Entries waiting to send are kept.', 'รายการที่รอส่งจะยังอยู่'], // under "A new version is ready.", only when some are waiting
   // Signing out stops when the device does not let go of them.
   notRemoved: ['Could not delete the entries on this device. You are still signed in. Try again.', 'ลบรายการในอุปกรณ์นี้ไม่ได้ คุณยังลงชื่อเข้าใช้อยู่ ลองอีกครั้ง'],
 
@@ -338,11 +337,9 @@ export const words = {
 
 export type Word = keyof typeof words;
 export type Say = (word: Word, values?: Record<string, string>) => string;
-/** Gives the wording in the person's language. */
-export function useSay(): Say {
-  const {t} = useLanguage();
-  return (word, values = {}) => t(...words[word] as Label).replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
-}
+/** Gives the wording in this language. */
+export const sayIn = (language: Language): Say => (word, values = {}) => (words[word] as Label)[language === 'th' ? 1 : 0].replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
+export const useSay = (): Say => sayIn(useLanguage().language);
 /** The same where a part is more than plain text, such as a rate that is spoken in other words than it is written. */
 export function useSayParts(): (word: Word, values: Record<string, ReactNode>) => ReactNode {
   const {t} = useLanguage();

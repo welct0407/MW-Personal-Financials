@@ -1,5 +1,6 @@
 import {useRef, useState} from 'react';
 import type {Command, Kind, Order} from './api.ts';
+import {useHold} from './holds.ts';
 import {useSession} from './session.tsx';
 
 export type Orders = {
@@ -15,6 +16,7 @@ export function useOrders(): Orders {
   const {send} = useSession(), wanted = useRef<Partial<Order>>({}), running = useRef(false), last = useRef<{kind: Kind; ids: string[]; command: Command} | null>(null), sender = useRef(send);
   sender.current = send;
   const [state, setState] = useState<Pick<Orders, 'unsaved' | 'failed' | 'busy'>>({unsaved: {}, failed: false, busy: false});
+  useHold(Object.keys(state.unsaved).length > 0);
   const show = (failed: boolean) => setState({unsaved: {...wanted.current}, failed, busy: running.current});
   const run = async () => {
     if (running.current) return show(false);

@@ -5,10 +5,12 @@ import {Notice as Archived} from './archive.tsx';
 import {BudgetEnded} from './BudgetSheet.tsx';
 import {leaveControl} from './dialogs.tsx';
 import {Trouble} from './fields.tsx';
+import {holdWhile, useHold} from './holds.ts';
 import {useLanguage} from './language.tsx';
 import {useLedger} from './money.tsx';
 import {useFor, useSaving, useSession} from './session.tsx';
 import {restoring} from './Transactions.tsx';
+import {Undo} from './Undo.tsx';
 import type {Waiting} from './waiting.ts';
 import {refusedWord} from './Waiting.tsx';
 import {useSay} from './wording.ts';
@@ -34,28 +36,30 @@ export function MessageCard({message, show, check}: {message: Message; show: (me
   return <OpeningFailed key={message.opened.accountId} opened={message.opened} saved={text => show({text: about(text), on: message.on})}/>;
 }
 function Removed({entry, restored}: {entry: Waiting; restored: () => void}) {
-  const {t} = useLanguage(), say = useSay(), {waiting} = useSession(), [failed, setFailed] = useState(false);
-  return <div className="card notice"><p>{failed ? say('notStored') : say('waitingDeleted')}</p><button className="secondary-button" type="button" onClick={() => void waiting.restore(entry).then(() => leaveControl(restored), () => setFailed(true))}>{t('Undo', 'เลิกทำ')}</button></div>;
+  const say = useSay(), {waiting} = useSession(), [failed, setFailed] = useState(false);
+  return <div className="card notice"><p>{failed ? say('notStored') : say('waitingDeleted')}</p><Undo act={() => void holdWhile(waiting.restore(entry)).then(() => leaveControl(restored), () => setFailed(true))}/></div>;
 }
 /** What was done with work, and the way back. */
 function Undone({work: {workId, version}, operation, text, done}: {work: Work; operation: 'work.unpay' | 'work.restore'; text: string; done: () => void}) {
-  const {t} = useLanguage(), about = useFor(), saving = useSaving();
+  const about = useFor(), saving = useSaving();
   return <div className="card notice"><p>{about(text)}</p>
-    {!saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save({operation, data: {workId}, expectedVersion: version}, () => leaveControl(done))}>{t('Undo', 'เลิกทำ')}</button>}
+    {!saving.problem && <Undo busy={saving.busy} act={() => void saving.save({operation, data: {workId}, expectedVersion: version}, () => leaveControl(done))}/>}
     <Trouble saving={saving}/>
   </div>;
 }
 function Deleted({transaction, restored}: {transaction: Transaction; restored: () => void}) {
-  const {t} = useLanguage(), say = useSay(), {nameOf} = useLedger(), {other} = useSession(), about = useFor(), saving = useSaving(), {counterpartyUserId} = transaction;
+  const say = useSay(), {nameOf} = useLedger(), {other} = useSession(), about = useFor(), saving = useSaving(), {counterpartyUserId} = transaction;
   return <div className="card notice">
     <p>{about(!counterpartyUserId ? say('deleted') : other ? say('deletedForBoth') : say('deletedBoth', {name: nameOf(counterpartyUserId)}))}</p>
-    {!saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save(restoring(transaction), () => leaveControl(restored))}>{t('Undo', 'เลิกทำ')}</button>}
+    {!saving.problem && <Undo busy={saving.busy} act={() => void saving.save(restoring(transaction), () => leaveControl(restored))}/>}
     <Trouble saving={saving}/>
   </div>;
 }
 /** The account is there without its opening balance. Whether that was saved is not known when there was no answer. */
 function OpeningFailed({opened, saved}: {opened: Opened; saved: (text: string) => void}) {
   const {t} = useLanguage(), say = useSay(), about = useFor(), {savedText} = useLedger(), saving = useSaving(), {command, amount, currency} = opened;
+  // What was typed is nowhere else.
+  useHold(command !== null);
   return <div className="card notice">
     <p>{about(say('openingFailed'))}</p>
     {command && !saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save(command, () => leaveControl(() => saved(savedText(amount, currency))))}>{t('Try Again', 'ลองอีกครั้ง')}</button>}

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B10 are complete: B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B9 since 28 December 2026 (database V6), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B10 are complete; B11 (automatic updates, glass buttons, bigger day headings, a language row in the other person's app, a title on the net worth group) is built, under review and not online yet. B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B10 since 28 December 2026 (database V7), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -160,7 +160,7 @@ On `commands`, `transactions` and `entries` per person (a transfer also shows to
 
 - `/api/session`: adds `user.isSuper`; `people` lists the other active people by name, as transfer targets, each with `canView` (true only for a super user); adds `viewers: [{displayName}]`, the active super users other than the caller.
 - Disclosure: each person's Settings shows a permanent row, "{name} can view your transactions and balances, and manage your account list." (B6 removed the sentence "Only you can change your transactions."). Individual views are not written to the database; the API request log records viewer and target ids, with no data.
-- Default currency and language stay per person; a view uses the viewer's language. Budgets and net worth later are per person, in baht, with the same owner column and policies. There is no household total.
+- Default currency and language stay per person; a view uses the viewer's language (B11: the viewer can switch it, in memory only). Budgets and net worth later are per person, in baht, with the same owner column and policies. There is no household total.
 - Client memory: a view is a separate in-memory state, never merged into the session's own data. It shows a permanent banner, "Viewing <name>, read only", with Exit, and has no add, edit or delete controls. Exit, sign-out and reload drop it. A response whose `viewing.userId` does not match the current target is discarded.
 - Screens: no Owner field when adding an account (the owner is the signed-in person); the other person's accounts appear only as transfer targets after choosing that person, and (B1 to B6) for the super user under "Manage Sam's Accounts" without balances, a screen B7 removed; the disclosure row in Settings; for the super user a "View <name>" row that opens the read-only view.
 
@@ -601,7 +601,7 @@ Batch B6 (27 December 2026). Online: on DEV since 28 December 2026 (V5, API and 
 
 - Two wide buttons, Expense and Income, in a row above the tabs Overview, Transactions and More. On a wide browser they stand at the top of the sidebar.
 - Income works without a connection.
-- While in the other person's app the super user keeps their own language.
+- While in the other person's app the super user keeps their own language (B11: they may switch what they see there; see the B11 section).
 - Opening the other person's app asks every time, and never remembers, whether it is read only or full control.
 - A change made in full control is shown in the history of transactions only; nothing is added to the other person's Settings.
 - The note may have several lines; the merchant is on expenses only and its names stay on the device until sign-out; no wide Save on any form; the shared order of the categories applies until a person sorts.
@@ -847,6 +847,36 @@ The API, then the website, then the setting; the B9 website works on the new API
 ### Tests
 
 Database tests with a fake loan service (amount, zero, positive only, no holder, two holders, odd text, 403, 500, slow, too long; nobody else causes the request; the super user in a view and with full control; nothing of the rest in answer or log), configuration and Terraform tests, browser tests for the row, the sum, "Incomplete" and Try Again, the dates window, and scrollbars. Results are in the change note.
+
+## B11 build design
+
+Batch B11 (28 December 2026). Website only: no database, API or loan app change. Built, under review, not online yet. Public repository: only "work" is written.
+
+### Owner decisions, 28 December 2026
+
+The five points below. "Only what I see" for the language; "make update automatic"; no new explaining texts.
+
+### The five points
+
+1. **Language in the other person's app.** Settings there ends with a row "Your Language" / "ภาษาของคุณ" (English, ไทย), below what belongs to the other person, in read only and full control, also offline. It changes only what the viewer sees (strip, bar, windows, messages, spoken text, the page `lang`, dates). It starts in the viewer's own language, is kept in memory per person until the app is closed or reloaded, and is never sent or stored; no command is sent and the other person's stored language stays. On leaving, the viewer's own language is back at once.
+2. **Updates apply by themselves.** The card "A new version is ready" and "Update Now" are gone. The app looks for a new build on opening, on return and every 15 minutes while open. A ready build is applied (the new worker takes over, then the page loads again once) as soon as nothing registered in `apps/pwa/src/holds.ts` holds it up.
+   - **Always holds:** an open window or form, a save or send without an answer yet or that can be sent again, an order that is not saved, the sign-in window, signing out, the other person's app (a reload would land in one's own app).
+   - **Undo** holds always for its first 5 minutes, by the clock, and afterwards only while the person is there.
+   - **Holds only while the person is there** (`seen`): a list narrowed by Show or Dates, an open swipe, a finger down, and 5 seconds after a touch or after something ended. A hidden page does not wait for these.
+   - **No loop:** a build loads the page again at most once; the build is written on the page's own history entry, and where that cannot be written the page is not loaded again. The first install never reloads. The address, so the screen, stays; what waits on the device stays.
+   - **Several tabs:** the first idle tab applies it; one with an open form keeps everything typed and reloads once idle. The service worker keeps the previous build's files on the device (older ones are removed), so a tab still on the old build does not ask for a deleted file. A build that is installed is complete offline.
+   - Every touch is also heard so that an iPhone shows a pressed button (`:active`).
+3. **Net worth window:** the group with the loan profit and the owed amount has the title "Loan Business" (ธุรกิจสินเชื่อ), also while loading or missing.
+4. **Day headings in Transactions** (Today, Yesterday, dates): 20 px (`--type-title3`), bold, in the label colour; the same in an account, a category and Deleted; other group titles stay small and grey.
+5. **Glass buttons.** Expense (indigo) and Work (green, drawn a little darker) are 78 % colour in light and 82 % in dark, with a blur of 8 px so the list shows softly behind, a light rim and bright top and bottom edges, and a small soft give when pressed (reduced motion: light only). White text is at least 4.5:1 over the worst backdrop. Solid for more contrast, reduced transparency, no blur support and forced colours. In the sidebar the same material on the plain ground. They still differ from the bar and from each other. The black Exit button of the read-only app keeps its solid look and may get the press.
+
+### Release and way back
+
+Website only, after GitHub's full check. Going back to B10 brings back the card "A new version is ready" and the old behaviour; nothing stored changes.
+
+### Tests
+
+Unit tests for the holds register; browser tests for updates (applied by itself; not while a form with text is open, and then after closing it; not while the other app is open; two tabs; once only; with waiting entries; signed out; a hidden page) and for the language row (no command sent). Results are in the change note.
 
 ## Login across the two apps
 

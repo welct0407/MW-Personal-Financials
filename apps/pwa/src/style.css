@@ -56,6 +56,8 @@ nav svg:not(.icon) { flex: none; width: 24px; height: 24px; fill: currentColor; 
 /* ---------- Lists and fields ---------- */
 .group { margin: 0 0 24px; }
 .group > h2, .note { margin: 0 16px 6px; color: var(--label-secondary); font-size: var(--type-footnote); font-weight: 600; }
+/* The days are what a long list is read by. */
+.group.day > h2 { margin-bottom: 8px; padding-top: 4px; color: var(--label); font-size: var(--type-title3); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .note { margin: 6px 16px 0; font-weight: 400; }
 .rows { border-radius: 22px; background: var(--bg-cell); list-style: none; overflow: hidden; }
 .row { display: flex; align-items: center; gap: 8px 12px; width: 100%; min-height: 44px; padding: 11px var(--card-inset); border: 0; background: transparent; color: var(--label); font: inherit; text-align: left; text-decoration: none; }
@@ -249,18 +251,23 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 /* ---------- The two buttons that record something ---------- */
 /* In a row above the tabs, not among them: they do something, the tabs lead somewhere. */
 .adders { display: flex; gap: 6px; min-width: 0 }
-.adder { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 2px 8px; border: 1px solid var(--tint-edge); border-radius: 24px; background: var(--tint-button); color: var(--tint-on-button); font: inherit; font-size: min(var(--type-bar-title),20px); font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer }
-/* Told apart by the sign, the word and the colour. Both are solid, which nothing in the bar below is. */
-.adder-work { border-color: var(--work-edge); background: var(--work-button); color: var(--on-work-button) }
+.adder { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 3px 9px; border: 0; border-radius: 24px; background: var(--adder-sheen) var(--adder-glass); -webkit-backdrop-filter: var(--adder-filter); backdrop-filter: var(--adder-filter); box-shadow: var(--adder-edge),var(--adder-pressing),var(--adder-shadow); color: var(--tint-on-button); font: inherit; font-size: min(var(--type-bar-title),20px); font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer }
+/* Told apart by the sign, the word and the colour. Both are full of colour, which nothing in the bar below is. */
+.adder-work { --adder-edge: var(--work-rim); background: var(--adder-sheen) var(--work-glass); color: var(--on-work-button) }
 @media (prefers-contrast:more) { .adder { border: 1.5px solid var(--label) } }
-.adder:active { filter: brightness(.9) }
+/* Pressed, it lights up around the text and gives a little. On an iPhone that needs a listener for touches: update.ts. */
+.adder:active { --adder-pressing: var(--adder-pressed) }
+@media (prefers-reduced-motion:no-preference) {
+  .adder { transition: scale .4s cubic-bezier(.3,1.7,.5,1),box-shadow .3s }
+  .adder:active { scale: .97; transition-duration: .12s,.08s; transition-timing-function: ease-out }
+}
 .adder .icon { flex: none; width: 22px; height: 22px; stroke-width: 2.8 }
 @media (max-width:1050px) {
   /* The tabs give up 6px of height to the second row. Everything that keeps clear of the bar uses --tab-bar-clearance: the end
      of each screen, scroll-padding and messages. */
   :root { --bar-inset: 12px; --adder-height: 48px; --bar-gap: 6px; --tab-bar-capsule: calc(var(--tab-bar-height) + 6px); --tab-bar-clearance: calc(var(--tab-bar-bottom) + var(--tab-bar-capsule) + var(--bar-gap) + var(--adder-height)) }
   .adders { position: fixed; z-index: 46; left: max(var(--bar-inset),env(safe-area-inset-left)); right: max(var(--bar-inset),env(safe-area-inset-right)); bottom: calc(var(--tab-bar-bottom) + var(--tab-bar-capsule) + var(--bar-gap)); height: var(--adder-height) }
-  .adder { box-shadow: var(--glass-float-shadow) }
+  .adder { --adder-shadow: var(--glass-float-shadow) }
 }
 @media (max-width:430px) { :root { --bar-inset: 8px } }
 @media (max-width:380px) { :root { --bar-inset: 6px } }
@@ -289,7 +296,7 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
   .adder .icon { width: 20px; height: 20px }
   nav a.apart { margin-top: 12px }
 }
-@media (forced-colors:active) { .adder { border: 1px solid ButtonText } }
+@media (forced-colors:active) { .adder { border: 1px solid ButtonText; background-image: none; -webkit-backdrop-filter: none; backdrop-filter: none } }
 
 /* ---------- Transactions and balances ---------- */
 .amount { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px var(--card-inset) }
@@ -539,7 +546,7 @@ a.summary:active { background: var(--fill-pressed) }
 .view-strip span { min-width: 0; overflow-wrap: anywhere }
 .view-strip small { font: inherit; font-weight: 400 }
 /* Exit has the whole row that Expense and Work share in one's own app. */
-.adder.view-exit { border-color: transparent; background: var(--label); color: var(--bg-cell) }
+.adder.view-exit { --adder-edge: 0 0 0 0 transparent; background: var(--label); -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--bg-cell) }
 /* The strip stays in sight above the details. */
 .viewing .sheet { height: calc(100dvh - max(12px,env(safe-area-inset-top)) - 3.4rem) }
 @media (min-width:768px) { .viewing .sheet { height: min(640px,100dvh - 9rem) } }

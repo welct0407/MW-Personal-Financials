@@ -4,6 +4,7 @@ import {leaveControl, returnFocus} from './dialogs.tsx';
 import {Group, Trouble} from './fields.tsx';
 import {useLanguage} from './language.tsx';
 import {useFor, useSaving, useSession} from './session.tsx';
+import {Undo} from './Undo.tsx';
 
 type Stored = Account | Category;
 const idOf = (item: Stored) => 'accountId' in item ? item.accountId : item.categoryId;
@@ -21,7 +22,7 @@ export function Notice({item, more, done}: {item: Stored; /** What else that mea
   const saving = useSaving();
   return <div className="card notice">
     <p>{'accountId' in item ? about(`${t('Account archived', 'เก็บบัญชีถาวรแล้ว')}${more ? `${t('. ', ' ')}${more}` : ''}`) : t('Category archived', 'เก็บหมวดหมู่ถาวรแล้ว')}</p>
-    {!saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save(change(item, 'restore'), () => leaveControl(done))}>{t('Undo', 'เลิกทำ')}</button>}
+    {!saving.problem && <Undo busy={saving.busy} act={() => void saving.save(change(item, 'restore'), () => leaveControl(done))}/>}
     <Trouble saving={saving}/>
   </div>;
 }

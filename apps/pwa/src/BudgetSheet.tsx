@@ -9,6 +9,7 @@ import {useLanguage} from './language.tsx';
 import {categoryName, Spoken, useLedger} from './money.tsx';
 import {FIRST_MONTH, monthLater, monthText} from './months.ts';
 import {type Saving, useFor, useSaving, useSession} from './session.tsx';
+import {Undo} from './Undo.tsx';
 import {useSay} from './wording.ts';
 
 /** A category with what is saved for it and what its field says. */
@@ -131,10 +132,10 @@ function BudgetField({line: {category, value}, label, first, before, later, trou
 
 /** Says that a budget has ended and offers to undo it: from the same month on it is again what it was. */
 export function BudgetEnded({budget: {budgetId, month, version}, amount, restored}: {budget: Budget; amount: number; restored: () => void}) {
-  const {language, t} = useLanguage(), say = useSay(), saving = useSaving(), about = useFor();
+  const {language} = useLanguage(), say = useSay(), saving = useSaving(), about = useFor();
   return <div className="card notice">
     <p>{about(say('budgetEnded', {month: monthText(month, language)}))}</p>
-    {!saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save({operation: 'budget.update', data: {budgetId, amount}, expectedVersion: version}, () => leaveControl(restored))}>{t('Undo', 'เลิกทำ')}</button>}
+    {!saving.problem && <Undo busy={saving.busy} act={() => void saving.save({operation: 'budget.update', data: {budgetId, amount}, expectedVersion: version}, () => leaveControl(restored))}/>}
     <Trouble saving={saving}/>
   </div>;
 }

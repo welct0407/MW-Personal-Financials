@@ -1,8 +1,9 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addAccount, addTransfer, balance, brokenAmounts, done, goTo, misfits, onlyCancel, open, openWallet, other, press, remove, row, sheet, status, tap, title} from './ledger.ts';
+import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, misfits, onlyCancel, open, openWallet, other, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {month, seed} from './seed.ts';
 import {addPerson, expect, test, unique} from './people.ts';
+import {today} from './wire.ts';
 
 // The service worker would hide the requests from page.route.
 test.use({serviceWorkers: 'block'});
@@ -527,6 +528,32 @@ test('no amount, note or name is kept on the device, in an address or in the con
   await expect(page.locator('.summary').last()).toContainText('56,789 THB');
   const kept = JSON.stringify([said, addresses, await page.evaluate(async () => [{...localStorage}, {...sessionStorage}, await caches.keys(), (await indexedDB.databases()).length, document.title, history.state])]);
   for (const secret of [name, '98765', '98,765', '4321', '43.21', 'Quiet', '56789', '56,789', '5678900', 'dining', encodeURIComponent(name)]) expect(kept).not.toContain(secret);
+});
+
+for (const language of ['en', 'th'] as const) test(`the days head the list in large, wherever transactions are, and fit (${language})`, async ({page}) => {
+  const person = await addPerson(language), before = new Date(), old = '2024-09-25';
+  before.setDate(before.getDate() - 1);
+  const yesterday = `${before.getFullYear()}-${String(before.getMonth() + 1).padStart(2, '0')}-${String(before.getDate()).padStart(2, '0')}`;
+  await seed(person, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); for (const day of [today(), yesterday, old]) await at.spend(bank, 5_000, day)});
+  await open(page, person, 'transactions');
+  const days = page.getByRole('main').locator('.group.day').getByRole('heading', {level: 2}), sized = () => days.first().evaluate(node => {const {fontSize, color} = getComputedStyle(node); return [Number.parseFloat(fontSize) / Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 17, color === getComputedStyle(document.querySelector('h1') as Element).color]});
+  await expect(days).toHaveText(language === 'en' ? ['Today', 'Yesterday', /^25 Sept? 2024$/, /^1 Jan 2020$/] : ['วันนี้', 'เมื่อวาน', /^25 ก\.ย\. /, /^1 ม\.ค\. /]);
+  expect(await sized()).toEqual([20, true]);
+  for (const font of ['', '"DejaVu Sans"']) for (const [width, size] of [[320, ''], [320, '312.5%'], [390, '212.5%'], [1280, '']] as const) {
+    await page.setViewportSize({width, height: 800});
+    await page.evaluate(([size, font]) => {document.documentElement.style.fontSize = size; document.documentElement.style.fontFamily = font}, [size, font]);
+    await drawn(page);
+    expect(await days.evaluateAll(all => all.filter(node => {const range = document.createRange(), {left, right} = node.getBoundingClientRect(); range.selectNodeContents(node); return [...range.getClientRects()].some(box => box.left < left - .5 || box.right > right + .5)}).map(node => node.textContent)), `${width} px, ${size} ${font}`).toEqual([]);
+  }
+  await page.evaluate(() => {document.documentElement.style.fontSize = ''; document.documentElement.style.fontFamily = ''});
+  // The same in an account and in Deleted. Other titles stay small.
+  await page.goto('/#accounts');
+  await row(page, 'Bank').getByRole('link').click();
+  await expect(days).toHaveCount(4);
+  expect(await sized()).toEqual([20, true]);
+  await page.goto('/#net-worth');
+  await expect(page.locator('.group > h2').first()).toBeVisible();
+  expect(await page.locator('.group:not(.day) > h2').first().evaluate(node => getComputedStyle(node).fontSize)).toBe('13px');
 });
 
 for (const language of ['en', 'th'] as const) {

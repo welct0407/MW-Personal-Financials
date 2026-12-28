@@ -1,3 +1,4 @@
+import {holdWhile} from './holds.ts';
 import {Problem} from './problem.ts';
 import type {Changed} from './records.ts';
 import {codeOf, type Identity} from './sign-in.ts';
@@ -16,8 +17,13 @@ export async function tokenOf(identity: Identity, within = TIMEOUT_MS): Promise<
     throw SIGN_IN_ENDED.includes(codeOf(error)) ? new Problem(401, 'session_invalid') : new Problem(0, 'not_sent');
   } finally { clearTimeout(timer); }
 }
-/** One call to the API as this person. Its answer is not stored in the browser's cache. */
-export async function callApi<T>(origin: string, identity: Identity, path: string, body?: object, within = TIMEOUT_MS): Promise<T> {
+/** One call to the API as this person. Nothing takes the page away while a change is on its way. */
+export const callApi = <T>(origin: string, identity: Identity, path: string, body?: object, within = TIMEOUT_MS): Promise<T> => {
+  const answer = ask<T>(origin, identity, path, body, within);
+  return body ? holdWhile(answer) : answer;
+};
+/** Its answer is not stored in the browser's cache. */
+async function ask<T>(origin: string, identity: Identity, path: string, body: object | undefined, within: number): Promise<T> {
   const until = Date.now() + within, token = await tokenOf(identity, within);
   let status = 0, answer: {code?: unknown; field?: string; current?: Changed} & T;
   try {

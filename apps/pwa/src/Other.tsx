@@ -4,6 +4,7 @@ import {type Person, Problem, type RateHint, type User} from './api.ts';
 import {useBook} from './book.ts';
 import type {Data} from './data.ts';
 import {returnFocus, useCovered} from './dialogs.tsx';
+import {useHold} from './holds.ts';
 import {useLanguage} from './language.tsx';
 import type {Message} from './Messages.tsx';
 import {LedgerContext, openDefault} from './money.tsx';
@@ -27,13 +28,13 @@ const NOTHING_WAITS: Session['waiting'] = {
 type Ended = 'walletEnded' | 'saveUnknown';
 type OtherProps = {
   /** The signed-in person's session, which knows when it is time to look again. */ own: Session; call: Call; person: Person; control: boolean; names: Record<string, string>; place: Place; wide: boolean; speak: (text: string) => void;
-  exit: () => void; /** The person's app can no longer be opened. */ ended: (word: Ended) => void;
+  exit: () => void; speakIn: Other['speakIn']; /** The person's app can no longer be opened. */ ended: (word: Ended) => void;
 };
 /**
  * A session apart from one's own, with nothing in it that was not read about this person. It is in memory only and goes
  * with this component. Whom it is about and whether it can change anything are fixed as long as it lives.
  */
-function useOtherSession({own, call, person, control, exit, ended}: OtherProps): {session: Session | null; other: Other; failures: number; reload: () => Promise<void>} {
+function useOtherSession({own, call, person, control, exit, speakIn, ended}: OtherProps): {session: Session | null; other: Other; failures: number; reload: () => Promise<void>} {
   const {userId} = person, open = useRef(true), latest = useRef(0), covered = useCovered(), [over, setOver] = useState<Other['over']>(null), [outdated, setOutdated] = useState(false), [failures, setFailures] = useState(0), [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const acting = actingAs(call, userId, control), /** The last change had no answer, so it may have been saved. */ unsure = useRef(false);
   /** The right has gone. A form that is open says so itself first, because what was typed there is lost with it. */
@@ -97,7 +98,7 @@ function useOtherSession({own, call, person, control, exit, ended}: OtherProps):
 
   const takeRates = useRef(book.takeRates);
   takeRates.current = book.takeRates;
-  const other: Other = {person, control, exit, over}, reload = () => all();
+  const other: Other = {person, control, exit, speakIn, over}, reload = () => all();
   if (!data) return {session: null, other, failures, reload};
   const sent = acting.post, post: Post | null = sent && (async (command, within) => {
     try {
@@ -133,6 +134,8 @@ function useOtherSession({own, call, person, control, exit, ended}: OtherProps):
 
 export function OtherApp(props: OtherProps) {
   const {person, control, names, place, wide, speak} = props, {t} = useLanguage(), say = useSay(), {session, other, failures, reload} = useOtherSession(props), away = useAway(failures), name = {name: person.displayName}, label = t(...screens[place.id].label);
+  // One's own app is where the page would come back.
+  useHold(true);
   const start = useRef(() => {});
   start.current = () => speak(say(control ? 'controlOn' : 'viewingSpoken', name));
   useEffect(() => start.current(), []);

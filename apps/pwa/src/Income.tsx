@@ -4,6 +4,7 @@ import type {Changed, IncomeMonth, Transaction, Work} from './api.ts';
 import {Figure, Months} from './Budgets.tsx';
 import {returnFocus} from './dialogs.tsx';
 import {Trouble} from './fields.tsx';
+import {useHold} from './holds.ts';
 import {Icon, Tile} from './Icon.tsx';
 import {asIncome, paidSum, paymentFor, ratesFor, type Sum, unpaidSum, withWork, workOf} from './income.ts';
 import {useLanguage} from './language.tsx';
@@ -58,6 +59,7 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
   const {language, t} = useLanguage(), say = useSay(), {baht} = useLedger(), {send, offline, rates: {list: rates}} = useSession(), {page, failed, away, busy, load, retry} = useIncome(month), heading = useRef<HTMLHeadingElement>(null);
   /** The row whose action shows. */
   const [swiped, setSwiped] = useState<string | null>(null), {last} = incomeMonths();
+  useHold(swiped !== null, 'seen');
   useEffect(() => {
     if (!swiped) return;
     const close = () => setSwiped(null), outside = ({target}: Event) => {if (!(target instanceof Element) || !target.closest('.swiped')) close()};

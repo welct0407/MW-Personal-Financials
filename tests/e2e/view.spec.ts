@@ -94,6 +94,9 @@ test('read only: every screen of the other person is there, nothing can be chang
   await expect(main.getByRole('button')).toHaveCount(0);
   await page.goto('/#view/settings');
   await expect(main.getByRole('combobox')).toHaveCount(0);
+  // The one thing to choose here is what the person looking on reads it in. A test of its own is below.
+  await expect(main.getByRole('radio')).toHaveCount(2);
+  await expect(main.locator('.group').last().getByRole('group', {name: 'Your Language', exact: true}).getByRole('radio')).toHaveCount(2);
   await expect(page.locator('body')).not.toContainText(alex.email);
   // An account of theirs, and a record. The record can be read, and left with one tap, like every screen.
   await page.goto('/#view/accounts');
@@ -125,6 +128,69 @@ test('read only: every screen of the other person is there, nothing can be chang
   await expect(page.locator('body')).not.toContainText('Purse');
   expect(sent).toEqual([]);
   expect(await book(sam)).toEqual(before);
+});
+
+for (const control of [false, true]) test(`${control ? 'full control' : 'read only'}: the language is for the one who looks on, until they leave, and nobody is told`, async ({page}) => {
+  const {alex, sam} = await two(), spoken = page.locator('p.visually-hidden[role=status]'), thai = page.getByRole('radio', {name: 'ไทย'}), root = page.locator('html'), sent: string[] = [];
+  const languages = async () => {
+    const owner = await connectOwner();
+    try { return (await owner.query('SELECT language, version FROM app.users WHERE user_id = ANY($1) ORDER BY display_name', [[alex.userId, sam.userId]])).rows; } finally { await owner.end(); }
+  };
+  await open(page, alex, 'overview', [sam]);
+  const line = await wire(page), before = await languages(), stored = () => page.evaluate(() => JSON.stringify({...localStorage, ...sessionStorage}));
+  page.on('request', request => {if (request.url().includes('/api/') && !['GET', 'OPTIONS'].includes(request.method())) sent.push(request.url())});
+  const device = await stored();
+  await openWallet(page, sam, control);
+  await expect(strip(page)).toContainText(control ? 'Full control' : 'Viewing');
+  await page.goto('/#view/settings');
+  await expect(page.getByRole('radio', {name: 'English'})).toBeChecked();
+  // Offline, too.
+  await line.lose();
+  await expect(pill(page)).toBeVisible();
+  await expect(spoken).not.toBeEmpty();
+  await tap(thai);
+  await expect(title(page)).toHaveText('การตั้งค่า');
+  await expect(page.getByRole('main').locator('.group').last()).toContainText('ภาษาของคุณ');
+  // What was said was in English, and is not said again.
+  await expect(spoken).toBeEmpty();
+  await expect(root).toHaveAttribute('lang', 'th');
+  await expect(thai).toBeChecked();
+  await expect(strip(page)).not.toContainText(control ? 'Full control' : 'Viewing');
+  await expect(page.getByRole('navigation')).toContainText('ภาพรวม');
+  await line.back();
+  await expect(spoken).toHaveText('กลับมาออนไลน์แล้ว');
+  await page.goto('/#view/transactions');
+  await expect(page.getByRole('main').getByRole('heading', {level: 2}).first()).toHaveText('วันนี้');
+  await row(page, 'Noodles').getByRole('button').click();
+  await expect(sheet(page).getByRole('heading', {level: 2}).first()).toHaveText(control ? 'แก้ไขรายจ่าย' : 'รายจ่าย');
+  await tap(sheet(page).getByRole('button', {name: control ? 'ยกเลิก' : 'ปิด', exact: true}));
+  await done(page);
+  await expect(page.locator('.leaving')).toHaveCount(0);
+  // One's own language is back at once, and with the same person's app comes what was chosen for it.
+  await leave(page);
+  await home(page);
+  await expect(root).toHaveAttribute('lang', 'en');
+  await expect(spoken).toHaveText('Back in your own wallet');
+  await openWallet(page, sam, !control);
+  await expect(title(page)).toHaveText('ภาพรวม');
+  await expect(root).toHaveAttribute('lang', 'th');
+  await leave(page);
+  await home(page);
+  await openWallet(page, sam, control);
+  await expect(title(page)).toHaveText('ภาพรวม');
+  expect(await languages()).toEqual(before);
+  // It is ended from outside. With the connection back everything is asked for again.
+  await setSuper(alex, false);
+  await line.lose();
+  await line.back();
+  await expect(strip(page)).toHaveCount(0);
+  await expect(root).toHaveAttribute('lang', 'en');
+  await expect(status(page, `You can no longer open ${sam.name}’s wallet.`)).toBeVisible();
+  expect(sent).toEqual([]);
+  expect((await languages()).map(({language}) => language)).toEqual(['en', 'en']);
+  expect(await stored()).toBe(device);
+  await page.reload();
+  await expect(root).toHaveAttribute('lang', 'en');
 });
 
 test('the other person is told who can look, and has no way to look back', async ({page}) => {
@@ -375,8 +441,9 @@ test('full control: a transfer leaves their account, also to one’s own, and th
   await page.goto('/#view/settings');
   await main.getByRole('combobox', {name: 'Default Currency'}).selectOption('EUR');
   await expect(main.getByRole('combobox', {name: 'Default Currency'})).toHaveValue('EUR');
-  // The language is each person's own.
-  await expect(main.getByRole('radio')).toHaveCount(0);
+  // The one for the language changes only what is read here.
+  await expect(main.getByRole('radio')).toHaveCount(2);
+  await expect(main.locator('.group').last().getByRole('group', {name: 'Your Language', exact: true}).getByRole('radio')).toHaveCount(2);
   await leave(page);
   await home(page);
   const owner = await connectOwner();

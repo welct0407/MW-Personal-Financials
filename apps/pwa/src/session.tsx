@@ -5,7 +5,8 @@ import {type Listener, useBook} from './book.ts';
 import {NO_ORDER, withTyped} from './choices.ts';
 import type {Data} from './data.ts';
 import {device} from './device.ts';
-import type {Translate} from './language.tsx';
+import {useHold} from './holds.ts';
+import type {Language, Translate} from './language.tsx';
 import type {Identity} from './sign-in.ts';
 import {type FormRecord, hintFrom, keepForm, keepPair, type Pair, type Run, sendWaiting, withPair} from './waiting.ts';
 import {dropForm, useWaitingList, type WaitingList} from './waiting-list.ts';
@@ -16,7 +17,7 @@ import {addressIn} from './screens.ts';
 import {useSayParts, words} from './wording.ts';
 
 /** Someone else whose app this is, for as long as the signed-in person looks at it or, with `control`, works in it. */
-export type Other = {person: Person; control: boolean; exit: () => void; /** That has ended while a form is open. This says so there, and whether what was sent last may have been saved. */ over: 'controlEnded' | 'saveUnknown' | null};
+export type Other = {person: Person; control: boolean; exit: () => void; /** What it is shown in. That is only for the person who looks at it, and nobody is told. */ speakIn: (language: Language) => void; /** That has ended while a form is open. This says so there, and whether what was sent last may have been saved. */ over: 'controlEnded' | 'saveUnknown' | null};
 export type Session = Data & {
   /** Null in one's own app. */
   other: Other | null;
@@ -308,6 +309,8 @@ export function useSaving(): Saving {
   const {send, refresh} = useSession();
   const waiting = useRef<{command: Command; saved?: (record: Changed) => void; without?: Without; sent?: boolean} | null>(null), sending = useRef(false);
   const [{busy, problem, pending}, setStatus] = useState<{busy: boolean; problem: Problem | null; pending: Command | null}>({busy: false, problem: null, pending: null});
+  // Without an answer it can still be sent again, from here.
+  useHold(pending !== null);
   // Left without a clear answer: look at what was saved.
   const look = useRef(refresh);
   look.current = refresh;

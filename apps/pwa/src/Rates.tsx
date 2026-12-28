@@ -11,6 +11,7 @@ import {localDay} from './months.ts';
 import {OfflineContext, OfflineHere, useAway} from './offline.tsx';
 import {byCurrency, daysBetween, farFrom, isOld, ONLINE, rateOfDay, usualAmount} from './rates.ts';
 import {isDeleted, type Saving, useSaving, useSession} from './session.tsx';
+import {Undo} from './Undo.tsx';
 import {useSay, useSayParts} from './wording.ts';
 
 type Amounts = Pick<Rate, 'currency' | 'currencyAmount' | 'bahtAmount'>;
@@ -62,10 +63,10 @@ export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding:
 }
 /** Says that a rate was deleted and offers to undo it. Meanwhile someone may have saved another for that day; then that one stays. */
 function Removed({rate, restored}: {rate: Rate; restored: () => void}) {
-  const {t} = useLanguage(), say = useSay(), saving = useSaving();
+  const say = useSay(), saving = useSaving();
   return <div className="card notice">
     <p>{say('rateDeleted')}</p>
-    {!saving.problem && <button className="secondary-button" type="button" aria-busy={saving.busy} onClick={() => void saving.save({operation: 'rate.restore', data: {rateId: rate.rateId}, expectedVersion: rate.version}, () => leaveControl(restored))}>{t('Undo', 'เลิกทำ')}</button>}
+    {!saving.problem && <Undo busy={saving.busy} act={() => void saving.save({operation: 'rate.restore', data: {rateId: rate.rateId}, expectedVersion: rate.version}, () => leaveControl(restored))}/>}
     <Trouble saving={saving}/>
   </div>;
 }
