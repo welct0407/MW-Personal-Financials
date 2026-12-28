@@ -1,4 +1,5 @@
 import {isAbsolute} from 'node:path';
+import {LOAN_READ_DEV} from './loan-address.ts';
 
 export type Config = {
   appEnv: 'test' | 'dev' | 'prod'; port: number; origins: string[]; projectId: string; authMode: 'firebase' | 'synthetic';
@@ -20,8 +21,7 @@ export function parseOrigins(value = ''): string[] {
   return origins;
 }
 
-/** The loan app's command service: its reading service does not have the page of partners. People's sign-in tokens go to this address, so each environment has a fixed one or none. In a test it is on this machine. */
-const LOAN_READ_DEV = 'https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app';
+/** People's sign-in tokens go to the loan app, so each environment has a fixed address or none. In a test it is on this machine. */
 function isLoanOrigin(value: string, appEnv: Config['appEnv']): boolean {
   if (appEnv !== 'test') return appEnv === 'dev' && value === LOAN_READ_DEV;
   return /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(value) && URL.canParse(value);

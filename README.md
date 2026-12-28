@@ -38,7 +38,7 @@ A small PWA for two people to track accounts, income, expenses, transfers, budge
 | `infrastructure/` | Terraform for DEV and the set-up and release steps: [infrastructure/README.md](infrastructure/README.md) |
 | `scripts/` | `db-test.sh` (throwaway database), [`live-database.sh`](scripts/live-database.sh) (the only way to change the DEV database), `publish-hosting.mjs` (publish or roll back the web app) |
 | `cloudbuild.yaml`, `Dockerfile` | Builds the API image |
-| `.github/` | CI workflows; the browser tests run as four parallel jobs, one for each screen type |
+| `.github/` | CI workflows; the browser tests run as four parallel jobs, one for each screen type, and are left out when nothing changed that they use ([AGENTS](AGENTS.md#checks)) |
 
 ## Build settings
 

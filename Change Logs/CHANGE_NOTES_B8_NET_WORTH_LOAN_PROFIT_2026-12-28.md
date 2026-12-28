@@ -65,6 +65,12 @@ Not checked online: the new screens and the first answer of the loan app with a 
 
 The browser tests now run as four parallel jobs (desktop Chromium, iPhone WebKit, upright iPad, sideways iPad), each with its own throwaway database and only the browser it needs. One machine had run them one after another, about 28 of 30 minutes. A full run now takes about 11 minutes. Run 52217188655 was green: 689 passed, 27 skipped.
 
+## Browser tests only when they can tell something, 28 December 2026
+
+The owner asked why the browser tests ran for the loan address, which they never use, and decided to leave them out of such checks. A new job `scope` in the workflow runs `scripts/browser-tests-needed.ts`. It compares the commit with the last one whose check passed and leaves the browser tests out only when every changed file is on a short list of files that no browser test loads or runs. Everything else, and any doubt, runs them all. The other jobs always run. `all_tests` in a manual start runs everything.
+
+The loan address moved from `services/lib/config.ts` to `services/lib/loan-address.ts`, because the browser tests do start the server with its settings file.
+
 ## Not run
 
 - The new screens with a signed-in person.

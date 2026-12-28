@@ -674,7 +674,7 @@ Batch B7 (28 December 2026). Online on DEV since 28 December 2026 (V6, API and w
 - Rates come online for the transaction's day instead of being typed. KRW, TWD and VND are optional and stay typed by hand.
 - "Manage <name>'s Accounts" is removed from the website.
 - Windows close with an animation; Categories sits directly under More; the transaction list shows the merchant first and no note; every deletion asks first.
-- Test locally only what changed; GitHub runs the full check.
+- Test locally only what changed; GitHub runs the full check. Later the same day: without the browser tests when nothing changed that they use ([AGENTS](../AGENTS.md#checks)).
 
 ### `V6__online_rates.sql`
 

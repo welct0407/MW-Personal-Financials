@@ -4,12 +4,28 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      all_tests: { description: Run the browser tests whatever changed, type: boolean, default: false }
 permissions:
   contents: read
 concurrency:
   group: development-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # The browser tests are left out when nothing changed that they use. The script says how that is decided.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read, actions: read }
+    outputs: { browser: '${{ steps.scope.outputs.browser }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: .nvmrc }
+      - id: scope
+        run: node scripts/browser-tests-needed.ts
+        env: { GITHUB_TOKEN: '${{ github.token }}', ALL_TESTS: '${{ inputs.all_tests }}' }
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -39,6 +55,9 @@ jobs:
   # One machine for each screen, with its own database. Together they run every project of playwright.config.ts.
   e2e:
     name: e2e ${{ matrix.project }}
+    needs: scope
+    # Without an answer they run.
+    if: ${{ !cancelled() && needs.scope.outputs.browser != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:

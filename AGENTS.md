@@ -37,3 +37,5 @@ AppSheet, `integration-agent/`, AI Collection, and the loan-specific runbooks, d
 ## Checks
 
 `npm run check` runs lint, typecheck, build and unit tests. Browser tests: `npm run test:e2e`.
+
+GitHub's check must pass before anything goes on DEV. It leaves the browser tests out when no changed file is used by one: notes, settings of the online services, the loan address, unit and database tests (owner, 28 December 2026). `scripts/browser-tests-needed.ts` holds the list and counts from the last commit that passed; any other file, or any doubt, runs them all. Add a file to the list only when no browser test loads or runs it. To run them anyway, start the workflow with `all_tests`.
