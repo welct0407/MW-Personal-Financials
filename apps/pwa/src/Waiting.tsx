@@ -7,13 +7,11 @@ import {useLanguage} from './language.tsx';
 import {dayText, LedgerContext, Spoken} from './money.tsx';
 import {useSession} from './session.tsx';
 import {Row} from './TransactionList.tsx';
-import {asTransaction, isIncome, isUnpaid, isWaitingWork, type Waiting} from './waiting.ts';
+import {asTransaction, inOrder, isIncome, isUnpaid, isWaitingWork, type Waiting} from './waiting.ts';
 import {type Say, useSay} from './wording.ts';
 
 /* The person's expenses and income that are still on this device. */
 
-/** Refused ones come first, because they need the person, and then the newest. */
-const inOrder = (entries: readonly Waiting[]) => [...entries].sort((a, b) => Number(b.state === 'refused') - Number(a.state === 'refused') || b.seq - a.seq);
 export const refusedText = ({problem}: Waiting, say: Say): string => say(problem?.field === 'occurredOn' || problem?.field === 'workedOn' ? 'refusedDate' : 'refusedOther');
 const refusedCount = (entries: readonly Waiting[]) => entries.filter(({state}) => state === 'refused').length;
 export const refusedWord = (count: number, say: Say): string => say(count === 1 ? 'refusedOne' : 'refusedMany', {count: String(count)});
@@ -58,7 +56,7 @@ export function WaitingGroup({income = false, open, send}: {income?: boolean; op
   </>;
 }
 function WaitingRow({entry, sending, id, open}: {entry: Waiting; sending: boolean; id?: string; open: () => void}) {
-  const {language} = useLanguage(), say = useSay(), transaction = asTransaction(entry, entry.uid), row = <Row transaction={transaction} first={dayText(transaction.occurredOn, language)} state={sending ? say('sending') : isUnpaid(entry) ? <NotPaid/> : undefined}/>;
+  const {language} = useLanguage(), say = useSay(), transaction = asTransaction(entry, entry.uid), row = <Row transaction={transaction} first={dayText(transaction.occurredOn, language)} unpaid={isUnpaid(entry)} state={sending ? say('sending') : isUnpaid(entry) ? <NotPaid/> : undefined}/>;
   if (sending || entry.state === 'maybe') return <div className="row money money-plain">{row}{!sending && <p className="row-note">{say('noReplyYet')}</p>}</div>;
   return <button className="row money" type="button" id={id} onClick={open}>{row}{entry.state === 'refused' && <span className="row-error">{refusedText(entry, say)}</span>}<Icon name="next"/></button>;
 }

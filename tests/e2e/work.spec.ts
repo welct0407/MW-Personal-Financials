@@ -1,5 +1,5 @@
 import type {Locator, Page} from '@playwright/test';
-import {add, balance, brokenAmounts, choose, done, goTo, misfits, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
+import {add, balance, brokenAmounts, choose, contrast, done, goTo, misfits, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, expect, type Person, test, unique} from './people.ts';
 import {month, monthName, seed} from './seed.ts';
 import {group, kept, pill, stored, waits, wire} from './wire.ts';
@@ -36,8 +36,10 @@ const left = (...steps: number[]): [number, number][] => steps.map(step => [-ste
 test('work that is added waits to be paid and changes no figure, and marked as paid it is income', async ({page, person}) => {
   const name = await begun(person);
   await open(page, person, 'income');
-  await expect(unpaid(page)).toHaveText('Not Paid YetNothing waiting to be paid');
   await expect(paid(page)).toHaveText(`Paid in ${lastMonth()}Nothing paid in ${lastMonth()}`);
+  // Where nothing is unpaid, nothing is said about it.
+  await expect(unpaid(page)).toHaveCount(0);
+  await expect(page.getByRole('main')).not.toContainText('Not Paid');
   await add(page, 'Work').click();
   await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText('Add Work');
   // What is not for work is not among the categories, and the switch is off.
@@ -68,13 +70,34 @@ test('work that is added waits to be paid and changes no figure, and marked as p
   await expect(status(page, 'Marked as paid')).toBeVisible();
   await expect(got(page, name)).toContainText(/1,500 THB.*Paid$/);
   await expect(paid(page).locator('.total')).toHaveText('1,500 THB1,500 Thai baht');
-  await expect(unpaid(page)).toContainText('Nothing waiting to be paid');
+  // It was the last one, so its block goes, and the focus is at the title.
+  await expect(unpaid(page)).toHaveCount(0);
+  await expect(title(page)).toBeFocused();
   expect(await works(person)).toEqual([`${workDay()} 150000 THB, paid ${workDay()} 150000`]);
   await page.getByRole('button', {name: 'Undo'}).click();
+  await expect(unpaid(page).getByRole('heading')).toHaveText('Not Paid Yet');
   await expect(status(page, 'Marked as not paid')).toBeVisible();
   await expect(item(page, name)).toBeVisible();
   await expect(got(page, name)).toHaveCount(0);
   expect(await works(person)).toEqual([`${workDay()} 150000 THB`]);
+});
+
+test('the button for work is as solid as the one for an expense, in a green of its own, and unlike the menu', async ({page}) => {
+  const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
+  await open(page, alex, 'overview', [sam]);
+  const ground = (what: Locator) => what.evaluate(node => getComputedStyle(node).backgroundColor), work = add(page, 'Work'), looks = async () => {
+    for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as const) for (const more of ['no-preference', 'more'] as const) {
+      await page.setViewportSize({width, height: 800});
+      await page.emulateMedia({colorScheme, contrast: more});
+      const at = `${width} px, ${colorScheme}, ${more}`, grounds = [await ground(work), await ground(add(page)), await ground(page.locator('nav')), await ground(page.locator('nav a[aria-current=page]'))];
+      expect(grounds[0], at).toBe('rgb(47, 125, 18)');
+      expect(new Set(grounds).size, at).toBe(new Set(grounds.slice(1)).size + 1);
+      expect(await contrast(work, 'button'), at).toBeGreaterThan(4.5);
+    }
+  };
+  await looks();
+  await openWallet(page, sam, true);
+  await looks();
 });
 
 test('work that was paid at once is in the account, among the transactions, and opens as work from there', async ({page, person}) => {
@@ -190,6 +213,15 @@ test.describe('a swipe', () => {
     await expect(first).toHaveCount(0);
     // The row took the focus with it, so it is at the heading of its block.
     await expect(unpaid(page).getByRole('heading')).toBeFocused();
+    // The last one takes the block along, and the focus is at the title.
+    const last = item(page, '600 THB');
+    await drag(last.locator('.swipe > .money'), left(12, 40, 90));
+    await last.locator('.pay').press('Enter');
+    await expect(got(page, '600 THB')).toBeVisible();
+    await expect(unpaid(page)).toHaveCount(0);
+    await expect(title(page)).toBeFocused();
+    await page.getByRole('button', {name: 'Undo'}).click();
+    await expect(item(page, '600 THB')).toBeVisible();
     await expect(got(page, name)).toContainText(`Paid ${new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'}).format(new Date(`${day(0)}T00:00:00Z`))}`);
     expect(await works(person)).toEqual([`${day(1)} 50000 THB, paid ${day(0)} 50000`, `${day(0)} 60000 THB`]);
   });
@@ -338,6 +370,35 @@ test('work that another device has marked as paid meanwhile is not paid again, a
   await expect(sheet(page).getByLabel('Paid On')).toHaveValue(day(0));
   await expect(sheet(page).getByRole('button', {name: 'Mark as Not Paid'})).toBeVisible();
   expect(await works(person)).toEqual([`${day(0)} 50000 THB, paid ${day(0)} 50000`]);
+});
+
+test('both parts have the latest work first, whenever it was paid, and a change of the day moves it', async ({page, person}) => {
+  const month_ = day(0).slice(0, 7), on = (date: number) => `${month_}-0${date}`;
+  await begun(person, async (at, bank, category) => {
+    for (const [amount, date] of [[100, 1], [200, 3], [300, 2], [400, 3]]) await at.work(bank, amount * 100, `2025-03-0${date}`, {category});
+    for (const [amount, date] of [[500, 1], [600, 2]]) await at.work(bank, amount * 100, `2025-04-0${date}`, {category});
+  });
+  await open(page, person, 'income');
+  const amounts = (part: Locator) => part.locator('.row-value > span:first-child').allTextContents();
+  await expect.poll(() => amounts(unpaid(page))).toEqual(['600', '500', '400', '200', '300', '100'].map(amount => `${amount} THB`));
+  // Marked in another order, on days of this month that are in another order again.
+  for (const [amount, date] of [['200', 1], ['600', 1], ['300', 1]] as const) {
+    await item(page, `${amount} THB`).getByRole('button').click();
+    await press(page, 'Mark as Paid');
+    await done(page);
+    await got(page, `${amount} THB`).getByRole('button').click();
+    await sheet(page).getByLabel('Paid On').fill(on(date));
+    await press(page, `Save ${amount} THB`);
+    await done(page);
+  }
+  await expect.poll(() => amounts(paid(page))).toEqual(['600 THB', '200 THB', '300 THB']);
+  await item(page, '100 THB').getByRole('button').click();
+  await sheet(page).getByLabel('Work Day').fill('2025-05-01');
+  await press(page, 'Save 100 THB');
+  await done(page);
+  await expect.poll(() => amounts(unpaid(page))).toEqual(['100 THB', '500 THB', '400 THB']);
+  await page.reload();
+  await expect.poll(async () => [await amounts(unpaid(page)), await amounts(paid(page))]).toEqual([['100 THB', '500 THB', '400 THB'], ['600 THB', '200 THB', '300 THB']]);
 });
 
 test('without a connection work is added and sent later, paid or not, and nothing can be marked', async ({page, person}) => {

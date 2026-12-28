@@ -145,10 +145,10 @@ test('work that is not paid is outside every figure, and in a list of its own fr
   const expected = {workId: old.workId, ownerUserId: wimId, categoryId: one, workedOn: '2024-02-03', paidOn: null, accountId: purse, originalCurrency: 'USD', originalAmount: 5_000, note: 'Early', voidedAt: null, version: 1, enteredBy: null, changedBy: null, transaction: null};
   assert.deepEqual(record, expected);
   const {unpaid} = await income(), rows = unpaid.filter(item => String(item.workedOn) < '2025');
-  assert.deepEqual(rows.map(item => item.workId), [old.workId, next.workId]);
-  assert.deepEqual(rows[0], {...expected, createdAt, updatedAt});
+  assert.deepEqual(rows.map(item => item.workId), [next.workId, old.workId]);
+  assert.deepEqual(rows[1], {...expected, createdAt, updatedAt});
   assert.equal(await figures(), before);
-  assert.deepEqual(unpaid.map(item => item.workedOn), unpaid.map(item => String(item.workedOn)).sort());
+  assert.deepEqual(unpaid.map(item => item.workedOn), unpaid.map(item => String(item.workedOn)).sort().reverse());
 });
 test('paid, it is an income with its own id on the day it was paid; not paid, that is gone; paid again, the same one is back', async () => {
   const data = work({note: 'First'}), id = data.workId, before = [Number(await balance(purse)), Number(await balance(bank))], held = async () => [Number(await balance(purse)) - before[0], Number(await balance(bank)) - before[1]];
@@ -280,6 +280,26 @@ test('the paid part has every income of the month, for work or not, the newest f
   const rows = (await income('2023-04')).paid;
   assert.deepEqual(rows.map(item => [item.transactionId, item.workId, item.workedOn, item.workVersion]), [[late.workId, late.workId, '2023-04-20', 1], [gift.transactionId, null, null, null], [early.workId, early.workId, '2023-04-02', 1]]);
   for (const [query, field] of [['', 'month'], ['?month=2023-13', 'month'], [`?month=${month}&x=1`, 'query'], [`?month=${month}&as=x`, 'none']]) assert.deepEqual(said(await call(`/api/income${query}`)), field === 'none' ? [404, 'not_found'] : refusal(field), query);
+});
+test('Income is by the day of the work and then by when that was entered, the newest first, not by when it was paid', async () => {
+  const [early, late, same, first] = ['2022-04-02', '2022-04-20', '2022-04-20', '2022-03-01'].map(workedOn => work({workedOn})), other = {transactionId: randomUUID(), kind: 'income', occurredOn: '2022-04-20', accountId: purse, note: null, categoryId: plain, originalCurrency: 'THB', originalAmount: 100, accountAmount: 100, bahtAmount: 100, isEstimate: false};
+  for (const data of [late, early, same]) await add(data);
+  await ok(run('transaction.create', other));
+  await add(first);
+  const names = (rows: Row[], key: 'workId' | 'transactionId') => rows.map(item => [early, late, same, first, other].findIndex(data => ('workId' in data ? data.workId : data.transactionId) === item[key])).filter(index => index >= 0);
+  assert.deepEqual(names((await income()).unpaid, 'workId'), [2, 1, 0, 3]);
+  // Paid in another order, and on other days of that month.
+  for (const [data, paidOn] of [[same, '2022-04-21'], [first, '2022-04-30'], [late, '2022-04-25'], [early, '2022-04-28']] as const) await ok(run('work.pay', paying(data.workId, {paidOn}), 1));
+  const {paid: rows} = await income('2022-04');
+  assert.deepEqual(names(rows, 'transactionId'), [4, 2, 1, 0, 3]);
+  const stamps = await asOwner('SELECT created_at AS at FROM app.work_entries WHERE work_id = $1', [late.workId]);
+  assert.equal(rows[2].workCreatedAt, (stamps[0].at as Date).toISOString());
+});
+test('with more unpaid work than is listed, the latest is', async () => {
+  const many = 'many-work@example.test', manyId = await addPerson(many, 'Many'), account = await addAccount('Many', {}, many);
+  await asOwner(`INSERT INTO app.work_entries (work_id, owner_user_id, worked_on, category_id, account_id, original_currency, original_amount, created_by, updated_by) SELECT gen_random_uuid(), $1::uuid, DATE '2020-01-01' + n, $2, $3, 'THB', 100, $1::uuid, $1::uuid FROM generate_series(1, 501) n`, [manyId, one, account]);
+  const {unpaid} = await income(month, many);
+  assert.deepEqual([unpaid.length, unpaid[0].workedOn, unpaid[499].workedOn], [500, '2021-05-16', '2020-01-03']);
 });
 test('what an app without work sends and gets goes on as before', async () => {
   const categoryId = randomUUID(), added = await ok(run('category.create', {categoryId, kind: 'income', nameEn: 'As before', nameTh: null, icon: 'gift'}));

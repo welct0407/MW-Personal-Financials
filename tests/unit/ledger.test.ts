@@ -21,6 +21,11 @@ test('each list keeps only what belongs in it', () => {
   // One that an earlier version marked as an estimate is like any other.
   assert.deepEqual([ids(loaded), ids(loaded, {show: 'deleted'}), ids(loaded, {accountId: 'y'})], ['c1 b1', 'a1', 'c1']);
 });
+test('a period has its first and its last day, with an account or the deleted ones too, and a change of the day moves in and out of it', () => {
+  const all = [make('a', 1), make('b', 5), make('c', 9, {voidedAt: 'now'}), make('d', 9), make('e', 10)], loaded = {rows: [], next: null, changed: changed(...all)};
+  assert.deepEqual([{from: '2026-01-05', to: '2026-01-09'}, {from: '2026-01-09'}, {to: '2026-01-05'}, {from: '2026-01-05', to: '2026-01-09', show: 'deleted'} as const, {from: '2026-01-05', to: '2026-01-09', accountId: 'y'}].map(filter => ids(loaded, filter)), ['d1 b1', 'e1 d1', 'b1 a1', 'c1', '']);
+  assert.equal(ids({...loaded, changed: changed(...all, make('a', 7, {version: 2}), make('b', 20, {version: 2}))}, {from: '2026-01-05', to: '2026-01-09'}), 'd1 a2');
+});
 test('the entries behind the figure of a category in a month are its expenses and refunds, and nothing else', () => {
   const wanted = {categoryId: 'food', month: '2026-01'}, all = [make('a', 1, {kind: 'expense', categoryId: 'food'}), make('b', 31, {kind: 'refund', categoryId: 'food'}), make('c', 5, {kind: 'expense', categoryId: 'pets'}), make('d', 5, {kind: 'transfer', categoryId: null}),
     make('e', 5, {kind: 'expense', categoryId: 'food', voidedAt: 'now'}), make('f', 1, {kind: 'expense', categoryId: 'food', occurredOn: '2026-02-01'}), make('g', 1, {kind: 'expense', categoryId: 'food', occurredOn: '2025-12-31'})];

@@ -181,6 +181,13 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
   :root { scroll-padding-bottom: calc(var(--tab-bar-clearance) + 12px); }
   main { padding: 12px max(12px, env(safe-area-inset-right)) calc(var(--tab-bar-clearance) + 24px) max(12px, env(safe-area-inset-left)); }
 
+  /* A scrollbar that takes room, as on a PC, has that room on every screen, also when none is needed or a window is open. Without
+     it everything centred, and the bars below, would move from screen to screen. Below, in the wide layout, main has it. */
+  .scrollbars { scrollbar-gutter: stable; }
+  /* A window dims the page, but not that room, which has the colour of the root. */
+  .scrollbars:has(dialog:modal) { background: color-mix(in srgb, var(--bg-grouped), #000 40%); }
+  .scrollbars:has(dialog:modal) body { min-height: 100dvh; background: var(--bg-grouped); }
+
   /* The bar is transparent: the ground fades out below it, and content scrolls under it. */
   .topbar { position: sticky; top: 0; z-index: 40; min-height: 56px; padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); }
   .topbar::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -18px; background: linear-gradient(var(--bg-grouped) calc(100% - 30px), transparent); pointer-events: none; }
@@ -223,6 +230,7 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
   .large-title { display: none; }
   [role=status]:has(> .notice) { top: 0; }
   main { padding: 16px; padding-bottom: max(24px, env(safe-area-inset-bottom)); overflow-y: auto; }
+  .scrollbars main { scrollbar-gutter: stable; }
   nav { display: flex; flex-direction: column; width: 232px; margin: 10px 0 10px 10px; padding: 4px 8px; border-radius: 26px; box-shadow: var(--glass-edge), var(--glass-shadow); overflow-y: auto; }
   nav :is(a, button) { flex: none; gap: 10px; padding: 4px 14px 4px 13px; border-radius: 18px; font-size: var(--type-sidebar-label); font-weight: 500; line-height: 1.25; }
   /* Transfer is a row like the others, but it does something instead of leading somewhere. */
@@ -242,8 +250,9 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 /* In a row above the tabs, not among them: they do something, the tabs lead somewhere. */
 .adders { display: flex; gap: 6px; min-width: 0 }
 .adder { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 2px 8px; border: 1px solid var(--tint-edge); border-radius: 24px; background: var(--tint-button); color: var(--tint-on-button); font: inherit; font-size: min(var(--type-bar-title),20px); font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer }
-/* Told apart by the sign, the word and the surface: Work is the light one. */
-.adder-work { border-color: var(--tint); background: var(--tint-soft); color: var(--tint) }
+/* Told apart by the sign, the word and the colour. Both are solid, which nothing in the bar below is. */
+.adder-work { border-color: var(--work-edge); background: var(--work-button); color: var(--on-work-button) }
+@media (prefers-contrast:more) { .adder { border: 1.5px solid var(--label) } }
 .adder:active { filter: brightness(.9) }
 .adder .icon { flex: none; width: 22px; height: 22px; stroke-width: 2.8 }
 @media (max-width:1050px) {
@@ -297,6 +306,9 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .row.money:not(.money-plain) { padding-right: calc(var(--card-inset) + 26px) }
 .row.money>.icon-next { position: absolute; right: var(--card-inset); top: 50%; translate: 0 -50% }
 .row.money>.row-value { flex: 0 1 auto; margin-left: auto; text-align: right; color: var(--label); font-size: min(1em,7.2vw); font-variant-numeric: tabular-nums }
+/* The sign says it too. */
+.money-in { color: var(--positive) }
+.money-out { color: var(--negative) }
 .row.money>.row-value small { display: block; color: var(--label-secondary); font-size: min(var(--type-subhead),7.2vw) }
 /* A label and what it says. */
 .fact>.row-text { flex: 0 1 auto }
@@ -330,6 +342,37 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .balance small { color: var(--label-secondary) }
 .show-more { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 auto 24px }
 .trouble { scroll-margin-top: 72px }
+
+/* ---------- A period ---------- */
+.dates { flex-wrap: wrap; padding-right: calc(var(--card-inset) + 26px); position: relative }
+.dates>.icon { position: absolute; right: var(--card-inset); top: 50%; translate: 0 -50% }
+.chosen-day { color: var(--label) }
+/* What narrows the list down is seen at once; the words for everything are as quiet as the rest. */
+.dates>.row-value { color: var(--label) }
+.narrowed :is(select,.row-value) { color: var(--tint); font-weight: 600 }
+/* As high as the longest month, so nothing below moves from month to month. */
+.calendar { min-height: 342px; margin: 0 0 24px; padding: 6px 12px 12px; border-radius: 22px; background: var(--bg-cell) }
+.calendar table { width: 100%; border-spacing: 0; table-layout: fixed }
+.calendar td { padding: 0 }
+.calendar th { height: 36px; padding: 0; color: var(--label-secondary); font-size: min(var(--type-footnote),3.6vw,19px); font-weight: 600 }
+.calendar button { width: 100%; height: 48px; padding: 2px 0; border: 0; background: none content-box no-repeat; color: var(--label); font: inherit; font-size: min(var(--type-body),5.4vw,24px); font-variant-numeric: tabular-nums; touch-action: manipulation; cursor: pointer }
+.calendar button>span { display: grid; place-items: center; width: min(44px,100%); aspect-ratio: 1; margin: auto; border-radius: 50% }
+.calendar button:active>span { background: var(--fill-pressed) }
+.calendar button:disabled { color: var(--label-tertiary); opacity: .45; cursor: default }
+.calendar button:disabled>span { background: none }
+.calendar button[aria-current]>span { box-shadow: inset 0 0 0 1.5px var(--tint); font-weight: 600 }
+/* A band from the first day to the last, which are solid. It is as wide as each day everywhere, so no gap is between two. */
+.calendar .inside { background-image: linear-gradient(var(--tint-soft) 0 0) }
+.calendar .start { background-image: linear-gradient(to right,transparent 50%,var(--tint-soft) 50%) }
+.calendar .end { background-image: linear-gradient(to left,transparent 50%,var(--tint-soft) 50%) }
+/* In the dark the soft tint of the app is hardly lighter than the calendar. */
+@media (prefers-color-scheme:dark) { @supports (color:color-mix(in srgb,red 5%,blue)) { .calendar { --tint-soft: color-mix(in srgb,var(--tint) 24%,var(--bg-cell)) } } }
+.calendar :is(.start,.end,.only)>span { background: var(--tint-button); color: var(--tint-on-button); font-weight: 600 }
+.calendar button:focus-visible { outline: none }
+.calendar button:focus-visible>span { outline: 3px solid var(--tint); outline-offset: 1px }
+@media (max-width:430px) { .calendar { margin-inline: -8px; padding-inline: 4px } }
+@media (prefers-contrast:more) { .calendar .inside { box-shadow: inset 0 -2px var(--label) } }
+@media (forced-colors:active) { .calendar .inside { outline: 1px solid Highlight } .calendar :is(.start,.end,.only)>span { background: Highlight; color: HighlightText; forced-color-adjust: none } }
 
 /* ---------- Exchange rates ---------- */
 /* A rate breaks between its two amounts, or before a code when one amount alone is too long. Never inside a number. */
@@ -491,7 +534,7 @@ a.summary:active { background: var(--fill-pressed) }
    and pushes the content down: it covers nothing. Dark on light and light on dark, as nothing else in the app is. */
 .viewing .topbar { flex-wrap: wrap; row-gap: 6px; padding-top: 0 }
 .viewing .topbar::before { inset: 0 0 -18px }
-.view-strip { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; box-sizing: border-box; width: 100vw; margin-inline: calc(-1*max(12px,env(safe-area-inset-left))) calc(-1*max(12px,env(safe-area-inset-right))); padding: max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left)); background: var(--label); color: var(--bg-cell); font-size: min(var(--type-subhead),22px); font-weight: 600; line-height: 1.3; text-align: center }
+.view-strip { --left: max(12px,env(safe-area-inset-left)); --right: max(12px,env(safe-area-inset-right)); display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; box-sizing: border-box; width: calc(100% + var(--left) + var(--right)); margin-inline: calc(-1*var(--left)) calc(-1*var(--right)); padding: max(6px,env(safe-area-inset-top)) var(--right) 6px var(--left); background: var(--label); color: var(--bg-cell); font-size: min(var(--type-subhead),22px); font-weight: 600; line-height: 1.3; text-align: center }
 .view-strip .icon { width: 1.3em; height: 1.3em }
 .view-strip span { min-width: 0; overflow-wrap: anywhere }
 .view-strip small { font: inherit; font-weight: 400 }
@@ -500,7 +543,7 @@ a.summary:active { background: var(--fill-pressed) }
 /* The strip stays in sight above the details. */
 .viewing .sheet { height: calc(100dvh - max(12px,env(safe-area-inset-top)) - 3.4rem) }
 @media (min-width:768px) { .viewing .sheet { height: min(640px,100dvh - 9rem) } }
-@media (min-width:1051px) { .view-strip { margin-inline: -16px } }
+@media (min-width:1051px) { .view-strip { --left: max(16px,env(safe-area-inset-left)); --right: max(16px,env(safe-area-inset-right)) } }
 /* Exit stays within reach while details are open: the right end of their bar. */
 .sheet-bar .adder.view-exit { flex: none; justify-self: end; width: auto; min-height: 44px; margin-left: auto; padding: 6px 16px; border-radius: 22px; font-size: min(1rem,20px) }
 

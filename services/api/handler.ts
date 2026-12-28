@@ -16,8 +16,8 @@ const METHODS = ['GET', 'POST'];
 const HEADERS = ['authorization', 'content-type'];
 /** The longest is an order of 500 categories. */
 const MAX_BODY_BYTES = 32 * 1024;
-/** `rateSource` is where rates come from online, and `readLoanProfit` asks the loan app. Neither has a default, so no test asks a real one by mistake. */
-export type ApiOptions = {origins: readonly string[]; verify: Verify; database: Database; rateSource: RateSource; readLoanProfit: LoanReader};
+/** `rateSource` is where rates come from online, and `readLoan` asks the loan app. Neither has a default, so no test asks a real one by mistake. */
+export type ApiOptions = {origins: readonly string[]; verify: Verify; database: Database; rateSource: RateSource; readLoan: LoanReader};
 type Services = ApiOptions & {findRates: ReturnType<typeof createRateFinder>};
 
 const READS = new Map<string, Read>(Object.entries({
@@ -45,7 +45,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 }
 
 /** Every /api route needs a signed-in person on the allowed list, before anything else about the request is looked at. */
-async function answer(req: IncomingMessage, {verify, database, findRates, readLoanProfit}: Services, note: (fields: object) => void): Promise<object | null> {
+async function answer(req: IncomingMessage, {verify, database, findRates, readLoan}: Services, note: (fields: object) => void): Promise<object | null> {
   // Not new URL(): it throws on a request target such as '//'.
   const [pathname, ...rest] = (req.url ?? '/').split('?');
   if (pathname === '/health' && req.method === 'GET') return {status: 'ok', ...buildInfo()};
@@ -59,11 +59,11 @@ async function answer(req: IncomingMessage, {verify, database, findRates, readLo
   }
   if (req.method === 'GET' && pathname === '/api/loan-profit') {
     // One's own email or, while viewing, the listed one of that person: never one from the request.
-    const viewed = query.has('as') ? await view(database, user, readEmail, query, note) as {viewing: object; email: string} : null;
+    const viewed = query.has('as') ? await view(database, user, readEmail, query, note) as {viewing: {userId: string}; email: string} : null;
     if (query.size) throw invalid('query');
     // Only now, when no transaction is open: the loan app can take seconds.
-    const profit = await readLoanProfit(req.headers.authorization ?? '', viewed ? viewed.email : user.email, !viewed);
-    return viewed ? {viewing: viewed.viewing, ...profit} : profit;
+    const figures = await readLoan(req.headers.authorization ?? '', viewed ? {userId: viewed.viewing.userId, email: viewed.email} : user, !viewed);
+    return viewed ? {viewing: viewed.viewing, ...figures} : figures;
   }
   if (req.method === 'POST' && pathname === '/api/commands') {
     // A change is one's own, unless a super user says for whom it is. Nothing else can stand in the address.

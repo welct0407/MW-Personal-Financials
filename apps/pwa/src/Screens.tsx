@@ -13,6 +13,7 @@ import {Icon} from './Icon.tsx';
 import {Income, incomeMonths} from './Income.tsx';
 import {asIncome} from './income.ts';
 import {useLanguage} from './language.tsx';
+import {belongs} from './ledger.ts';
 import {type Message, MessageCard} from './Messages.tsx';
 import {More, RowStart} from './More.tsx';
 import {categoryName, useLedger} from './money.tsx';
@@ -25,7 +26,7 @@ import {OtherSettings, rowOf, Settings} from './Settings.tsx';
 import {type Saving, useFor, useSession, useTo} from './session.tsx';
 import {type Place, placeFromHash, screens} from './screens.ts';
 import {ExitButton, Shell} from './Shell.tsx';
-import {DetailsSheet, OwnTransactions, ReceivedSheet, type Sheets, Transactions} from './Transactions.tsx';
+import {DetailsSheet, EVERYTHING, filterOf, OwnTransactions, ReceivedSheet, type Sheets, Transactions} from './Transactions.tsx';
 import {useToday} from './today.ts';
 import {canWait} from './waiting.ts';
 import {FIRST_REFUSED, NotCounted, refusedOn, WaitingGroup, WaitingLedger, WaitingLink} from './Waiting.tsx';
@@ -47,7 +48,7 @@ type ScreensProps = {
  */
 export function Screens({place, wide, orders, message, setMessage, speak, own}: ScreensProps) {
   const {language: spoken, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), about = useFor(), to = useTo(), {user, people, other, send, accounts, categories, outdated, read, refresh, watch, offline, stored, loadedAt, waiting} = useSession(), {savedText} = useLedger();
-  const [sheet, setSheet] = useState<Sheets | null>(null), [addingCategory, setAddingCategory] = useState(false), [addingRate, setAddingRate] = useState(false), [sortingHere, setSorting] = useState(false);
+  const [sheet, setSheet] = useState<Sheets | null>(null), [addingCategory, setAddingCategory] = useState(false), [addingRate, setAddingRate] = useState(false), [sortingHere, setSorting] = useState(false), [listed, setListed] = useState(EVERYTHING);
   const unsaved = own && [own.currency, own.language].find(({problem}) => problem), cameFrom = own?.cameFrom;
   const before = useRef<string | null>(null), last: LastOpen = useRef(null), goTo = useRef<string | null>(null);
   const live = accounts.filter(account => !account.archivedAt), account = place.id === 'account' ? live.find(item => item.accountId === place.accountId) : undefined;
@@ -126,9 +127,12 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   });
   const close = () => setSheet(null);
   const saved = (record: Transaction | Work) => {
-    const {originalAmount, originalCurrency, entries: [line]} = isWork(record) ? asIncome(record) : record;
+    const {originalAmount, originalCurrency, entries: [line]} = isWork(record) ? asIncome(record) : record, transaction = isWork(record) ? record.transaction : record;
     const code = accounts.find(item => item.accountId === line.accountId)?.currency ?? '';
-    show({text: about(originalAmount !== null && originalCurrency ? savedText(originalAmount, originalCurrency) : savedText(Math.abs(line.amount), code)), on: address});
+    const text = originalAmount !== null && originalCurrency ? savedText(originalAmount, originalCurrency) : savedText(Math.abs(line.amount), code);
+    // Unpaid work is in no list of transactions, whatever is shown.
+    const ofList = id === 'transactions' && transaction !== null && !belongs(transaction, filterOf(listed, accounts));
+    show({text: about(ofList ? say('savedNotListed', {saved: text}) : text), ofList, on: address});
   };
   const deleted = (record: Transaction | Work) => show({...(isWork(record) ? {deletedWork: record} : {deleted: record}), on: address});
   const marked = (work: Work) => show({...(work.paidOn ? {paid: work} : {text: about(say('markedUnpaid'))}), on: address});
@@ -186,7 +190,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
         {stored ? <Stored id={id} add={() => add('expense')} addWork={() => add('work')} open={openWaiting} send={() => void sendWaiting()}/> : <>
           {id === 'overview' && <OwnOverview today={today} open={open} last={last} speak={speak}/>}
           {id === 'net-worth' && <Worth today={today} open={open} speak={speak} page/>}
-          {id === 'transactions' && <Transactions open={open} add={() => add('expense')}><WaitingGroup open={openWaiting} send={() => void sendWaiting()}/></Transactions>}
+          {id === 'transactions' && <Transactions open={open} add={() => add('expense')} shown={listed} change={next => {setListed(next); if (message && 'text' in message && message.ofList) show(null)}}><WaitingGroup open={openWaiting} send={() => void sendWaiting()}/></Transactions>}
           {id === 'income' && <><WaitingGroup income open={openWaiting} send={() => void sendWaiting()}/><FiguresFrom at={loadedAt}/>
             <Income month={month} choose={next => location.replace(to(`income/${next}`))} marked={marked} open={(work, pay) => open(send ? {sheet: 'entry', work, pay} : {sheet: 'details', transaction: work})} openIncome={transaction => open(send ? {sheet: 'entry', transaction} : {sheet: 'details', transaction})}/></>}
           {id === 'budgets' && <Budgets month={month} now={now} reading={reading} last={last} address={to('budget')} choose={next => location.replace(to(`budgets/${next}`))} edit={send ? figures => open({sheet: 'budgets', figures}) : undefined} none={other ? say('viewNoBudgets', {name: other.person.displayName}) : undefined} about={<><FiguresFrom at={loadedAt}/><NotCounted/></>}/>}

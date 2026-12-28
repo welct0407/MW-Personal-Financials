@@ -57,7 +57,7 @@ test('an entry is saved once, listed, changed, deleted and restored, and the bal
   assert.equal(answers.filter(answer => !answer.body.replayed).length, 1);
   const {createdAt, updatedAt, ...record} = answers[0].body.record;
   assert.ok(createdAt && updatedAt);
-  assert.deepEqual(record, {transactionId: data.transactionId, kind: 'expense', ownerUserId: kimId, counterpartyUserId: null, occurredOn: day, categoryId: expense, originalCurrency: 'THB', originalAmount: 12_050, bahtAmount: 12_050, isEstimate: false, merchant: null, note: 'Lunch', voidedAt: null, version: 1, enteredBy: null, changedBy: null, workId: null, workedOn: null, workVersion: null,
+  assert.deepEqual(record, {transactionId: data.transactionId, kind: 'expense', ownerUserId: kimId, counterpartyUserId: null, occurredOn: day, categoryId: expense, originalCurrency: 'THB', originalAmount: 12_050, bahtAmount: 12_050, isEstimate: false, merchant: null, note: 'Lunch', voidedAt: null, version: 1, enteredBy: null, changedBy: null, workId: null, workedOn: null, workVersion: null, workCreatedAt: null,
     entries: [{lineNo: 1, accountId: wallet, amount: -12_050}]});
   assert.equal(await count('transactions WHERE transaction_id = $1', [data.transactionId]), 1);
   assert.equal(await balanceOf(wallet), 87_950);
@@ -228,6 +228,39 @@ test('pages have no gaps and no repeats when rows share a moment, or when a row 
   assert.equal((await list(`accountId=${wallet}&show=deleted&limit=2&before=${deleted.nextCursor}`)).transactions.length, 1);
   assert.equal((await list(`accountId=${wallet}`)).transactions.length, 9);
 });
+test('a list is by the day of the entry and then by when it was entered, the newest first, whatever was entered or changed last', async () => {
+  const wallet = await addAccount('Ordered'), days = ['2026-01-05', '2026-01-20', '2026-01-05', '2026-01-01', '2026-01-20'], made: string[] = [];
+  for (const occurredOn of days) made.push((await create(spend(wallet, 5, {occurredOn}))).transactionId as string);
+  const names = async (query = '') => (await list(`accountId=${wallet}${query}`)).transactions.map(item => made.indexOf(item.transactionId as string)).join('');
+  assert.equal(await names(), '41203');
+  // A change of something else leaves it where it is, and one of the day moves it among those of the new day by when it was entered.
+  const move = (index: number, occurredOn: string, version = 1) => run('transaction.update', edited(spend(wallet, 6, {transactionId: made[index], occurredOn})), version);
+  assert.equal((await move(0, days[0])).status, 200);
+  assert.equal(await names(), '41203');
+  assert.equal((await move(3, '2026-01-20')).status, 200);
+  assert.equal(await names(), '43120');
+  for (const index of [2, 4, 0]) assert.equal((await run('transaction.void', {transactionId: made[index]}, index ? 1 : 2)).status, 200);
+  assert.deepEqual([await names(), await names('&show=deleted')], ['31', '420']);
+});
+test('a period has both its days, with an account and the deleted ones, page by page', async () => {
+  const wallet = await addAccount('Dated'), days = ['2026-02-01', '2026-02-02', '2026-02-02', '2026-02-03', '2026-02-04'], made: string[] = [];
+  for (const occurredOn of days) made.push((await create(spend(wallet, 5, {occurredOn}))).transactionId as string);
+  const names = async (query: string, limit = 50) => {
+    let found = '', cursor: string | null = '';
+    for (; cursor !== null;) {const page = await list(`accountId=${wallet}&limit=${limit}${query}${cursor && `&before=${cursor}`}`); found += page.transactions.map(item => made.indexOf(item.transactionId as string)).join(''); cursor = page.nextCursor}
+    return found;
+  };
+  for (const limit of [1, 2, 50]) {
+    assert.deepEqual(await Promise.all(['&from=2026-02-02&to=2026-02-03', '&from=2026-02-03', '&to=2026-02-02', '&from=2026-02-02&to=2026-02-02', '&from=2026-02-05', ''].map(query => names(query, limit))), ['321', '43', '210', '21', '', '43210'], `limit ${limit}`);
+  }
+  for (const index of [2, 4]) await run('transaction.void', {transactionId: made[index]}, 1);
+  assert.deepEqual([await names('&show=deleted&from=2026-02-01&to=2026-02-03'), await names('&from=2026-02-02&to=2026-02-04')], ['2', '31']);
+  // Without an account, and as someone else sees it in the view.
+  assert.deepEqual((await list('from=2026-02-02&to=2026-02-03')).transactions.map(item => item.transactionId), [made[3], made[1]]);
+  assert.deepEqual((await list(`from=2026-02-02&to=2026-02-03&as=${kimId}`, lee)).transactions.map(item => item.transactionId), [made[3], made[1]]);
+  const category = `categoryId=${expense}&month=2026-02`;
+  for (const [query, field] of [['from=2026-02-30', 'from'], ['from=', 'from'], ['to=x', 'to'], ['from=2026-02-02&to=2026-02-01', 'to'], ['from=2026-02-02&from=2026-02-03', 'query'], [`${category}&from=2026-02-01`, 'query'], [`${category}&to=2026-02-01`, 'query']]) assert.deepEqual(said(await call(`/api/transactions?${query}`)), [400, 'invalid_request', field], query);
+});
 test('a wrong list or hint question is refused by name', async () => {
   const cursor = (...place: unknown[]) => Buffer.from(JSON.stringify(place)).toString('base64url'), id = randomUUID();
   const cases = [['transactions?limit=0', 'limit'], ['transactions?limit=101', 'limit'], ['transactions?show=all', 'show'], ['transactions?accountId=x', 'accountId'], ['transactions?before=x', 'before'], ['transactions?includeVoided=1', 'query'], ['transactions?limit=5&limit=6', 'query'],
@@ -356,7 +389,7 @@ test('a transfer to the other person is one record, and each side sees its own p
   assert.deepEqual([answers.map(answer => answer.status), answers.filter(answer => !answer.body.replayed).length], [Array(4).fill(200), 1]);
   const seen = async (email: string, query = 'limit=100') => (await list(query, email)).transactions.find(item => item.transactionId === transactionId);
   const balances = async () => [await balanceOf(from), await balanceOf(savings, lee), await balanceOf(dollars, lee)];
-  const {createdAt, updatedAt, ...record} = answers[0].body.record, shared = {transactionId, kind: 'transfer', ownerUserId: kimId, counterpartyUserId: leeId, occurredOn: day, categoryId: null, originalCurrency: null, originalAmount: null, bahtAmount: null, isEstimate: true, merchant: null, note: 'Rent', voidedAt: null, version: 1, enteredBy: null, changedBy: null, workId: null, workedOn: null, workVersion: null};
+  const {createdAt, updatedAt, ...record} = answers[0].body.record, shared = {transactionId, kind: 'transfer', ownerUserId: kimId, counterpartyUserId: leeId, occurredOn: day, categoryId: null, originalCurrency: null, originalAmount: null, bahtAmount: null, isEstimate: true, merchant: null, note: 'Rent', voidedAt: null, version: 1, enteredBy: null, changedBy: null, workId: null, workedOn: null, workVersion: null, workCreatedAt: null};
   assert.deepEqual(record, {...shared, entries: [{lineNo: 1, accountId: from, amount: -354_321}, {lineNo: 2, accountId: dollars, amount: 10_000, accountName: 'Lees dollars', currency: 'USD'}]});
   assert.deepEqual(await seen(kim), {createdAt, updatedAt, ...record});
   assert.deepEqual(await seen(lee), {createdAt, updatedAt, ...shared, entries: [{lineNo: 2, accountId: dollars, amount: 10_000}]});

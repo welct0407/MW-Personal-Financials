@@ -1,4 +1,5 @@
 import {isAbsolute} from 'node:path';
+import {isUuid} from '../api/formats.ts';
 import {LOAN_READ_DEV} from './loan-address.ts';
 
 export type Config = {
@@ -6,6 +7,8 @@ export type Config = {
   database: DatabaseSettings;
   /** The loan app's service that has its page of partners, for a person's own loan profit. Null: the API never asks for it. */
   loanReadOrigin: string | null;
+  /** The one person for whom it also asks what the business there owes them. Null: for nobody. */
+  loanCashPerson: string | null;
 };
 /** Either the shared Cloud SQL server (project:region:instance), with this service's own account, or a server on this machine. */
 export type DatabaseSettings = {database: string; user: string} & ({instance: string} | {instance?: undefined; host: string; port: number; password: string | undefined});
@@ -68,6 +71,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     // Without it the loan profit is off. Set to anything else, also to nothing, the API does not start.
     loanReadOrigin: isSet('LOAN_READ_ORIGIN') ? read('LOAN_READ_ORIGIN', value => isLoanOrigin(value, appEnv)) : null,
+    // In dev and test only, as an address of the loan app is.
+    loanCashPerson: isSet('LOAN_CASH_PERSON') ? read('LOAN_CASH_PERSON', value => isUuid(value) && isSet('LOAN_READ_ORIGIN') && appEnv !== 'prod') : null,
   };
   if (wrong.length) throw new Error(`Missing or invalid settings: ${[...new Set(wrong)].join(', ')}`);
   return config;

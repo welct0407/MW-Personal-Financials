@@ -1,5 +1,6 @@
 import {type ChangeEvent, type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useRef} from 'react';
 import {type Amount, latinDigits, readAmount, settleAmount} from './amount.ts';
+import {FIRST_DAY} from './calendar.ts';
 import {Icon} from './Icon.tsx';
 import {returnFocus} from './dialogs.tsx';
 import {useLanguage} from './language.tsx';
@@ -52,11 +53,11 @@ export function Shut({label, value}: {label: string; value?: string}) {
   return <div className="row"><span className="row-text">{label}</span>{value && <span className="row-value">{value}</span>}</div>;
 }
 
-type SelectFieldProps = {label: string; value: string; placeholder?: string; options: readonly (readonly [value: string, text: string])[]; disabled?: boolean; error?: ReactNode; change: (value: string) => void};
+type SelectFieldProps = {label: string; value: string; placeholder?: string; options: readonly (readonly [value: string, text: string])[]; disabled?: boolean; error?: ReactNode; /** Something other than everything is chosen. */ narrowed?: boolean; change: (value: string) => void};
 /** A labelled row that opens the device's own list of choices. */
-export function SelectField({label, value, placeholder, options, disabled, error, change}: SelectFieldProps) {
+export function SelectField({label, value, placeholder, options, disabled, error, narrowed, change}: SelectFieldProps) {
   const id = useId();
-  return <div className="row field">
+  return <div className={narrowed ? 'row field narrowed' : 'row field'}>
     <label htmlFor={id}>{label}</label>
     <select id={id} value={value} disabled={disabled} aria-describedby={error ? `${id}-error` : undefined} onChange={event => change(event.target.value)}>{placeholder && !value && <option value="" disabled>{placeholder}</option>}{options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}</select>
     <Icon name="choose"/>
@@ -117,7 +118,6 @@ export function AmountField({id: given, label, value, currency, exponent, first,
   </div>;
 }
 
-const FIRST_DAY = '2000-01-01';
 /** `last`: the latest one that can be chosen. */
 export const dayFits = (day: string, last = localDay()): boolean => day >= FIRST_DAY && day <= last;
 /** A day, today at the latest unless `last` says otherwise. Some devices let a later one through all the same, so that is explained here. */

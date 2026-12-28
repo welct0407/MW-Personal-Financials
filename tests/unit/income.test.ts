@@ -17,16 +17,26 @@ test('the day of work ends at noon in Bangkok, wherever the device is', () => {
   const late = new Date(2026, 11, 28, 23, 30), first = new Date(2026, 11, 28, 0, 30);
   for (const at of [late, first]) assert.ok(lastWorkDay(at) >= workDay(at) && lastWorkDay(at) >= '2026-12-28');
 });
-test('work that is paid goes from one list to the other, and back', () => {
-  const one = make('one'), two = make('two', {workedOn: '2026-12-05'}), old = make('old', {workedOn: '2026-11-05'}), page: IncomeMonth = {month: '2026-12', unpaid: [one, two].reverse(), paid: []};
+test('work that is paid goes from one list to the other, and back, and both have the latest work first', () => {
+  const one = make('one'), two = make('two', {workedOn: '2026-12-05'}), old = make('old', {workedOn: '2026-11-05'}), page: IncomeMonth = {month: '2026-12', unpaid: [one, two], paid: []};
   const ids = ({unpaid, paid}: IncomeMonth) => [unpaid.map(({workId}) => workId).join(' '), paid.map(({transactionId}) => transactionId).join(' ')];
-  assert.deepEqual(ids(withWork(page, old)), ['old two one', '']);
+  assert.deepEqual(ids(withWork(page, old)), ['one two old', '']);
   const now = withWork(withWork(page, pay(one)), pay(two, '2026-12-28'));
-  assert.deepEqual(ids(now), ['', 'two one']);
+  // Paid earlier, but the work was later.
+  assert.deepEqual(ids(now), ['', 'one two']);
   assert.deepEqual(ids(withWork(now, one)), ['one', 'two']);
   // Paid in another month, or deleted, it is in neither.
   assert.deepEqual(ids(withWork(page, pay(one, '2027-01-02'))), ['two', '']);
   assert.deepEqual([ids(withWork(page, {...one, voidedAt: 'now'})), ids(withWork(now, {...one, voidedAt: 'now'}))], [['two', ''], ['', 'two']]);
+});
+test('of one day, what was entered last comes first: of work that is when the work was entered, not when it was paid', () => {
+  const at = (hour: number) => `2026-12-10T${hour}:00:00Z`, [first, second, third] = [11, 12, 13].map(hour => make(`w${hour}`, {createdAt: at(hour)})), gift = {...asIncome(make('gift', {createdAt: at(14)})), workId: null, workedOn: null};
+  const paidAs = (work: Work, recorded: number) => {const done = pay(work, '2026-12-20'); return {...done, transaction: {...done.transaction as Transaction, createdAt: at(recorded), workCreatedAt: work.createdAt}}};
+  const page = [second, first, third].reduce(withWork, {month: '2026-12', unpaid: [], paid: [gift]});
+  assert.deepEqual(page.unpaid.map(({workId}) => workId), ['w13', 'w12', 'w11']);
+  const done = [paidAs(third, 20), paidAs(first, 22), paidAs(second, 21)].reduce(withWork, page);
+  assert.deepEqual(done.paid.map(({transactionId}) => transactionId), ['gift', 'w13', 'w12', 'w11']);
+  assert.equal(workOf(done.paid[1])?.createdAt, at(13));
 });
 test('an income names the work it was paid for, and any other names none', () => {
   const work = pay(make('one'), '2026-12-28'), back = workOf(work.transaction as Transaction);

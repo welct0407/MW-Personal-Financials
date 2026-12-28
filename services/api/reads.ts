@@ -14,13 +14,13 @@ const FOR_WORK = 'FROM app.work_entries w WHERE w.work_id = transactions.transac
 // For use where the table is not renamed: the entries are looked up by its own name. Whoever receives a transfer gets only
 // the line in their own account, by row policy. Whoever sent it gets the other person's account by name, because their own
 // list does not have it. Who entered it and who changed it last is only said when that was not the owner, and only to them.
-// The three about work are there when the income is for work (V7), for a change to that: it has its own version.
+// The four about work are there when the income is for work (V7), for a change to that: it has its own version.
 export const TRANSACTION_COLUMNS = `transaction_id AS "transactionId", kind, owner_user_id AS "ownerUserId", counterparty_user_id AS "counterpartyUserId", to_char(occurred_on, 'YYYY-MM-DD') AS "occurredOn", category_id AS "categoryId", original_currency AS "originalCurrency",
   original_amount AS "originalAmount", baht_amount AS "bahtAmount", is_estimate AS "isEstimate", merchant, note, voided_at AS "voidedAt", version, created_at AS "createdAt", updated_at AS "updatedAt",
   CASE WHEN owner_user_id = (SELECT app.person()) THEN nullif(created_by, owner_user_id) END AS "enteredBy", CASE WHEN owner_user_id = (SELECT app.person()) THEN nullif(updated_by, owner_user_id) END AS "changedBy",
   (SELECT json_agg(json_strip_nulls(json_build_object('lineNo', e.line_no, 'accountId', e.account_id, 'amount', e.amount, 'accountName', a.name, 'currency', a.currency)) ORDER BY e.line_no)
     FROM app.entries e LEFT JOIN app.accounts a ON a.account_id = e.account_id AND a.owner_user_id <> app.person() WHERE e.transaction_id = transactions.transaction_id) AS entries,
-  (SELECT w.work_id ${FOR_WORK}) AS "workId", (SELECT to_char(w.worked_on, 'YYYY-MM-DD') ${FOR_WORK}) AS "workedOn", (SELECT w.version ${FOR_WORK}) AS "workVersion"`;
+  (SELECT w.work_id ${FOR_WORK}) AS "workId", (SELECT to_char(w.worked_on, 'YYYY-MM-DD') ${FOR_WORK}) AS "workedOn", (SELECT w.version ${FOR_WORK}) AS "workVersion", (SELECT w.created_at ${FOR_WORK}) AS "workCreatedAt"`;
 /** The income of a work entry, while it is paid. For use with app.work_entries. */
 const PAYMENT = 'app.transactions t WHERE t.transaction_id = work_entries.transaction_id AND t.voided_at IS NULL';
 // Paid means that there is a payment. That says then which account the money went to.
@@ -186,25 +186,28 @@ const NOT_PAID = `EXISTS (SELECT 1 ${FOR_WORK} AND w.voided_at IS DISTINCT FROM 
 const SHOW = new Map([[undefined, 'voided_at IS NULL'], ['deleted', `voided_at IS NOT NULL AND NOT ${NOT_PAID}`], ['estimates', 'voided_at IS NULL AND is_estimate AND owner_user_id = app.person()']]);
 /**
  * Newest first, a page at a time. Each page starts after a row, not at a count, so rows added meanwhile shift nothing.
- * With a category and a month, the list is what readBudget adds up there. No screen narrows that down any further.
+ * With a category and a month, the list is what readBudget adds up there. No screen narrows that down any further. `from` and
+ * `to` are the first and the last day of the others.
  */
 export const readTransactions: Read = async (client, _user, query) => {
-  const {accountId, show, categoryId, month, limit = '50', before} = only(query, 'accountId', 'show', 'categoryId', 'month', 'limit', 'before');
+  const {accountId, show, categoryId, month, from, to, limit = '50', before} = only(query, 'accountId', 'show', 'categoryId', 'month', 'from', 'to', 'limit', 'before');
   if (accountId !== undefined && !isUuid(accountId)) throw invalid('accountId');
   const shown = SHOW.get(show);
   if (!shown) throw invalid('show');
   const spending = categoryId !== undefined || month !== undefined;
   if (spending && !isUuid(categoryId)) throw invalid('categoryId');
   if (spending && !isMonth(month)) throw invalid('month');
-  if (spending && (accountId ?? show) !== undefined) throw invalid('query');
+  if (spending && (accountId ?? show ?? from ?? to) !== undefined) throw invalid('query');
+  if (from !== undefined && !isDate(from)) throw invalid('from');
+  if (to !== undefined && (!isDate(to) || (from !== undefined && from > to))) throw invalid('to');
   if (!/^(?:[1-9]\d?|100)$/.test(limit)) throw invalid('limit');
   const size = Number(limit), [day, time, id] = before === undefined ? [null, null, null] : fromCursor(before);
   const {rows} = await client.query(`
     SELECT ${TRANSACTION_COLUMNS}, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS place FROM app.transactions
-    WHERE ${spending ? `${SPENDING} AND category_id = $6 AND ${inMonth('$7')}` : shown}
+    WHERE ${spending ? `${SPENDING} AND category_id = $6 AND ${inMonth('$7')}` : `${shown} AND ($6::date IS NULL OR occurred_on >= $6) AND ($7::date IS NULL OR occurred_on <= $7)`}
       AND ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM app.entries e WHERE e.transaction_id = transactions.transaction_id AND e.account_id = $1 AND e.owner_user_id = app.person()))
       AND ($2::date IS NULL OR (occurred_on, created_at, transaction_id) < ($2, $3::timestamptz, $4::uuid))
-    ORDER BY occurred_on DESC, created_at DESC, transaction_id DESC LIMIT $5`, [accountId, day, time, id, size + 1, ...(spending ? [categoryId, `${month}-01`] : [])]);
+    ORDER BY occurred_on DESC, created_at DESC, transaction_id DESC LIMIT $5`, [accountId, day, time, id, size + 1, ...(spending ? [categoryId, `${month}-01`] : [from, to])]);
   const page = rows.slice(0, size), last = page.at(-1);
   return {
     transactions: page.map(({place, ...transaction}) => transaction),
@@ -214,12 +217,16 @@ export const readTransactions: Read = async (client, _user, query) => {
 
 /** The most unpaid work that is listed. */
 const MOST_UNPAID = 500;
-/** The person's work that is not paid, of any month and the oldest first, and what they were paid in a month, for work or not, the newest first. */
+/**
+ * The person's work that is not paid, of any month, and what they were paid in a month, for work or not. Both by the day of the
+ * work, or their own, and then by when that was entered, the newest first.
+ */
 export const readIncome: Read = async (client, _user, query) => {
   const {month} = only(query, 'month');
   if (!isMonth(month)) throw invalid('month');
-  const {rows: unpaid} = await client.query(`SELECT ${WORK_COLUMNS} FROM app.work_entries WHERE owner_user_id = app.person() AND voided_at IS NULL AND NOT EXISTS (SELECT 1 FROM ${PAYMENT}) ORDER BY worked_on, created_at, work_id LIMIT ${MOST_UNPAID}`);
-  const {rows: paid} = await client.query(`SELECT ${TRANSACTION_COLUMNS} FROM app.transactions WHERE owner_user_id = app.person() AND kind = 'income' AND voided_at IS NULL AND ${inMonth('$1')} ORDER BY occurred_on DESC, created_at DESC, transaction_id DESC`, [`${month}-01`]);
+  const {rows: unpaid} = await client.query(`SELECT ${WORK_COLUMNS} FROM app.work_entries WHERE owner_user_id = app.person() AND voided_at IS NULL AND NOT EXISTS (SELECT 1 FROM ${PAYMENT}) ORDER BY worked_on DESC, created_at DESC, work_id DESC LIMIT ${MOST_UNPAID}`);
+  const {rows: paid} = await client.query(`SELECT ${TRANSACTION_COLUMNS} FROM app.transactions WHERE owner_user_id = app.person() AND kind = 'income' AND voided_at IS NULL AND ${inMonth('$1')}
+    ORDER BY coalesce((SELECT w.worked_on ${FOR_WORK}), occurred_on) DESC, coalesce((SELECT w.created_at ${FOR_WORK}), created_at) DESC, transaction_id DESC`, [`${month}-01`]);
   return {month, unpaid: unpaid.map(work => ({...work, transaction: null})), paid};
 };
 

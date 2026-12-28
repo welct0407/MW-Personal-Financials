@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {profitIn, unsettledOf} from '../../services/api/loan-profit.ts';
+import {owedIn, profitIn, unsettledOf} from '../../services/api/loan-profit.ts';
 
 const row = (loginEmail: unknown, netProfitEarned: unknown = '1000.00', completedSettlement: unknown = '400') => ({loginEmail, netProfitEarned, completedSettlement});
 
@@ -33,4 +33,14 @@ test('an answer of another shape, or a list that goes on, is no answer', () => {
   for (const wrong of [null, [], 'x', 1, {}, {items: null}, {items: {}}, {items: [null]}, {items: ['x']}, {items: [row('ann@example.test')], nextCursor: 'more'}, {items: [row('ann@example.test', null)]}, {items: [row('ann@example.test', '1', undefined)].map(item => ({...item, completedSettlement: null}))}]) {
     assert.throws(() => profitIn(wrong, 'ann@example.test'), {outcome: 'answer'}, JSON.stringify(wrong));
   }
+});
+test('what is owed is that of the one holder with the name, and nothing when it is zero', () => {
+  const holder = (label: unknown, reimbursementDue: unknown, currentBalance = '5') => ({id: 'x', label, currentBalance, businessCashHeld: '5', reimbursementDue}), others = [holder('Bo', '7'), holder(null, 'x'), holder('Ann Lee', '9')];
+  for (const [label, due, owed] of [['Ann', '1250.50', {status: 'ok', amount: 125_050}], [' ANN ', '0.005', {status: 'ok', amount: 1}], ['ann', '0', {status: 'none'}], ['Ann', '0.00', {status: 'none'}], ['Ann', '0.004', {status: 'none'}]] as const) assert.deepEqual(owedIn({ok: true, holders: [...others, holder(label, due)]}, 'Ann '), owed, `${label} ${due}`);
+  for (const [holders, outcome] of [[others, 'no_holder'], [[], 'no_holder'], [[holder('Ann', '1'), holder('ann ', '1')], 'many_holders'], [[holder('Ann', null)], 'answer'], [[holder('Ann', '-1')], 'answer'], [[holder('Ann', '1,000')], 'answer'], [[holder('Ann', 5)], 'answer'], [[holder('Ann', '99999999999999999')], 'answer'], [[null], 'answer'], [null, 'answer'], [{}, 'answer']] as const) {
+    assert.throws(() => owedIn({holders}, 'Ann'), {outcome}, JSON.stringify(holders));
+  }
+  for (const wrong of [null, [], 'x', {}]) assert.throws(() => owedIn(wrong, 'Ann'), {outcome: 'answer'});
+  // The same name with other spaces, or with its letters written another way.
+  assert.deepEqual(owedIn({holders: [holder('Zoe\u0308 \u00a0Lee', '1')]}, 'Zo\u00eb Lee'), {status: 'ok', amount: 100});
 });

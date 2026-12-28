@@ -17,7 +17,7 @@ import {useSay} from './wording.ts';
  * What was just done. It stays until the person does something else or goes to another screen than the one it is for. That
  * expenses were refused stays wherever the person goes.
  */
-export type Message = ({text: ReactNode} | {deleted: Transaction} | {/** It can be taken back. */ paid: Work} | {deletedWork: Work} | {archived: Account; /** It was the default account. */ preferred: boolean} | {opened: Opened} | {ended: Budget; amount: number} | {removed: Waiting} | {refused: number; sent: string}) & {on: string | null};
+export type Message = ({text: ReactNode; /** It speaks of what the list shows, and goes when that changes. */ ofList?: boolean} | {deleted: Transaction} | {/** It can be taken back. */ paid: Work} | {deletedWork: Work} | {archived: Account; /** It was the default account. */ preferred: boolean} | {opened: Opened} | {ended: Budget; amount: number} | {removed: Waiting} | {refused: number; sent: string}) & {on: string | null};
 
 /** The card at the top of a screen. */
 export function MessageCard({message, show, check}: {message: Message; show: (message: Message | null) => void; check: () => void}) {

@@ -157,3 +157,9 @@ export const misfits = async (page: Page) => {await drawn(page); return page.eva
   const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .choices button, .segments span, .note, .view-strip span, .for-person, .adder, nav a, label, .summary p, .summary button, .months select, .budget-row, .primary-button, .not-paid, .is-paid, .pay, .total > :not(.visually-hidden)')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
   return {wide, cut};
 })};
+/** How well the text of something can be told from the ground of what is around it. */
+export const contrast = (what: Locator, ground: string) => what.evaluate((node, ground) => {
+  const light = (colour: string) => {const [r, g, b] = (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map(part => part / 255).map(part => part <= .03928 ? part / 12.92 : ((part + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b};
+  const [one, other] = [getComputedStyle(node).color, getComputedStyle(node.closest(ground) as Element).backgroundColor].map(light).sort((a, b) => b - a);
+  return (one + .05) / (other + .05);
+}, ground);

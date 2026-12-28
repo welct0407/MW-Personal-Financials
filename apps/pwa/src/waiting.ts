@@ -52,6 +52,8 @@ export const isWaitingWork = ({operation}: Pick<Waiting, 'operation'>): boolean 
 export const isUnpaid = ({operation, data}: Pick<Waiting, 'operation' | 'data'>): boolean => operation === 'work.create' && data.paid !== true;
 export const isIncome = (entry: Pick<Waiting, 'operation' | 'data'>) => isWaitingWork(entry) || entry.data.kind === 'income';
 const dayOf = ({occurredOn, workedOn}: Change['data']) => String(occurredOn ?? workedOn);
+/** As every list: by day, then by when it was entered, the newest first. Only the refused ones come before, because they need the person. */
+export const inOrder = (entries: readonly Waiting[]): Waiting[] => [...entries].sort((a, b) => Number(b.state === 'refused') - Number(a.state === 'refused') || dayOf(b.data).localeCompare(dayOf(a.data)) || b.seq - a.seq);
 /** The entry as a transaction, to be shown and opened like one. */
 export const asTransaction = ({transactionId, operation, data, typedAt}: Waiting, ownerUserId: string): Transaction => ({
   transactionId, kind: isIncome({operation, data}) ? 'income' : 'expense', ownerUserId, counterpartyUserId: null, occurredOn: dayOf(data), categoryId: String(data.categoryId), originalCurrency: String(data.originalCurrency), originalAmount: Number(data.originalAmount),

@@ -37,6 +37,16 @@ variable "loan_read_origin" {
   }
 }
 
+variable "loan_cash_person" {
+  description = "Wallet user id of the one person whose net worth also counts what the loan business owes them. Null switches that off."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.loan_cash_person == null ? true : var.environment == "dev" && var.loan_read_origin != null && can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", var.loan_cash_person))
+    error_message = "It must be a user id, only in dev and only together with loan_read_origin."
+  }
+}
+
 locals {
   project    = "clever-oasis-508610-n7"
   region     = "asia-southeast1"
@@ -143,7 +153,7 @@ resource "google_cloud_run_v2_service" "api" {
           DB_INSTANCE         = "${local.project}:${local.region}:${local.instance}"
           DB_NAME             = "personal_financials_${var.environment}"
           DB_USER             = google_sql_user.api.name
-        }, var.loan_read_origin == null ? {} : { LOAN_READ_ORIGIN = var.loan_read_origin })
+        }, var.loan_read_origin == null ? {} : { LOAN_READ_ORIGIN = var.loan_read_origin }, var.loan_cash_person == null ? {} : { LOAN_CASH_PERSON = var.loan_cash_person })
         content {
           name  = env.key
           value = env.value

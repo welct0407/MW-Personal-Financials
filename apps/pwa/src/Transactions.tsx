@@ -1,6 +1,9 @@
-import {Fragment, type ReactNode, useState} from 'react';
+import {Fragment, type ReactNode} from 'react';
+import {flushSync} from 'react-dom';
 import type {Account, BudgetMonth, Transaction, TransactionPage, Work} from './api.ts';
 import {BAHT} from './amount.ts';
+import type {Period} from './calendar.ts';
+import {DATES, DatesRow} from './Dates.tsx';
 import {InfoSheet} from './dialogs.tsx';
 import type {EntryKind} from './EntrySheet.tsx';
 import {Group, SelectField, Trouble} from './fields.tsx';
@@ -45,16 +48,29 @@ function Restore({transaction}: {transaction: Transaction}) {
   </>;
 }
 
-/** All transactions, or those of one account, or the deleted ones. */
-export function Transactions({open, add, children}: {open: Open; add: () => void; /** What waits to be sent stands before what is shown. */ children: ReactNode}) {
-  const say = useSay(), {accounts} = useLedger(), {send, other} = useSession(), {language, t} = useLanguage(), [show, setShow] = useState('');
+/** What the list is narrowed down to: an account or `deleted`, or else everything, and a period. */
+export type Shown = {show: string; period: Period | null};
+export const EVERYTHING: Shown = {show: '', period: null};
+/** An account can be gone by now. Then it is everything. */
+export const showOf = ({show}: Shown, accounts: Account[]): string => show === 'deleted' || accounts.some(({accountId}) => accountId === show) ? show : '';
+export function filterOf(shown: Shown, accounts: Account[]): Filter {
+  const show = showOf(shown, accounts);
+  return {...(show === 'deleted' ? {show} : show ? {accountId: show} : {}), ...shown.period};
+}
+type TransactionsProps = {
+  open: Open; add: () => void; /** It stays while the app is open, whatever screen is. */ shown: Shown; change: (shown: Shown) => void;
+  /** What waits to be sent stands before what is shown, whatever that is: nobody should miss it. */ children: ReactNode;
+};
+/** All transactions, or those of one account, or the deleted ones, of any time or of a period. */
+export function Transactions({open, add, shown, change, children}: TransactionsProps) {
+  const say = useSay(), {accounts} = useLedger(), {send, other} = useSession(), {language, t} = useLanguage(), {period} = shown, show = showOf(shown, accounts);
   const sorted = [...accounts].sort((a, b) => Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)) || a.name.localeCompare(b.name, language));
-  const filter: Filter = show === 'deleted' ? {show} : show ? {accountId: show} : {};
+  const setPeriod = (period: Period | null) => change({show, period});
   return <>
     {children}
-    <Group><SelectField label={say('show')} value={show} change={setShow}
-      options={[['', say('allAccounts')], ...sorted.map(account => [account.accountId, account.archivedAt ? `${account.name} · ${t('Archived', 'เก็บถาวร')}` : account.name] as const), ['deleted', say('deletedItems')]]}/></Group>
-    <OwnTransactions key={show} filter={filter} open={open} empty={<div className="card empty-state">{other && !show ? <p>{say('viewNoTransactions', {name: other.person.displayName})}</p> : <h2>{say(show ? 'noneHere' : 'none')}</h2>}{send && !show && <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>}</div>}/>
+    <Group><SelectField label={say('show')} value={show} narrowed={show !== ''} change={show => change({show, period})}
+      options={[['', say('allAccounts')], ...sorted.map(account => [account.accountId, account.archivedAt ? `${account.name} · ${t('Archived', 'เก็บถาวร')}` : account.name] as const), ['deleted', say('deletedItems')]]}/><DatesRow period={period} change={setPeriod}/></Group>
+    <OwnTransactions key={[show, period?.from, period?.to].join(' ')} filter={filterOf(shown, accounts)} open={open} empty={period ? <div className="card empty-state"><h2>{say('noneHere')}</h2><button className="secondary-button" type="button" onClick={() => {flushSync(() => setPeriod(null)); document.getElementById(DATES)?.focus()}}>{say('allDates')}</button></div> : <div className="card empty-state">{other && !show ? <p>{say('viewNoTransactions', {name: other.person.displayName})}</p> : <h2>{say(show ? 'noneHere' : 'none')}</h2>}{send && !show && <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>}</div>}/>
   </>;
 }
 

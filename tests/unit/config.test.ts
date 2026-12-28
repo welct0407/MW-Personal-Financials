@@ -31,8 +31,8 @@ const deployed = {APP_ENV: 'dev', WEB_ORIGINS: 'https://dev-wallet.mw-credit.com
 test('the settings of the deployed service are complete, and lead to the shared server without a password', () => {
   const [, always = '', more = ''] = readFileSync('infrastructure/app/main.tf', 'utf8').match(/dynamic "env"[\s\S]*?for_each = merge\(\{([\s\S]*?)\n {8}\}, (.*)\)\n/) ?? [];
   assert.deepEqual([...always.matchAll(/^ +([A-Z_]+) +=/gm)].map(([, name]) => name).sort(), Object.keys(deployed).sort());
-  // The only one that can be there or not. It is there only when it was given.
-  assert.equal(more, 'var.loan_read_origin == null ? {} : { LOAN_READ_ORIGIN = var.loan_read_origin }');
+  // The only ones that can be there or not. They are there only when they were given.
+  assert.equal(more, 'var.loan_read_origin == null ? {} : { LOAN_READ_ORIGIN = var.loan_read_origin }, var.loan_cash_person == null ? {} : { LOAN_CASH_PERSON = var.loan_cash_person }');
   const {appEnv, authMode, origins, database} = loadConfig(deployed);
   assert.deepEqual([appEnv, authMode, origins.length], ['dev', 'firebase', 2]);
   assert.deepEqual(database, {database: deployed.DB_NAME, user: deployed.DB_USER, instance: deployed.DB_INSTANCE});
@@ -51,6 +51,16 @@ test('the loan app is asked at one address in DEV and on this machine in a test,
   for (const [settings, values] of cases) for (const LOAN_READ_ORIGIN of values) {
     assert.throws(() => loadConfig({...settings, LOAN_READ_ORIGIN}), {message: 'Missing or invalid settings: LOAN_READ_ORIGIN'}, `${settings.APP_ENV} ${LOAN_READ_ORIGIN}`);
   }
+});
+test('what the loan business owes is asked for one person at most, and only where the loan app is asked', () => {
+  const prod = {...deployed, APP_ENV: 'prod', DB_NAME: 'personal_financials_prod'}, LOAN_CASH_PERSON = '3f0e2f2a-5b1c-4d7e-8a9b-0c1d2e3f4a5b', local = 'http://127.0.0.1:4999';
+  for (const settings of [good, deployed, prod, {...deployed, LOAN_READ_ORIGIN: LOAN_DEV}]) assert.equal(loadConfig(settings).loanCashPerson, null);
+  for (const settings of [{...deployed, LOAN_READ_ORIGIN: LOAN_DEV}, {...good, LOAN_READ_ORIGIN: local}]) {
+    assert.equal(loadConfig({...settings, LOAN_CASH_PERSON}).loanCashPerson, LOAN_CASH_PERSON);
+    for (const wrong of ['', ' ', 'x', LOAN_CASH_PERSON.toUpperCase(), ` ${LOAN_CASH_PERSON}`, `${LOAN_CASH_PERSON},${LOAN_CASH_PERSON}`, 'someone@example.test']) assert.throws(() => loadConfig({...settings, LOAN_CASH_PERSON: wrong}), {message: 'Missing or invalid settings: LOAN_CASH_PERSON'}, wrong);
+  }
+  for (const settings of [good, deployed, prod]) assert.throws(() => loadConfig({...settings, LOAN_CASH_PERSON}), {message: 'Missing or invalid settings: LOAN_CASH_PERSON'});
+  assert.throws(() => loadConfig({...prod, LOAN_READ_ORIGIN: LOAN_DEV, LOAN_CASH_PERSON}), {message: 'Missing or invalid settings: LOAN_READ_ORIGIN, LOAN_CASH_PERSON'});
 });
 test('there is exactly one way to the database, and never the shared server for tests', () => {
   for (const [wrong, names] of [

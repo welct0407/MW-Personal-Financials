@@ -20,6 +20,9 @@ export const words = {
   firstTime: ['First time with {currency}. Enter the amount your bank shows.', 'ใช้ {currency} เป็นครั้งแรก กรอกยอดที่ธนาคารแสดง'],
   bahtValue: ['Value in Baht', 'มูลค่าเป็นบาท'], bahtNote: ['Used only for totals in baht.', 'ใช้สำหรับยอดรวมเป็นบาทเท่านั้น'],
   // Transactions
+  // The row for a period under Show, and its window. {from} and {to} are days.
+  dates: ['Dates', 'ช่วงวันที่'], allDates: ['All Dates', 'ทุกช่วงเวลา'], datesSpoken: ['{from} to {to}', '{from} ถึง {to}'], firstDay: ['From', 'ตั้งแต่'], lastDay: ['To', 'ถึง'], anyDay: ['Any', 'ไม่จำกัด'], doneDates: ['Done', 'เสร็จ'],
+  dayStart: ['{day}, start', '{day} วันแรก'], dayEnd: ['{day}, end', '{day} วันสุดท้าย'], dayOnly: ['{day}, start and end', '{day} วันแรกและวันสุดท้าย'], dayInside: ['{day}, in range', '{day} อยู่ในช่วง'],
   show: ['Show', 'แสดง'], allAccounts: ['All Accounts', 'ทุกบัญชี'], deletedItems: ['Deleted', 'รายการที่ลบ'],
   today: ['Today', 'วันนี้'], yesterday: ['Yesterday', 'เมื่อวาน'],
   refundTag: ['Refund', 'เงินคืน'], opening: ['Opening Balance', 'ยอดเริ่มต้น'], correction: ['Balance Correction', 'ปรับยอด'],
@@ -31,7 +34,7 @@ export const words = {
   // Spoken before the amount, visually hidden
   spokenOut: ['Out', 'เงินออก'], spokenIn: ['In', 'เงินเข้า'], spokenMinus: ['minus', 'ติดลบ'],
   // After a change
-  saved: ['Saved {amount}', 'บันทึก {amount} แล้ว'], deleteTransaction: ['Delete Transaction', 'ลบรายการ'],
+  saved: ['Saved {amount}', 'บันทึก {amount} แล้ว'], savedNotListed: ['{saved}. Not in the list shown.', '{saved} ไม่อยู่ในรายการที่แสดง'], deleteTransaction: ['Delete Transaction', 'ลบรายการ'],
   // Asked before anything is deleted. A shared transfer has `deleteShared` instead.
   askExpense: ['Delete this expense?', 'ลบรายจ่ายนี้ใช่ไหม'], askIncome: ['Delete this income?', 'ลบรายรับนี้ใช่ไหม'], askRefund: ['Delete this refund?', 'ลบรายการคืนเงินนี้ใช่ไหม'], askTransfer: ['Delete this transfer?', 'ลบการโอนนี้ใช่ไหม'],
   askOpening: ['Delete this opening balance?', 'ลบยอดเริ่มต้นนี้ใช่ไหม'], askCorrection: ['Delete this correction?', 'ลบการปรับยอดนี้ใช่ไหม'], delete: ['Delete', 'ลบ'],
@@ -134,12 +137,15 @@ export const words = {
   watch: ['Over or Close to Budget', 'เกินหรือใกล้เต็มงบ'], // only when there are any
   watchMore: ['Show All in Budgets', 'ดูทั้งหมดในงบประมาณ'], // more than three
   startAccount: ['Add an account to start.', 'เพิ่มบัญชีเพื่อเริ่มต้น'], // no account at all, above the existing addAccount button
-  // On that card: the default account with its own balance, and the one word when an account or the loan profit is missing from the net worth
+  // On that card: the default account with its own balance, and the one word when an account or something from loans is missing from the net worth
   incomplete: ['Incomplete', 'ยังไม่ครบ'],
   defaultLine: ['Default Account · {name}', 'บัญชีเริ่มต้น · {name}'],
-  // On the page behind it: what the loan app says. A total never lacks the loan profit without a word.
+  // On the page behind it: what the loan app says. A total never lacks the loan profit without a word. That it is included is only spoken, after Try Again.
   loanIncluded: ['Includes {amount} loan profit not yet settled.', 'รวมกำไรสินเชื่อที่ยังไม่ได้จัดสรร {amount}'],
   loanLoading: ['Loading loan profit. Not included yet.', 'กำลังโหลดกำไรสินเชื่อ ยังไม่ได้รวม'], loanMissing: ['Loan profit unavailable. Not included.', 'โหลดกำไรสินเชื่อไม่ได้ จึงไม่ได้รวม'],
+  // The same for what that business owes the person, who paid for it with their own money. Only one person has this.
+  owedRow: ['Owed by the loan business', 'เงินที่ธุรกิจสินเชื่อต้องคืน'], owedIncluded: ['Includes {amount} owed by the loan business.', 'รวมเงินที่ธุรกิจสินเชื่อต้องคืน {amount}'],
+  owedMissing: ['Amount owed by the loan business unavailable. Not included.', 'โหลดเงินที่ธุรกิจสินเชื่อต้องคืนไม่ได้ จึงไม่ได้รวม'],
   // The page behind the card: one row for each account, and one for the loan profit
   total: ['Total', 'รวม'], noRateRow: ['No rate. Not included.', 'ไม่มีอัตรา ไม่ได้รวม'], loanProfit: ['Loan profit not yet settled', 'กำไรสินเชื่อที่ยังไม่ได้จัดสรร'],
   roundedApart: ['Amounts are rounded, so they may not add up exactly.', 'จำนวนเงินปัดเศษแล้ว ผลรวมจึงอาจไม่ตรงกับยอดรวมพอดี'],
@@ -291,7 +297,7 @@ export const words = {
   markPaid: ['Mark as Paid', 'บันทึกว่าได้รับเงินแล้ว'], markUnpaid: ['Mark as Not Paid', 'เปลี่ยนเป็นยังไม่ได้รับเงิน'],
   markedPaid: ['Marked as paid', 'บันทึกแล้วว่าได้รับเงิน'], markedUnpaid: ['Marked as not paid', 'เปลี่ยนกลับเป็นยังไม่ได้รับเงิน'],
   alreadyPaid: ['Already marked as paid', 'รายการนี้ได้รับเงินแล้ว'], notMarkedPaid: ['Not marked as paid', 'รายการนี้ยังไม่ได้รับเงิน'],
-  nothingUnpaid: ['Nothing waiting to be paid', 'ไม่มีงานที่รอรับเงิน'], nothingPaid: ['Nothing paid in {month}', 'ไม่มีเงินที่ได้รับในเดือน{month}'],
+  nothingPaid: ['Nothing paid in {month}', 'ไม่มีเงินที่ได้รับในเดือน{month}'],
   withoutRate: ['{count} without a rate. Not included.', '{count} รายการไม่มีอัตรา ไม่ได้รวม'],
   incomeFailed: ['Unable to load income.', 'โหลดรายรับไม่ได้'],
   noWorkCategory: ['Add a work category in Categories first.', 'เพิ่มหมวดหมู่งานในหน้าหมวดหมู่ก่อน'],

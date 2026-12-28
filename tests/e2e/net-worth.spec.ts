@@ -8,7 +8,8 @@ test.use({serviceWorkers: 'block'});
 test.afterEach(({page}) => page.unrouteAll({behavior: 'ignoreErrors'}));
 
 /** The API of these tests has no loan app to ask, so its answers are made up here. */
-type Said = {status: 'ok'; unsettled: number} | {status: 'none' | 'off'} | 'fails' | 'waits';
+type Owed = {status: 'ok'; amount: number} | {status: 'none' | 'missing'};
+type Said = ({status: 'ok'; unsettled: number} | {status: 'none' | 'off' | 'missing'}) & {owed?: Owed} | 'fails' | 'waits';
 const headers = {'access-control-allow-origin': '*'};
 async function loans(page: Page, first: Said, theirs: Said = first) {
   const now = {own: first, theirs}, asked: string[] = [], held: (() => Promise<void>)[] = [];
@@ -56,7 +57,7 @@ test('the card counts the loan profit, says so, and leads to the list of what is
   await expect(page).toHaveURL(/#net-worth$/);
   await expect(main(page).locator('.summary')).toContainText('25,892 THB');
   await expect(main(page).locator('.summary')).toContainText('Accounts minus debts. Oldest rate:');
-  await expect(main(page).locator('.summary')).toContainText(/Includes 12,346 THB.* loan profit not yet settled\./);
+  await expect(main(page).locator('.summary')).not.toContainText(/Includes|loan/i);
   await expect(main(page).locator('h2')).toHaveText(['Total', 'Cash', 'Bank', 'Card']);
   const value = (name: string) => row(page, name).locator('.row-value');
   await expect(value('Savings')).toContainText('2,001 THB');
@@ -125,6 +126,63 @@ test('a total without the loan profit says so: while it loads, when it fails, an
   await expect(card(page)).not.toContainText('Incomplete');
 });
 
+test('what the loan business owes is a row of its own, in the total, and what is missing is asked for with one button', async ({page, person}) => {
+  await simple(person);
+  const MISSING = 'Amount owed by the loan business unavailable. Not included.', NO_PROFIT = 'Loan profit unavailable. Not included.', rows = main(page).locator('.group').last().locator('.row'), summary = main(page).locator('.summary'), spoken = page.locator('p.visually-hidden[role=status]');
+  const {now, asked} = await loans(page, {status: 'ok', unsettled: 100_000, owed: {status: 'ok', amount: 250_040}});
+  await open(page, person, 'overview');
+  // 900 − 0.20 + 1,000 + 2,500.40 = 4,400.20
+  await expect(card(page)).toContainText('4,400 THB');
+  await expect(card(page)).not.toContainText('Incomplete');
+  await enter(page);
+  await expect(summary).toContainText('4,400 THB');
+  // The rows say what is in it.
+  await expect(summary).toHaveText(/^Total4,400 THB4,400 Thai bahtAccounts minus debts\.$/);
+  await expect(rows).toHaveText([/^Loan profit not yet settled1,000 THB/, /^Owed by the loan business2,500 THB/]);
+  // Only that is missing: the profit stays in the total.
+  now.own = {status: 'ok', unsettled: 100_000, owed: {status: 'missing'}};
+  await refresh(page);
+  await expect(summary).toContainText('1,900 THB');
+  await expect(summary).toContainText(MISSING);
+  await expect(rows).toHaveText([/^Loan profit not yet settled1,000 THB/, `${MISSING}Try Again`]);
+  await expect(again(page)).toHaveAccessibleDescription(MISSING);
+  await page.getByRole('link', {name: 'Back'}).click();
+  await expect(card(page)).toContainText('1,900 THB');
+  await expect(card(page).locator('small.old')).toHaveText('Incomplete');
+  await enter(page);
+  // Both, and still one button.
+  now.own = {status: 'missing', owed: {status: 'missing'}};
+  await refresh(page);
+  await expect(rows).toHaveText([NO_PROFIT, `${MISSING}Try Again`]);
+  await expect(again(page)).toHaveCount(1);
+  await expect(again(page)).toHaveAccessibleDescription(`${NO_PROFIT} ${MISSING}`);
+  // Without any answer the app still knows that something belongs here.
+  now.own = 'fails';
+  await refresh(page);
+  await expect.poll(() => asked.length).toBe(4);
+  await expect(rows).toHaveText([NO_PROFIT, `${MISSING}Try Again`]);
+  now.own = {status: 'missing', owed: {status: 'ok', amount: 300_000}};
+  await again(page).click();
+  await expect(spoken).toHaveText('Includes 3,000 Thai baht owed by the loan business.');
+  await expect(rows).toHaveText([`${NO_PROFIT}Try Again`, /^Owed by the loan business3,000 THB/]);
+  await expect(title(page)).toBeFocused();
+  now.own = {status: 'ok', unsettled: 100_000, owed: {status: 'ok', amount: 300_000}};
+  await again(page).click();
+  await expect(spoken).toHaveText('Includes 1,000 Thai baht loan profit not yet settled.');
+  await expect(summary).toContainText('4,900 THB');
+  await expect(again(page)).toHaveCount(0);
+  // Paid back, it is not mentioned any more. An odd figure is none.
+  for (const [owed, count] of [[{status: 'ok', amount: -5}, 1], [{status: 'none'}, 0]] as const) {
+    now.own = {status: 'ok', unsettled: 100_000, owed};
+    await refresh(page);
+    await expect(summary).toContainText('1,900 THB');
+    await expect(again(page)).toHaveCount(count);
+  }
+  await expect(main(page)).not.toContainText(/owed by/i);
+  await page.goto('/#overview');
+  await expect(card(page)).not.toContainText('Incomplete');
+});
+
 for (const status of ['none', 'off'] as const) test(`without loan profit nothing is said about it (${status})`, async ({page, person}) => {
   await simple(person);
   await loans(page, {status});
@@ -141,7 +199,7 @@ test('the API of this app is asked, and without a loan app it says that there is
   await simple(person);
   const answer = page.waitForResponse(/\/api\/loan-profit$/);
   await open(page, person, 'overview');
-  expect(await (await answer).json()).toEqual({status: 'off'});
+  expect(await (await answer).json()).toEqual({status: 'off', owed: {status: 'none'}});
   await expect(card(page)).not.toContainText(/loan|incomplete/i);
 });
 
@@ -293,7 +351,7 @@ for (const language of ['en', 'th'] as const) test(`the card and the page fit at
     const purse = await at.account('Household travel account', {type: 'cash', currency: code, opening: 999_999_999}); await at.account('Coins from everywhere', {type: 'cash', currency: missing, opening: 999_999_999});
     await at.rate(code, `${month(-1)}-01`, 1_000, 23_500); await at.prefer(purse);
   });
-  const {now} = await loans(page, {status: 'ok', unsettled: -99_999_999_999_950});
+  const {now} = await loans(page, {status: 'ok', unsettled: -99_999_999_999_950, owed: {status: 'ok', amount: 99_999_999_999_950}});
   await open(page, person, 'overview', [], [code, missing]);
   const fits = async (where: string) => {
     await page.evaluate(() => {document.documentElement.style.fontFamily = '"DejaVu Sans"'});
@@ -310,7 +368,7 @@ for (const language of ['en', 'th'] as const) test(`the card and the page fit at
   await expect(card(page).locator('.main')).toHaveCount(2);
   await fits('card');
   await page.goto('/#net-worth');
-  await expect(main(page).locator('.row').last()).toContainText('−1,000,000,000,000');
+  await expect(main(page).locator('.row').last()).toContainText('1,000,000,000,000');
   await fits('page');
   now.own = 'fails';
   await refresh(page);

@@ -13,16 +13,17 @@ export const asIncome = (work: Work): Transaction => ({
 /** The work that an income was paid for. Null for any other income. */
 export const workOf = (transaction: Transaction): Work | null => transaction.workId && transaction.workedOn && transaction.workVersion ? {
   workId: transaction.workId, ownerUserId: transaction.ownerUserId, categoryId: transaction.categoryId ?? '', workedOn: transaction.workedOn, paidOn: transaction.occurredOn, accountId: transaction.entries[0].accountId, originalCurrency: transaction.originalCurrency ?? BAHT, originalAmount: transaction.originalAmount ?? 0,
-  note: transaction.note, voidedAt: transaction.voidedAt, version: transaction.workVersion, createdAt: transaction.createdAt, enteredBy: transaction.enteredBy, changedBy: transaction.changedBy, transaction,
+  note: transaction.note, voidedAt: transaction.voidedAt, version: transaction.workVersion, createdAt: transaction.workCreatedAt ?? transaction.createdAt, enteredBy: transaction.enteredBy, changedBy: transaction.changedBy, transaction,
 } : null;
 
-const oldestFirst = (a: Work, b: Work) => a.workedOn.localeCompare(b.workedOn) || a.createdAt.localeCompare(b.createdAt) || a.workId.localeCompare(b.workId);
-const newestFirst = (a: Transaction, b: Transaction) => b.occurredOn.localeCompare(a.occurredOn) || b.createdAt.localeCompare(a.createdAt) || b.transactionId.localeCompare(a.transactionId);
+/** The order of the API: by the day of the work or, of another income, its own, then by when that was entered, the newest first. */
+const placeOf = (item: Work | Transaction) => 'transactionId' in item ? [item.workedOn ?? item.occurredOn, item.workCreatedAt ?? item.createdAt, item.transactionId] : [item.workedOn, item.createdAt, item.workId];
+const newestFirst = (a: Work | Transaction, b: Work | Transaction) => {const [one, other] = [placeOf(a), placeOf(b)]; return other[0].localeCompare(one[0]) || other[1].localeCompare(one[1]) || other[2].localeCompare(one[2])};
 /** The lists with what became of one piece of work, until they are loaded again. */
 export function withWork({month, unpaid, paid}: IncomeMonth, work: Work): IncomeMonth {
   const others = unpaid.filter(({workId}) => workId !== work.workId), rest = paid.filter(({transactionId}) => transactionId !== work.workId), {transaction} = work;
   if (work.voidedAt) return {month, unpaid: others, paid: rest};
-  if (!transaction) return {month, unpaid: [...others, work].sort(oldestFirst), paid: rest};
+  if (!transaction) return {month, unpaid: [...others, work].sort(newestFirst), paid: rest};
   return {month, unpaid: others, paid: monthOf(transaction.occurredOn) === month ? [...rest, transaction].sort(newestFirst) : rest};
 }
 

@@ -35,7 +35,7 @@ export type Session = Data & {
   find: ((currencies: string[], on: string) => Promise<Rate[]>) | null;
   /** The app has just been opened, and the rates of today for the person's accounts are on their way. */
   finding: boolean;
-  /** The person's own loan profit. It comes apart from everything else, after it. */
+  /** What the person has from loans. It comes apart from everything else, after it. */
   loan: Loan;
   /** What the person wrote as a merchant before, with what still waits here. It comes apart from the rest, too, and nothing is said when it does not. */
   merchants: Merchant[];

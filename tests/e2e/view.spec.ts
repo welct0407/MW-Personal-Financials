@@ -57,8 +57,8 @@ test('read only: every screen of the other person is there, nothing can be chang
     await expect(page.locator('.connecting')).toHaveCount(0);
     await expect(page.getByRole('button', {name: /Add|Edit|Save|Delete|Archive|Restore|Confirm|Correct|Set|Undo|Move|Manage|Try Again/}), screen).toHaveCount(0);
     await expect(page.locator('form, input:not([type=radio]):not([role=switch]), .handle'), screen).toHaveCount(0);
-    // A button on a screen opens a record to read it, leads to another month, or shows more of a list. None does anything else.
-    await expect(page.locator('main button:not(.row.money, .months button)').filter({hasNotText: /^Show (More|All \d+)/}), screen).toHaveCount(0);
+    // A button on a screen opens a record to read it, leads to another month, shows more of a list, or narrows it to a period. None does anything else.
+    await expect(page.locator('main button:not(.row.money, .months button, #dates)').filter({hasNotText: /^Show (More|All \d+)/}), screen).toHaveCount(0);
     await expect(page.locator('body'), screen).not.toContainText('Own bank');
     await expect(page.locator('.view-exit'), screen).toHaveText('Exit');
   };

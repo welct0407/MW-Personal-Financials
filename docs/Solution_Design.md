@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B9 are complete: B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B9 since 28 December 2026 (database V6), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B10 are complete or built: B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) is built and not online yet. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B9 since 28 December 2026 (database V6), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -23,7 +23,7 @@ Approved (26 December 2026): creating `main`, building batch B1 including the ve
 - **Login.** The same two user accounts as the loan app, as two separate apps (option A below). The owner accepted that login is not automatic between the two.
 - **Go-ahead.** Create `main`; build B1 including the version-one tables, tested only on a temporary database.
 - **Version one.** Accounts, income and expenses, transfers, categories, monthly budgets, net worth.
-- **Later.** Statement import, slip reading, investments, AI chat; the read-only link to the loan app is partly done in B8 (DEV only, one number; PROD later).
+- **Later.** Statement import, slip reading, investments, AI chat; the read-only link to the loan app is partly done in B8 (DEV only, two figures since B10; PROD later).
 
 ## Stack and reasons
 
@@ -740,7 +740,7 @@ Batch B8 (28 December 2026). Online on DEV since 28 December 2026 (API and websi
 ### Loan profit (`GET /api/loan-profit`)
 
 - **Source:** the loan app's existing partner list (`/api/management/partners?limit=16`) on its DEV command service, the only one that has this page. That service also takes the loan app's changes, so the wallet API never sends it anything but this one fixed GET. The loan app is not changed. The GET goes with the person's own sign-in token and no `Origin` header, 4 seconds, no redirects, at most 65,536 bytes.
-- **What is kept:** the row whose login email is the person's own (exactly one row, compared trimmed and in lower case); `unsettled` = net profit earned minus completed settlements, worked out on the decimal texts and rounded once to satang. Nothing else is kept. The answer also holds other partners' data and other fields, which pass through the memory of one request and are dropped. Nothing is stored; the log holds an outcome word and a status, never an email, figure, token or body.
+- **What is kept (B8; B10 adds a second figure, below):** the row whose login email is the person's own (exactly one row, compared trimmed and in lower case); `unsettled` = net profit earned minus completed settlements, worked out on the decimal texts and rounded once to satang. Nothing else is kept. The answer also holds other partners' data and other fields, which pass through the memory of one request and are dropped. Nothing is stored; the log holds an outcome word and a status, never an email, figure, token or body.
 - **Answers:** `200 {status: "ok", unsettled}` (can be negative); `200 {status: "none"}` (for one's own figure the loan app answers 403 `access_denied`, or no or two matching rows, so not a loan partner); `200 {status: "off"}` (setting unset); `503 loan_unavailable` (timeout, failure, any other status or other 403, a 403 `access_denied` while viewing the other person, too long, wrong shape).
 - **Other person's app:** `GET /api/loan-profit?as=<userId>` follows the same permission check as every viewed read. The row kept is the one matching the viewed person's email from the wallet's own user table, never the caller's and never an address from the request. The loan app still gets the caller's token. The answer carries `viewing`, no email.
 - **Setting:** `LOAN_READ_ORIGIN`, set by Terraform (`loan_read_origin`, default none = off). In `dev` only the address of the loan app's DEV command service is accepted; in `prod` any value is refused until a later decision; in a test only a loopback address. Anything else stops the API at start.
@@ -790,7 +790,7 @@ The link is kept on "not paid" (the brief said unlink): an unlinked deleted inco
 ### API
 
 - Commands: `work.create` (`paid` makes both rows or neither), `work.update`, `work.pay`, `work.unpay`, `work.void`, `work.restore`; `category.create` takes optional `work`. All with `for` as elsewhere, idempotent, version-checked. Refusals: 404 `not_found` (also an account or category that is not the person's, or a category that is not a work category), 409 `version_conflict`, `voided`, `already_paid`, `not_paid`, 400 for a day after tomorrow or before 2000, and the four `work_entries_*` checks as 400 `data`.
-- `GET /api/income?month=YYYY-MM` (also with `as`): `unpaid` (every unpaid entry of any month, oldest first, up to 500) and `paid` (income of that month by day, plain income included). `GET /api/categories` rows carry `work`. Transaction records also carry `workId`, `workedOn` and `workVersion`.
+- `GET /api/income?month=YYYY-MM` (also with `as`): `unpaid` (every unpaid entry of any month, newest first from B10, up to 500) and `paid` (income of that month by day, plain income included). `GET /api/categories` rows carry `work`. Transaction records also carry `workId`, `workedOn` and `workVersion`.
 - Work uses the existing entry form; the income form offers income categories without the mark.
 
 ### Website
@@ -811,6 +811,42 @@ V7, then the B9 API, then the B9 website, then the work categories by the privat
 ### Tests
 
 Database: category and entry rules, row security, each row of the table above consistent and a forced disagreement refused, B8-style changes of a linked transaction followed, unpaid work in no balance. API: each command and refusal, replay, `for`, `/api/income`, the Deleted rule, B8 requests unchanged. Browser: unpaid work on Income only, mark paid and Undo, swipe and scroll, "Already Paid", four tabs, three category parts, offline waiting, read only and full control; unit tests for `workDay` before and after noon. Results are in the change note.
+
+## B10 build design
+
+Batch B10 (28 December 2026). Built, not online yet; no migration (V7 is live and immutable). Privacy: this repository is public, so only "work" is written, and no names of people.
+
+### Owner decisions, 28 December 2026
+
+- "Yes, send all six" (the six points below).
+- A positive balance of the loan business is business money and does not count.
+- "Yes, read that page" (the cash position page of the loan app), confirmed with Allow: test versions only, read only, the loan app unchanged. PROD untouched.
+
+### The six points
+
+1. **Shifting bar.** The cause: a classic scrollbar comes and goes (in three places: the page below 1051 px, the content of `main` above it, and when a window opens and the page is made unscrollable), so the bottom bar and the Expense and Work buttons moved a few pixels between screens. Fixed with `scrollbar-gutter: stable` only where scrollbars take room (a `.scrollbars` mark on the page; phones with overlay scrollbars are unchanged). A browser test shows scrollbars, compares positions over all screens and with a window open, and fails without the fix.
+2. **Order.** By the day of the transaction, then by when it was recorded, both newest first. The server already did this for Transactions, an account and Deleted (now pinned by a test). The Income page, unpaid and paid, is by work day (other income: its own day) newest first, then by when recorded; this replaces "oldest first" of B9. If more than 500 are unpaid, the newest are listed. The paid part stays the month in which it was paid.
+3. **"Not Paid Yet"** is not shown when nothing is unpaid (and nothing waits on the device). After the last one is marked paid the focus moves on; Undo brings the part back.
+4. **Work button:** solid green with white text beside the solid Expense button, tokens in `tokens.css` for light and dark (text at least 4.5), also pressed, focus, high contrast, forced colours, sidebar and full control. It stays clearly a button and not the "Paid" action.
+5. **Transactions colours and dates.**
+   - Money in (income, refund) is green with +, expense red with −; transfers, opening balances, corrections and Deleted entries keep the normal colour. The sign stays, so colour is never alone. The same in an account and a budget.
+   - **Dates:** a row "Dates" under "Show" ("All Dates" without one) opens a window with From and To and a month calendar; tap the first day, then the last; one day alone is a period; steps between months; "All Dates" clears it. The week starts on Monday in English and Sunday in Thai; Thai shows the Buddhist year; days after the last possible entry day cannot be tapped; one tab stop, arrows, Home/End, PageUp/PageDown, Enter. It works with Show; both are kept between screens until the person signs out or closes the app, and are shown in the tint while they narrow the list. What is saved outside the list shown says so ("Not in the list shown."), not for unpaid work.
+   - **Server:** `GET /api/transactions` takes `from` and `to` (YYYY-MM-DD, both days included, each alone allowed; from after to is 400 `to`), not together with the month and category of a budget; the cursor stays right. An old website is not affected.
+   - **Waiting entries** on the device are always shown, outside the period too, so what waits is never missed. Without a connection the list is as before.
+6. **What the loan business owes a person (second figure).**
+   - The wallet API reads a second page, the loan app's cash position page, with the caller's own token, the same limits as the partner list (4 seconds, no redirect, no `Origin`, at most 65,536 bytes). It is asked only when the person whose profit is asked for is the one in `LOAN_CASH_PERSON` (a wallet user id; only with `LOAN_READ_ORIGIN`; dev and test only; the API refuses to start otherwise), and then at the same time as the partner list. The person's cash holder is the one whose label equals the person's partner name (spaces, letter case and Unicode form ignored); none, several or anything unexpected counts as unavailable.
+   - **Kept:** the owed amount of that one holder (never below zero), in satang, rounded as the profit is. The page also holds other holders, single accounts and business totals; all of that is dropped at once: never kept, sent on, logged or put in an error. A positive balance is not counted and not shown.
+   - **Answer:** `GET /api/loan-profit` keeps `status` and `unsettled` (so the B9 website works) and gains `owed`: an amount (`ok`), `none` (not this person, or zero) or `missing` (not available). One part failing does not take the other with it where the website allows. The log has outcome words only, with its own event name.
+   - **Website:** counted in net worth (card and page). The Net Worth page has a row "Owed by the loan business" in the group of the loan profit, only when there is an amount; the two loan figures are no longer repeated under the total. While not available the card says "Incomplete" and the page has the row "… unavailable. Not included." with one Try Again for both figures. Works in the other person's app, read only and full control. Not stored on the device.
+   - **Setting:** Terraform `loan_cash_person` (default none = off, only `dev`, only with `loan_read_origin`). The value is an opaque wallet user id of the DEV database; no name, email or holder id is in Git, and tests use invented names. It is switched on at release, after the website.
+
+### Release order and way back
+
+The API, then the website, then the setting; the B9 website works on the new API but does not know the second figure. Going back is the other way round, because the B9 API refuses `from` and `to`. Switch the second figure off by removing `loan_cash_person` from `dev.tfvars` and applying. Going back to B9 loses only the new screens and rules; nothing stored changes.
+
+### Tests
+
+Database tests with a fake loan service (amount, zero, positive only, no holder, two holders, odd text, 403, 500, slow, too long; nobody else causes the request; the super user in a view and with full control; nothing of the rest in answer or log), configuration and Terraform tests, browser tests for the row, the sum, "Incomplete" and Try Again, the dates window, and scrollbars. Results are in the change note.
 
 ## Login across the two apps
 

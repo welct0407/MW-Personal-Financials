@@ -37,7 +37,7 @@ export type Entry = {lineNo: number; accountId: string; amount: number; accountN
 export type Transaction = {transactionId: string; kind: TransactionKind; ownerUserId: string; counterpartyUserId: string | null; occurredOn: string; categoryId: string | null; originalCurrency: string | null; originalAmount: number | null; bahtAmount: number | null;
   /** An earlier version of the app marked amounts it had worked out. Nothing says so any more, and new entries are never marked. */ isEstimate: boolean; merchant: string | null; /** Can have several lines. */ note: string | null; voidedAt: string | null; version: number; createdAt: string; entries: Entry[];
   /** Someone else who entered it, or made its last change. Null when that was its owner, and for the receiver of a transfer. */ enteredBy: string | null; changedBy: string | null;
-  /** Of an income that was paid for work: that work, its day and its version. */ workId?: string | null; workedOn?: string | null; workVersion?: number | null};
+  /** Of an income that was paid for work: that work, its day, its version and when it was entered. */ workId?: string | null; workedOn?: string | null; workVersion?: number | null; workCreatedAt?: string | null};
 export type TransactionPage = {transactions: Transaction[]; nextCursor: string | null};
 /**
  * Work that was done. It counts nowhere before it is paid. Then `transaction` is the income it brought, on the day in `paidOn`,
@@ -45,7 +45,7 @@ export type TransactionPage = {transactions: Transaction[]; nextCursor: string |
  */
 export type Work = {workId: string; ownerUserId: string; categoryId: string; workedOn: string; paidOn: string | null; accountId: string; originalCurrency: string; originalAmount: number; note: string | null; voidedAt: string | null; version: number; createdAt: string;
   enteredBy: string | null; changedBy: string | null; transaction: Transaction | null};
-/** All work that is not paid, the oldest first, and every income of a month, the newest first. */
+/** All work that is not paid and every income of a month, both by the day of the work, or their own, the newest first. */
 export type IncomeMonth = {month: string; unpaid: Work[]; paid: Transaction[]};
 /** The rate of a day: two amounts of the same value, the second in whole baht. Both people share it. The Bank of Thailand published it or, without a `source`, someone wrote it down. */
 export type Rate = {rateId: string; currency: string; rateOn: string; currencyAmount: number; bahtAmount: number; source: 'bot' | null; removedAt: string | null; version: number};

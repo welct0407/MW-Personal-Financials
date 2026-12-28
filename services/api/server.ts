@@ -20,7 +20,7 @@ try {
   const config = loadConfig();
   const verify = verifyFirebaseClaims({verifyIdToken: await tokenVerifier(config), projectId: config.projectId});
   const database = createDatabase(config.database);
-  const server = createServer(createHandler({origins: config.origins, verify, database, rateSource: await rateSource(config), readLoanProfit: createLoanReader(config.loanReadOrigin)}));
+  const server = createServer(createHandler({origins: config.origins, verify, database, rateSource: await rateSource(config), readLoan: createLoanReader(config.loanReadOrigin, config.loanCashPerson)}));
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;
   // In the test environment (where synthetic sign-in is possible) only this machine can connect.

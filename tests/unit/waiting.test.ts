@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {Account, Category, Command, Rate, Transaction} from '../../apps/pwa/src/records.ts';
-import {asTransaction, beginTry, countPerson, type Device, deleteEntry, editEntry, forgetPerson, formRecord, hintFrom, isUnpaid, type Kept, keepEntry, keepForm, keepPair, listWaiting, openEntry, type Pair, readForm, refuseTry, removeForm, restoreEntry, sendWaiting, settleTry, type Waiting, withPair, type Write} from '../../apps/pwa/src/waiting.ts';
+import {asTransaction, beginTry, countPerson, type Device, deleteEntry, editEntry, forgetPerson, formRecord, hintFrom, inOrder, isUnpaid, type Kept, keepEntry, keepForm, keepPair, listWaiting, openEntry, type Pair, readForm, refuseTry, removeForm, restoreEntry, sendWaiting, settleTry, type Waiting, withPair, type Write} from '../../apps/pwa/src/waiting.ts';
 
 /** The same as the database in the browser, in memory: what is decided on is a copy, and a change is done as a whole or not at all. */
 function memoryDevice(): Device & {kept: Kept} {
@@ -252,4 +252,9 @@ test('only work that is paid is something to go by for a rate, and only that cha
   const {entries} = await listWaiting(device, 'alex'), found = hintFrom([], entries, 'JPY', 'THB', '2026-12-24');
   assert.deepEqual([found?.fromAmount, found?.toAmount, found?.occurredOn], [1_200, 28_200, '2026-12-24']);
   assert.deepEqual(entries.map(entry => [isUnpaid(entry), asTransaction(entry, 'u1').kind, asTransaction(entry, 'u1').occurredOn, asTransaction(entry, 'u1').entries[0].amount]), [[true, 'income', '2026-12-24', 0], [false, 'income', '2026-12-24', 28_200]]);
+});
+test('what waits is shown by day and then by when it was typed, the newest first, after what was refused', () => {
+  const entry = (transactionId: string, seq: number, day: string, state: Waiting['state'] = 'waiting', work = false) => ({transactionId, seq, state, data: work ? {workedOn: day} : {occurredOn: day}}) as unknown as Waiting;
+  const all = [entry('a', 1, '2026-12-24'), entry('b', 2, '2026-12-20'), entry('c', 3, '2026-12-24', 'maybe'), entry('d', 4, '2026-12-22', 'waiting', true), entry('e', 5, '2026-12-01', 'refused'), entry('f', 6, '2026-11-01')];
+  assert.equal(inOrder(all).map(({transactionId}) => transactionId).join(''), 'ecadbf');
 });

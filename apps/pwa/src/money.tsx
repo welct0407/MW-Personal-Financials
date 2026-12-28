@@ -37,7 +37,7 @@ export const isDebt = ({accountType}: Pick<Account, 'accountType'>): boolean => 
 
 export type Line = {currency: string; units: number; sign: '' | '+' | '-'};
 /** A transaction as one row: what it is, the small line under it, and its amounts. The note is only there once it is opened. */
-export type Description = {icon: TileProps; title: string; spokenTitle?: string; details: string[]; lines: Line[]};
+export type Description = {icon: TileProps; title: string; spokenTitle?: string; details: string[]; lines: Line[]; /** Money that came in or went out. A transfer, an opening balance or a correction is neither. */ flow?: 'in' | 'out'};
 
 export function useLedger() {
   const {language} = useLanguage(), say = useSay(), ledger = useContext(LedgerContext), {userId, names, currencies, accounts, categories} = ledger;
@@ -73,7 +73,7 @@ export function useLedger() {
       if (originalCurrency !== currency) lines.push(line(first.amount, currency, sign));
       // Where it was says more than what for, so that comes first when it is known.
       const name = category ? categoryName(category, language) : '';
-      return {icon: {category: category?.icon}, title: merchant ?? name, details: about(merchant && name, kind === 'refund' ? say('refundTag') : null, inAccount ? null : account?.name), lines};
+      return {icon: {category: category?.icon}, title: merchant ?? name, details: about(merchant && name, kind === 'refund' ? say('refundTag') : null, inAccount ? null : account?.name), lines, flow: !signOf(lines[0]) ? undefined : kind === 'expense' ? 'out' : 'in'};
     }
     const icon: TileProps = {row: 'transfer'};
     // Someone else sent it: the only line there is to see is the one in the person's own account.

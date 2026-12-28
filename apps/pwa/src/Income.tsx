@@ -66,18 +66,17 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
     return () => {document.removeEventListener('pointerdown', outside, true); document.removeEventListener('scroll', close, true)};
   }, [swiped]);
   const paid = page?.month === month ? page.paid : null, due = page && unpaidSum(page.unpaid, rates ?? []), got = paid && paidSum(paid), name = monthText(month, language);
-  /** The row takes the focus with it when it goes. Then it is at the heading of the block that it left. */
+  /** The row takes the focus with it when it goes. Then it is at the heading of the block that it left or, with the last one, at the title. */
   const leave = (work: Work, inside: boolean) => {
     flushSync(() => {setSwiped(null); marked(work)});
-    if (inside && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus({preventScroll: true});
+    if (!inside || (document.activeElement && document.activeElement !== document.body)) return;
+    if (heading.current) heading.current.focus({preventScroll: true}); else returnFocus();
   };
   return <>
-    {page && due && <section className={page.unpaid.length ? 'group unpaid due' : 'group unpaid'}>
-      <h2 ref={heading} tabIndex={-1}>{page.unpaid.length > 0 && <Icon name="clock"/>}{say('notPaidYet')}</h2>
-      {page.unpaid.length > 0 ? <>
-        <Total sum={due} known={page.unpaid.length}/>
-        <ul>{page.unpaid.map(work => <li key={work.workId}>{send ? <UnpaidRow work={work} still={offline} open={open} paid={leave} reload={load} swiped={swiped === work.workId} setSwiped={shown => setSwiped(shown ? work.workId : null)}/> : <button className="row money" type="button" onClick={() => open(work)}><UnpaidParts work={work}/></button>}</li>)}</ul>
-      </> : <p>{say('nothingUnpaid')}</p>}
+    {page && due && page.unpaid.length > 0 && <section className="group unpaid due">
+      <h2 ref={heading} tabIndex={-1}><Icon name="clock"/>{say('notPaidYet')}</h2>
+      <Total sum={due} known={page.unpaid.length}/>
+      <ul>{page.unpaid.map(work => <li key={work.workId}>{send ? <UnpaidRow work={work} still={offline} open={open} paid={leave} reload={load} swiped={swiped === work.workId} setSwiped={shown => setSwiped(shown ? work.workId : null)}/> : <button className="row money" type="button" onClick={() => open(work)}><UnpaidParts work={work}/></button>}</li>)}</ul>
     </section>}
     <Months month={month} now={last} ahead={0} choose={choose} announced={got ? `${say('paidIn', {month: name})}, ${baht(got.baht).spoken}` : ''}/>
     {away && <OfflineHere/>}

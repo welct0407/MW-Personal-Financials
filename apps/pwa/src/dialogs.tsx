@@ -163,15 +163,15 @@ export function mustGo(address: string, {replace = true} = {}) {
   if (replace) location.replace(address); else location.hash = address;
 }
 
-type SheetProps = {title: string; action: string | null; /** What the saving button is called when that says more than it shows. */ spoken?: string; describedBy?: string; ready: boolean; busy: boolean; changed: boolean; /** It can also save on this device. */ keeps?: boolean; /** What it changes belongs to everybody, not to the person whose app this is. */ shared?: boolean; close: () => void; submit: () => void; children: ReactNode};
+type SheetProps = {title: string; action: string | null; /** What the saving button is called when that says more than it shows. */ spoken?: string; describedBy?: string; ready: boolean; busy: boolean; changed: boolean; /** It can also save on this device. */ keeps?: boolean; /** What it changes belongs to everybody, not to the person whose app this is. */ shared?: boolean; /** It changes nothing but what is on the screen, so it needs no connection and is about nobody's records. */ local?: boolean; close: () => void; submit: () => void; children: ReactNode};
 /**
  * A form over the screen: Cancel on the left, the saving button on the right. `[data-first]` inside gets the focus, or
  * else the title. Without an `action` there is only Cancel. Leaving with changes asks first. While a change is being sent the
  * sheet stays. In the other person's app it says whose records it is about, and when that has ended only Cancel is left.
  */
-export function Sheet({title, action, spoken, describedBy, ready: complete, busy, changed: typed, keeps, shared, close, submit, children}: SheetProps) {
+export function Sheet({title, action, spoken, describedBy, ready: complete, busy, changed: typed, keeps, shared, local, close, submit, children}: SheetProps) {
   const {t} = useLanguage(), say = useSay(), offline = useContext(OfflineContext), other = useContext(SessionContext)?.other, over = other?.over, name = {name: other?.person.displayName ?? ''};
-  const theirs = Boolean(other?.control) && !shared, ready = complete && !(theirs && offline && !busy), changed = typed && !over, saves = spoken ?? action ?? '';
+  const theirs = Boolean(other?.control) && !shared && !local, ready = complete && !(theirs && offline && !busy), changed = typed && !over, saves = spoken ?? action ?? '';
   const [asking, setAsking] = useState(false);
   const titleId = useId(), offlineId = useId();
   const leave = () => {if (!busy) {if (changed) setAsking(true); else close()}};
@@ -190,7 +190,7 @@ export function Sheet({title, action, spoken, describedBy, ready: complete, busy
         {theirs && <p className="for-person"><Icon name="edit"/><span>{say('controlForm', name)}</span></p>}
         <div className="sheet-body">
           {over && <div className="trouble" role="alert"><p>{say(over, name)}</p></div>}
-          <div role="status">{offline && !over && <p className="note note-above" id={offlineId}>{theirs ? say('controlOffline', name) : say(keeps ? 'savesHere' : 'formOffline')}</p>}</div>
+          <div role="status">{offline && !over && !local && <p className="note note-above" id={offlineId}>{theirs ? say('controlOffline', name) : say(keeps ? 'savesHere' : 'formOffline')}</p>}</div>
           <div inert={Boolean(over)}>{children}</div>
         </div>
       </form>
