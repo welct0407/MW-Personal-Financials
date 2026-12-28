@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Make the daily entry shorter (default account, five categories and a window for the rest, a merchant, a note with several lines), let each person order their own categories, let income be added without a connection, and let the super user open the other person's app, read only or with full control. Built and in review; not online. The online version is still V4 on DEV with the B5 website. Nothing was applied to any database. The sources are the batch design and Echo's screen page; where they differ from the code, the code is described.
+Make the daily entry shorter (default account, five categories and a window for the rest, a merchant, a note with several lines), let each person order their own categories, let income be added without a connection, and let the super user open the other person's app, read only or with full control. Released to DEV on 28 December 2026 (below). The sources are the batch design and Echo's screen page; where they differ from the code, the code is described.
 
 ## Changes
 
@@ -64,8 +64,7 @@ Make the daily entry shorter (default account, five categories and a window for 
 | Independent review (Chase) | Server: no defects. Website: random walks with cut connections, 205 saves in full control, no wrong owner or actor, no doubles, nothing of the other person on the device. Two points, both fixed (focus lost on a double tap; a test that depended on others) |
 | Design review (Echo) | Nothing that had to be fixed first; ten smaller points, all settled |
 | GitHub run 52170551771 on 2ba832f | Failed: 649 passed, 7 failed, 24 skipped, from the three causes under "After the first GitHub run" |
-| GitHub run on the final code | To be filled in |
-| DEV release (V5, API, website) | To be filled in |
+| GitHub run 52195800848 on 1eb5c55, the released code | Passed: 656 browser tests, 24 skipped by design, none repeated; 135 unit and 124 database tests |
 
 ## After the first GitHub run
 
@@ -89,7 +88,7 @@ Make the daily entry shorter (default account, five categories and a window for 
 
 - Release order: V5, then the API, then the website. The B6 website with the B5 API is not supported.
 - Website back to B5: the new screens and the other person's app go; waiting incomes on a device stay unsent and unseen until B6 is back.
-- API back to B5 with V5 in place: full control, merchants and the order are gone; nothing else changes. The website now online never sets `for`.
+- API back to B5 with V5 in place: full control, merchants and the order are gone; nothing else changes. The B5 website never sets `for`.
 - V5 is never undone; the columns are unused by B5.
 
 ## Open questions
@@ -98,7 +97,15 @@ Make the daily entry shorter (default account, five categories and a window for 
 - Until a person picks a default account, a new entry starts with the last account used [R].
 - The mark covers transactions only in the design; the code also shows "changed by" on budgets.
 
-## Remaining work
+## Release to DEV, 28 December 2026
 
-- Fill in the checks and the release.
-- Move the online version line in the status of `README.md`, `docs/Solution_Design.md` and `docs/` after release.
+Source `1eb5c55820bd276a4bd5f1ee69eee9c4a0cdff6f`, after its GitHub run was green.
+
+| Step | Result |
+| --- | --- |
+| Database | `personal_financials_dev` from V4 to V5. All stored rows, grants and triggers of the tables before it are unchanged |
+| API | Revision `mw-pf-api-dev-00004-zjm`, image `sha256:b9793bce884eda12a3142cdafee271474eafb62b24e7585e1cc5d1e7b44d1f6a`. The plan changed the image only; a plan afterwards shows no changes. No sign-in: 401, also for `for`; another origin: 403 |
+| Website | Hosting version `9532a92b9ab99804`, build `5020b4e0d1e3aac80c6d8340`; replaced `a198c0f3877b8bcd` |
+| Checked online | Start screen, Google sign-in window opens, start without a connection, licences. The loan app's two addresses answer. No service warnings besides these refusals |
+
+Not checked online: the new screens with a signed-in person.

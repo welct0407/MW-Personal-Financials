@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B5 (B5: adding an expense without a connection) are complete. Batch B6 (default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control) is built and in review. The DEV version is online since 26 December 2026 and holds B5 since 27 December 2026 (database V4), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B6 are complete (B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B6 since 28 December 2026 (database V5), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
-Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, and B4 with V4, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
+Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, and B6 with V5, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
 ## Decisions by the owner (26 December 2026)
 
@@ -589,7 +589,7 @@ Unit: every state move and forbidden move, compare-and-set, each answer of the t
 
 ## B6 build design
 
-Batch B6 (27 December 2026). Online: DEV holds V4 and the B5 website; B6 is built and in review, not released. Sources: the design and Echo's screen page of the batch; where they differed from the code, the code is described here. [R] marks what the owner has not expressly confirmed.
+Batch B6 (27 December 2026). Online: on DEV since 28 December 2026 (V5, API and website). Sources: the design and Echo's screen page of the batch; where they differed from the code, the code is described here. [R] marks what the owner has not expressly confirmed.
 
 ### Owner decisions, 27 December 2026
 
