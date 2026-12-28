@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Record work that is done first and paid later, see what is still unpaid, and mark it paid with a swipe. Built in the working tree on top of B8 (commit ddfa842); not committed and not online. DEV holds B8 with V6. This repository is public, so the notes say only "work"; the first work categories are data, entered at release by a private script outside Git.
+Record work that is done first and paid later, see what is still unpaid, and mark it paid with a swipe. Commits b1dcd07 and 0763fd2, on DEV since 28 December 2026 with V7. This repository is public, so the notes say only "work"; the first work categories are data, entered at release by a private script outside Git.
 
 ## Changes
 
@@ -31,18 +31,23 @@ Record work that is done first and paid later, see what is still unpaid, and mar
 | 600 parallel attempts at paying, undoing and deleting one entry, three times | No broken state |
 | `scripts/live-database.test.sh` (V7 on a database that holds V6 data) | Passed: every row as it was |
 | GitHub run 52283751562 (b1dcd07) | Failed: this script still expected V6, and in a wide font "Transactions" was cut in the tab bar of an upright iPad with large text. Both corrected |
-| GitHub run | To be filled in |
-| DEV release (V7, API, website, then the work categories) | To be filled in |
+| GitHub run 52286688588 (0763fd2) | Passed: 842 browser tests with no second try, 30 left out in WebKit as before, 159 unit, 159 database |
+| V7 on DEV | Applied from 6 to 7. Every row of the ten tables compared is as it was; 8 new rights and 6 new triggers |
+| API on DEV | Revision `mw-pf-api-dev-00008-mdz`, image `sha256:90f51496…7f8`; health answers with 0763fd2, 401 without sign-in, 403 from another address, Terraform plan clean |
+| Website on DEV | Hosting version `fb0e4712e719d1ab`, build `bfe179d3e90902fd6502a082`; start page, sign-in window and start without a connection fine |
+| Work categories on DEV | Five entered by the private script; the 19 others unchanged |
 
 ## Not run
 
 - On a real iPhone or iPad, and with VoiceOver: the swipe, the amber block, the four tabs.
+- Signed-in pages on DEV: the two people look at them themselves.
 - Thai has not been read by a native speaker.
 - Anything on PROD.
 
 ## Recovery
 
 - Release order: V7, API, website, then the work categories by the private script.
+- The website before this one is Hosting version `3c4737a1e713f54d`; the API before this one is image `sha256:56f4ef7b752153811d29f2a774845695fab3f2c4941a7930137447c385677a27`.
 - Website back to B8 on the B9 API: works; work categories show among income, unpaid work is not shown, paid work is income.
 - API back to B8 on V7: works; the triggers keep paid work right. One case fails with a general error instead of a clear refusal: giving a paid work income a category that is not a work category.
 - V7 stays; nothing removes it.
@@ -53,6 +58,5 @@ Record work that is done first and paid later, see what is still unpaid, and mar
 
 ## Remaining work
 
-- Fill in the GitHub run and the DEV release.
 - Four unsteady tests were steadied (rates, budgets twice, layout); see whether they stay steady.
 - Try it on a real iPhone and iPad and with VoiceOver; have the Thai read.

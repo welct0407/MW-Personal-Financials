@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B8 are complete; B9 (work and income, below) is built and not online yet. B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B8 since 28 December 2026 (database V6), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B9 are complete: B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B9 since 28 December 2026 (database V6), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -759,7 +759,7 @@ Since commit 33fff83 the browser tests run as four parallel jobs (desktop Chromi
 
 ## B9 build design
 
-Batch B9 (28 December 2026): work that is done first and paid later, and an Income page. Built, not online yet. DEV holds B8 with V6. Privacy: this repository is public, so these pages say only "work". The first work categories are data, entered into the DEV database at release by a private script outside Git, not by a migration.
+Batch B9 (28 December 2026): work that is done first and paid later, and an Income page. On DEV since 28 December 2026. Privacy: this repository is public, so these pages say only "work". The first work categories are data, entered into the DEV database at release by a private script outside Git, not by a migration.
 
 ### Owner decisions, 28 December 2026
 
