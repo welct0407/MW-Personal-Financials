@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Five owner points. Built in the working tree on top of B10; not committed and not online. **Website only: no database, API or loan app change.** The repository is public, so only "work" is written.
+Five owner points. On DEV since 28 December 2026, on top of B10. **Website only: no database, API or loan app change.** The repository is public, so only "work" is written.
 
 ## Changes
 
@@ -25,16 +25,19 @@ Five owner points. Built in the working tree on top of B10; not committed and no
 | Local, before the commit | `npm run check`: 170 unit tests passed. work, updates, view, transactions, offline: Chromium 121 passed; mobile WebKit 109 passed, 12 skipped (the update tests run in Chromium, because WebKit here does not always send the cookie that picks the build). layout and work with GitHub's fonts: 35 and 34 passed, 1 skipped |
 | White text on the glass, measured over pure white | Lowest 4.54:1 (indigo, dark, WebKit) |
 | Independent review | Code: nothing high or medium; three low. Look: no must-fix. Made: stronger glass, "Your Language" as the last row, Undo kept for 5 minutes, the spoken line emptied after a change of language. Left: an open swipe closes when an update applies behind another app |
-| GitHub run | To be filled in after the run |
-| DEV release | To be filled in after the run |
+| GitHub run | [52359538948](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52359538948) on `8b15cd3`, the released commit: passed, 921 browser tests without a retry (63 skipped), 170 unit, 168 database |
+| DEV release | 28 December 2026, 18:51 UTC: website version `dd0a460b2605884e`, build `b3a7279a1910905a9259578c` (replaced `b3e8fd42e81a0f31`). The API was not released again; it still runs `b97d36a` |
+| After the release | The new texts are in the website and the old update card is gone; the sign-in window opens; the page opens without a connection; API health is fine; a Terraform plan just before showed no change; both loan app addresses answer; no service warnings |
 
 ## Not run
 
-- Nothing is claimed as passed here. Not tried: a real iPhone or iPad, VoiceOver, Safari, and Thai read by a native speaker.
+- A real iPhone or iPad: how the glass looks and moves, the press, and an update after iOS had stopped the page. VoiceOver; Thai read by a native speaker.
+- In a browser: that an unsaved order, the Google window and signing out hold an update up (read in the code; the register's rules have a unit test).
+- The signed-in screens online, and an update from B11 to a later build online. Anything on PROD.
 
 ## Recovery
 
-- Website only; go back to B10 by publishing it again. The update card returns. Nothing stored changes.
+- Website only; go back to B10 with `node scripts/publish-hosting.mjs rollback b3e8fd42e81a0f31`. The update card returns. Nothing stored changes.
 
 ## Open questions
 
@@ -42,4 +45,4 @@ Five owner points. Built in the working tree on top of B10; not committed and no
 
 ## Remaining work
 
-- Fill in the review, GitHub run and release after the run.
+- None.
