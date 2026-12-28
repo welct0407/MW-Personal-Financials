@@ -1,5 +1,5 @@
 import type {Page} from '@playwright/test';
-import {add, addAccount, brokenAmounts, choose, done, goTo, misfits, open, openWallet, other, press, row, sheet, status, title} from './ledger.ts';
+import {add, addAccount, brokenAmounts, choose, done, goTo, misfits, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, test, unique} from './people.ts';
 import {month, monthName, seed} from './seed.ts';
 
@@ -17,7 +17,7 @@ async function spend(page: Page, amount: string, category: string, {note = ''} =
   await page.keyboard.type(amount);
   await choose(page, category);
   if (note) await sheet(page).getByLabel('Note').fill(note);
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
   await done(page);
 }
 /** Every change that the page sends, as "category amount" or "budget id amount", with its request id. */
@@ -124,6 +124,7 @@ test('a month from the first budget to the next one, with net worth and the icon
     await at.rate(code, `${month(-1)}-01`, 1_000, 23_500);
   });
   await page.goto('/#overview');
+  await expect(title(page)).toHaveText('Overview');
   await page.reload();
   const worth = page.locator('.summary').first();
   // 1,000.50 − 4,600.50 … in full: 1,000.50 − 6,500 + 300 − 250 + 10,645.50.
@@ -137,7 +138,7 @@ test('a month from the first budget to the next one, with net worth and the icon
   await expect(sheet(page).getByRole('combobox', {name: 'Currency'})).toHaveValue(dollars);
   await sheet(page).getByLabel(`Amount in ${dollars}`).fill('100');
   await sheet(page).getByLabel('Equals in Baht').fill('3600');
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
   await done(page);
   await expect(worth).toContainText('9,516 THB');
   await expect(worth).not.toContainText('Not included');
@@ -193,7 +194,7 @@ test('several budgets: what is wrong is said at its field, and only what was cha
   await page.getByRole('button', {name: 'Edit Budgets'}).click();
   await field(page, pets).fill('1');
   await press(page, 'Cancel');
-  await page.getByRole('button', {name: 'Discard Changes'}).click();
+  await tap(page.getByRole('button', {name: 'Discard Changes'}));
   await done(page);
   expect(commands).toHaveLength(3);
 });
@@ -343,7 +344,7 @@ test.describe('while several budgets are saved', () => {
     await press(page, `End Budget from ${monthName(month())}`);
     await expect(sheet(page).getByRole('alert')).toContainText('No reply');
     await expect(status(page, 'Budget ended')).toHaveCount(0);
-    await sheet(page).getByRole('button', {name: 'Try Again'}).click();
+    await tap(sheet(page).getByRole('button', {name: 'Try Again'}));
     await done(page);
     await expect(status(page, `Budget ended from ${monthName(month())}`)).toBeVisible();
     await expect(complete(page)).toHaveCount(0);
@@ -397,6 +398,14 @@ test('figures that do not load are not shown, and net worth stands without them'
     await expect(page).toHaveURL(/#budgets$/);
     await expect(page.getByLabel('Month', {exact: true})).toHaveValue(month());
   }
+  // The same address again before the app has heard that it was corrected.
+  await page.evaluate(() => {
+    let turn = 0;
+    addEventListener('hashchange', () => {if (location.hash === '#budgets' && !turn++) location.hash = 'budgets/1999-12'}, true);
+    location.hash = 'budgets/1999-12';
+  });
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/#budgets$/);
 });
 
 /** The next frame comes before anything is drawn anew, as on a slow device. */
@@ -550,7 +559,7 @@ test('an icon is chosen for a category and seen wherever the category is', async
   await sheet(page).getByLabel('English Name').fill(pets);
   await expect(sheet(page)).toContainText('Not Chosen');
   await expect(sheet(page).getByRole('group', {name: 'Icon'}).getByRole('radio')).toHaveCount(40);
-  await sheet(page).getByRole('radio', {name: 'Pet', exact: true}).check();
+  await tap(sheet(page).getByRole('radio', {name: 'Pet', exact: true}));
   await expect(sheet(page).locator('.row-value')).toHaveText('Pet');
   await saveAll(page);
   await done(page);
@@ -568,13 +577,13 @@ test('an icon is chosen for a category and seen wherever the category is', async
   expect(await drawing(row(page, pets))).toBe(pet);
   // An icon alone is a change, too: it is asked about, and someone else's choice is loaded first.
   await row(page, plain).getByRole('button').click();
-  await sheet(page).getByRole('radio', {name: 'Gift', exact: true}).check();
+  await tap(sheet(page).getByRole('radio', {name: 'Gift', exact: true}));
   await press(page, 'Cancel');
-  await page.getByRole('button', {name: 'Keep Editing'}).click();
+  await tap(page.getByRole('button', {name: 'Keep Editing'}));
   await other(page, async phone => {
     await open(phone, await addPerson(), 'categories');
     await row(phone, plain).getByRole('button').click();
-    await sheet(phone).getByRole('radio', {name: 'Books', exact: true}).check();
+    await tap(sheet(phone).getByRole('radio', {name: 'Books', exact: true}));
     await saveAll(phone);
     await done(phone);
   });
@@ -591,12 +600,12 @@ test('an icon is chosen for a category and seen wherever the category is', async
   expect(await drawing(row(page, 'Food & dining'))).toBe(meals);
   await expect(row(page, 'Opening Balance').locator('.tile-plain')).toBeVisible();
   await add(page).click();
-  await sheet(page).getByRole('button', {name: 'More categories'}).click();
+  await tap(sheet(page).getByRole('button', {name: 'More categories'}));
   expect(await drawing(sheet(page).last().getByRole('button', {name: pets}))).toBe(pet);
-  await sheet(page).last().getByRole('button', {name: pets}).click();
+  await tap(sheet(page).last().getByRole('button', {name: pets}));
   expect(await drawing(sheet(page).getByRole('button', {name: `${pets}, more categories`}))).toBe(pet);
   await press(page, 'Cancel');
-  await page.getByRole('button', {name: 'Discard Changes'}).click();
+  await tap(page.getByRole('button', {name: 'Discard Changes'}));
   await page.goto('/#budgets');
   expect(await drawing(row(page, plain))).toBe(books);
 });
@@ -741,14 +750,14 @@ for (const language of ['en', 'th'] as const) {
     await expect(sheet(page).locator('small').filter({hasText: '30,000,000,000 THB'})).toBeVisible();
     await sheet(page).locator('.budget-field input').first().fill('9999999999');
     await fits('several budgets');
-    await sheet(page).locator('.sheet-cancel').click();
+    await tap(sheet(page).locator('.sheet-cancel'));
     await main.locator('.budget-row').first().click();
     await expect(main.locator('li button.money').first()).toContainText('THB');
     await fits('one category');
     await main.locator('.row-action').click();
     await expect(sheet(page).locator('small').filter({hasText: '30,000,000,000 THB'})).toBeVisible();
     await fits('one budget');
-    await sheet(page).locator('.sheet-cancel').click();
+    await tap(sheet(page).locator('.sheet-cancel'));
     await openWallet(page, sam);
     await expect(main.locator('.budget-row')).toHaveCount(3);
     await fits('overview in the view');
@@ -780,7 +789,7 @@ for (const language of ['en', 'th'] as const) {
     await fits('categories');
     await row(page, 'Food & dining').getByRole('button').click();
     await fits('edit category');
-    await sheet(page).locator('.sheet-cancel').click();
+    await tap(sheet(page).locator('.sheet-cancel'));
     await page.goto('/#budgets');
     await expect(main.locator('.primary-button')).toBeVisible();
     await fits('no budgets');

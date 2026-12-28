@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, misfits, onlyCancel, open, openWallet, other, press, row, sheet, status, title} from './ledger.ts';
+import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, misfits, onlyCancel, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
 import {seed} from './seed.ts';
 import {addPerson, expect, setSuper, test, unique} from './people.ts';
 
@@ -24,7 +24,7 @@ test('opening balance, expense, foreign expense, transfer and delete with Undo, 
   await expect(sheet(page).getByLabel('Amount', {exact: true})).toBeFocused();
   await page.keyboard.type('1250.5');
   await expect(sheet(page).getByLabel('Amount', {exact: true})).toHaveValue('1,250.5');
-  await sheet(page).getByRole('radio', {name: 'Groceries'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Groceries'}));
   await sheet(page).getByRole('combobox', {name: 'Account'}).selectOption({label: `${everyday} · THB`});
   await press(page, 'Save 1,250.50 THB');
   // The list and the message show whole baht, and "Saved 1,251 THB" would not be what the button said.
@@ -39,7 +39,7 @@ test('opening balance, expense, foreign expense, transfer and delete with Undo, 
   await page.keyboard.type('1,000');
   await sheet(page).getByLabel('Currency of This Amount').selectOption('JPY');
   await expect(sheet(page)).toContainText('No rate for JPY yet.');
-  await sheet(page).getByRole('radio', {name: 'Transport'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Transport'}));
   await expect(sheet(page).getByRole('button', {name: 'Save 1,000 JPY'})).toBeDisabled();
   await sheet(page).getByLabel(`Charged to ${everyday}`).pressSequentially('235.5');
   await press(page, 'Save 1,000 JPY');
@@ -85,7 +85,7 @@ test('a foreign expense is estimated from the last one, listed, and corrected la
     await sheet(page).getByLabel('Currency of This Amount').selectOption('JPY');
     await sheet(page).getByLabel('Amount', {exact: true}).pressSequentially(yen);
     if (baht) await sheet(page).getByLabel(`Charged to ${card}`).pressSequentially(baht);
-    await sheet(page).getByRole('radio', {name: 'Food'}).click();
+    await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   };
   const charged = sheet(page).getByLabel(`Charged to ${card}`), estimate = sheet(page).getByRole('switch', {name: 'Estimate'});
   await spend('1000', '235.5');
@@ -133,7 +133,7 @@ test('without an answer about earlier exchanges nobody is held up', async ({page
   await sheet(page).getByLabel(`Charged to ${card}`).pressSequentially('9.8');
   // Neither is in baht, so its value in baht is asked for too.
   await sheet(page).getByLabel('Value in Baht').pressSequentially('320');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await press(page, 'Save 1,500 JPY');
   await balance(page, card).toContainText('9.80 USD');
 });
@@ -242,7 +242,7 @@ test('digits typed after the decimal mark never make an amount in yen larger', a
   await amount.focus();
   await page.keyboard.type('125.75');
   await sheet(page).getByLabel('Value in Baht').pressSequentially('29.5');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await press(page, 'Save 125 JPY');
   await expect(status(page, 'Saved 125 JPY')).toBeVisible();
   await balance(page, tokyo).toContainText('−125 JPY');
@@ -260,26 +260,26 @@ test('a balance is corrected to the real one, and its opening can be changed', a
   await row(page, bank).getByRole('link').click();
   await page.getByRole('button', {name: 'Set Opening Balance'}).click();
   await sheet(page).getByLabel('Opening Balance').pressSequentially('100');
-  await sheet(page).getByRole('radio', {name: 'Overdrawn'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Overdrawn'}));
   await press(page, 'Save 100 THB');
   await expect(page.locator('.balance')).toContainText('−100 THB');
   await expect(page.getByRole('button', {name: 'Set Opening Balance'})).toHaveCount(0);
   await page.getByRole('button', {name: 'Correct Balance'}).click();
   await expect(sheet(page)).toContainText('The app shows −100 THB.');
-  await sheet(page).getByRole('radio', {name: 'Available'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Available'}));
   await sheet(page).getByLabel('Real Balance').pressSequentially('50');
   await expect(sheet(page)).toContainText('A correction of +150 THB will be saved.');
   await press(page, 'Save 50 THB');
   await expect(page.locator('.balance')).toContainText('50 Thai baht');
   await row(page, 'Opening Balance').getByRole('button').click();
-  await sheet(page).getByRole('radio', {name: 'Available'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Available'}));
   await press(page, 'Save 100 THB');
   await expect(page.locator('.balance')).toContainText('250 Thai baht');
   // An account with money in it is archived only after a question.
   await page.getByRole('button', {name: 'Edit', exact: true}).click();
   await press(page, 'Archive Account');
   await expect(page.getByRole('dialog').last()).toContainText(`${bank} still has 250 THB.`);
-  await page.getByRole('button', {name: 'Archive', exact: true}).click();
+  await tap(page.getByRole('button', {name: 'Archive', exact: true}));
   await expect(title(page)).toHaveText('Accounts');
   await page.getByRole('button', {name: 'Undo'}).click();
   await balance(page, bank).toContainText('250 THB');
@@ -329,7 +329,7 @@ test('what is not certain is said: a lost answer, balances that did not load, an
   await expect(sheet(page).getByRole('alert')).toHaveText('Deleted on another device.');
   await onlyCancel(page);
   await press(page, 'Cancel');
-  await page.getByRole('button', {name: 'Discard Changes'}).click();
+  await tap(page.getByRole('button', {name: 'Discard Changes'}));
   await expect(row(page, 'Food')).toHaveCount(0);
   await page.getByLabel('Show').selectOption('Deleted');
   await row(page, 'Food').getByRole('button', {name: /^Restore/}).click();
@@ -382,7 +382,7 @@ test('a transfer to the other person is recorded for both, and only its sender c
     await addTransfer(page);
     await expect(sheet(page)).toContainText('A transfer needs two accounts.');
     expect(asked).toHaveLength(0);
-    await sheet(page).getByRole('radio', {name: sam.name}).click();
+    await tap(sheet(page).getByRole('radio', {name: sam.name}));
     await expect(sheet(page).getByLabel('To Account')).toHaveValue(/./);
     await expect(sheet(page).getByLabel('To Account')).toContainText(`${savings} · THB · Bank`);
     await sheet(page).getByLabel('Amount Sent').pressSequentially('400');
@@ -418,7 +418,7 @@ test('a transfer to the other person is recorded for both, and only its sender c
     await done(page);
     await row(page, `To ${sam.name}`).getByRole('button').click();
     await press(page, 'Delete Transaction');
-    await page.getByRole('button', {name: 'Delete for Both'}).click();
+    await tap(page.getByRole('button', {name: 'Delete for Both'}));
     await expect(status(page, `Transfer deleted for you and ${sam.name}`)).toBeVisible();
     await samsPage.reload();
     await expect(samsPage.getByRole('heading', {name: 'No Transactions'})).toBeVisible();
@@ -441,7 +441,7 @@ test('the account that a transfer to someone last went to is chosen again, while
     await addAccount(page, unique('Wallet'));
     const to = sheet(page).getByLabel('To Account'), start = async () => {
       await addTransfer(page);
-      await sheet(page).getByRole('radio', {name: sam.name}).click();
+      await tap(sheet(page).getByRole('radio', {name: sam.name}));
       await sheet(page).getByLabel('Amount Sent').pressSequentially('9');
     };
     await start();
@@ -457,7 +457,7 @@ test('the account that a transfer to someone last went to is chosen again, while
     await row(samsPage, second).getByRole('link').click();
     await samsPage.getByRole('button', {name: 'Edit', exact: true}).click();
     await press(samsPage, 'Archive Account');
-    await samsPage.getByRole('button', {name: 'Archive', exact: true}).click();
+    await tap(samsPage.getByRole('button', {name: 'Archive', exact: true}));
     await expect(title(samsPage)).toHaveText('Accounts');
     await press(page, 'Save 9 THB');
     await expect(sheet(page).getByRole('alert')).toHaveText('This account is no longer available. Choose another.');
@@ -469,6 +469,7 @@ test('the account that a transfer to someone last went to is chosen again, while
     // A long note is whole for the receiver.
     await samsPage.setViewportSize({width: 375, height: 750});
     await samsPage.goto('/#transactions');
+    await expect(title(samsPage)).toHaveText('Transactions');
     await samsPage.reload();
     await row(samsPage, 'word').getByRole('button').click();
     const value = sheet(samsPage).getByText('word');
@@ -501,7 +502,7 @@ test.describe('for a super user', () => {
     await row(page, box).getByRole('button').click();
     await press(page, 'Archive Account');
     await expect(sheet(page).last()).toContainText(`Archive ${sam.name}’s account “${box}”?`);
-    await page.getByRole('button', {name: 'Archive', exact: true}).click();
+    await tap(page.getByRole('button', {name: 'Archive', exact: true}));
     await expect(row(page, box)).toHaveCount(0);
     await page.getByRole('button', {name: 'Undo'}).click();
     await expect(row(page, box)).toBeVisible();
@@ -577,7 +578,7 @@ test('no amount, note or name is kept on the device, in an address or in the con
   await row(page, name).getByRole('link').click();
   await add(page).click();
   await page.keyboard.type('43.21');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await sheet(page).getByLabel('Note').fill('Quiet lunch');
   await press(page, 'Save 43.21 THB');
   await expect(row(page, 'Quiet lunch')).toBeVisible();
@@ -609,19 +610,19 @@ for (const language of ['en', 'th'] as const) {
     await sheet(page).locator('input').first().fill(name);
     await sheet(page).locator('.amount-field input').fill('9999999999.99');
     await fits('add account');
-    await sheet(page).locator('[type=submit]').click();
+    await tap(sheet(page).locator('[type=submit]'));
     await done(page);
     await fits('accounts');
     await page.locator('.adder').nth(1).click();
     await fits('income');
-    await sheet(page).locator('.sheet-cancel').click();
+    await tap(sheet(page).locator('.sheet-cancel'));
     await page.locator('.adder').first().click();
     await sheet(page).locator('.amount input').fill('9999999.99');
     await sheet(page).locator('.chooses select').selectOption('JPY');
     await sheet(page).locator('.amount-field input').fill('2222222.22');
     await fits('foreign expense');
-    await sheet(page).locator('.choices input').first().click();
-    await sheet(page).locator('[type=submit]').click();
+    await tap(sheet(page).locator('.choices input').first());
+    await tap(sheet(page).locator('[type=submit]'));
     await done(page);
     await page.goto('/#transactions');
     await expect(main.getByRole('listitem').first()).toBeVisible();
@@ -661,7 +662,7 @@ for (const language of ['en', 'th'] as const) {
         expect(await brokenAmounts(page), `${where}, ${width} px, text ${size || '100%'}`).toEqual({found: true, broken: []});
       }
     };
-    const field = (index: number) => sheet(page).locator('.amount-value input').nth(index), save = async () => {await sheet(page).locator('[type=submit]').click(); await done(page)};
+    const field = (index: number) => sheet(page).locator('.amount-value input').nth(index), save = async () => {await tap(sheet(page).locator('[type=submit]')); await done(page)};
     const make = async (on: Page, name: string, currency: string, type: string, opening: string) => {
       await on.locator('.topbar-actions .round-button').click();
       await on.locator('dialog input').first().fill(name);
@@ -669,7 +670,7 @@ for (const language of ['en', 'th'] as const) {
       await on.locator('dialog select').nth(1).selectOption(currency);
       if (opening) await on.locator('dialog .amount-value input').fill(opening);
       if (on === page && opening) await whole(`add account ${name}`);
-      await on.locator('dialog [type=submit]').click();
+      await tap(on.locator('dialog [type=submit]'));
       await done(on);
     };
     await other(page, async samsPage => {await open(samsPage, sam, 'accounts', [alex]); await make(samsPage, 'Yen', 'JPY', 'cash', large)});
@@ -687,12 +688,12 @@ for (const language of ['en', 'th'] as const) {
     await sheet(page).locator('.amount input').fill(large);
     await sheet(page).locator('.rows select').last().selectOption({label: 'Everyday · THB'});
     await field(0).fill('9999999999.99');
-    await sheet(page).locator('.choices input').first().click();
+    await tap(sheet(page).locator('.choices input').first());
     await whole('foreign expense');
     await save();
     // A transfer to the other person in another currency.
     await addTransfer(page, language === 'en' ? 'Transfer' : 'โอน', language === 'en' ? 'More' : 'เพิ่มเติม');
-    await sheet(page).locator('.field .segments input').nth(1).click();
+    await tap(sheet(page).locator('.field .segments input').nth(1));
     await sheet(page).locator('select').first().selectOption({label: 'Everyday · THB'});
     await sheet(page).locator('.amount input').fill('9999999999.99');
     await field(0).fill(large);
@@ -706,16 +707,16 @@ for (const language of ['en', 'th'] as const) {
     await expect(page.locator('.balance')).toBeVisible();
     await whole('account');
     await main.locator('.row-action').last().click();
-    await sheet(page).locator('.segments input').first().click();
+    await tap(sheet(page).locator('.segments input').first());
     await field(0).fill('9999999999.99');
     await whole('correct balance');
-    await sheet(page).locator('.sheet-cancel').click();
-    await page.locator('.action-sheet-destructive').click();
+    await tap(sheet(page).locator('.sheet-cancel'));
+    await tap(page.locator('.action-sheet-destructive'));
     // Archiving asks with the balance, and the archived one still shows it.
     await page.locator('.topbar .secondary-button').click();
-    await sheet(page).locator('.row-action').click();
+    await tap(sheet(page).locator('.row-action'));
     await whole('question before archiving');
-    await page.locator('.action-sheet-destructive').click();
+    await tap(page.locator('.action-sheet-destructive'));
     await done(page);
     await main.getByRole('switch').check();
     await expect(row(page, 'Everyday')).toContainText('10,000,000,000 THB');

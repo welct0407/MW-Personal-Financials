@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addTransfer, done, goTo, open, press, row, sheet, status, title} from './ledger.ts';
+import {add, addTransfer, done, goTo, open, press, row, sheet, status, tap, title} from './ledger.ts';
 import {expect, type Person, test, unique} from './people.ts';
 import {seed} from './seed.ts';
 import {kept, today, waits, wire} from './wire.ts';
@@ -51,10 +51,11 @@ test('new entries start with the default account, or with the account they are o
   await row(page, 'Gamma').getByRole('link').click();
   await page.getByRole('button', {name: 'Edit', exact: true}).click();
   await press(page, 'Archive Account');
-  await page.getByRole('button', {name: 'Archive', exact: true}).click();
+  await tap(page.getByRole('button', {name: 'Archive', exact: true}));
   await expect(page.getByRole('status').filter({hasText: 'Account archived'})).toContainText('It was the default. Choose another if you like.');
   await starts('Beta');
-  await page.goto('/#accounts');
+  await goTo(page, 'Accounts');
+  await expect(title(page)).toHaveText('Accounts');
   await page.reload();
   await expect(chosen.locator('option:checked')).toHaveText('None');
   await page.getByRole('switch', {name: 'Show Archived'}).check();
@@ -71,7 +72,7 @@ test('a merchant is typed once, offered for its category the next time, found by
   const spend = async (category: string, choice: () => Promise<unknown>) => {
     await add(page).click();
     await page.keyboard.type('20');
-    await sheet(page).getByRole('radio', {name: category}).click();
+    await tap(sheet(page).getByRole('radio', {name: category}));
     await merchant(page).click();
     await expect(window(page).getByRole('heading', {name: 'Select Merchant'})).toBeVisible();
     await choice();
@@ -81,14 +82,14 @@ test('a merchant is typed once, offered for its category the next time, found by
   await spend('Food', async () => {
     await expect(window(page)).toContainText('No merchants yet. Type a name to add one.');
     await search.fill('  Blue   Door ');
-    await window(page).getByRole('button', {name: 'Add “Blue Door”'}).click();
+    await tap(window(page).getByRole('button', {name: 'Add “Blue Door”'}));
   });
   await expect(merchant(page)).toHaveText('MerchantBlue Door');
   await press(page, 'Save 20 THB');
   await done(page);
   await spend('Food', async () => {
     await expect(window(page).getByRole('heading', {name: 'Often for Food & dining'})).toBeVisible();
-    await window(page).getByRole('button', {name: 'Blue Door'}).click();
+    await tap(window(page).getByRole('button', {name: 'Blue Door'}));
   });
   await press(page, 'Save 20 THB');
   await done(page);
@@ -107,7 +108,7 @@ test('a merchant is typed once, offered for its category the next time, found by
   await row(page, 'Transport').getByRole('button').click();
   await merchant(page).click();
   await expect(window(page).getByRole('button', {name: 'Blue Door'})).toHaveAttribute('aria-pressed', 'true');
-  await window(page).getByRole('button', {name: 'No Merchant'}).click();
+  await tap(window(page).getByRole('button', {name: 'No Merchant'}));
   await expect(merchant(page)).toHaveText('MerchantSelect');
   await press(page, 'Save 20 THB');
   await done(page);
@@ -124,7 +125,7 @@ test('a note has several lines, and as many characters as are counted, whatever 
   const field = sheet(page).getByLabel('Note', {exact: true}), type = async (text: string) => {
     await add(page).click();
     await page.keyboard.type('20');
-    await sheet(page).getByRole('radio', {name: 'Food'}).click();
+    await tap(sheet(page).getByRole('radio', {name: 'Food'}));
     await field.fill(text);
   };
   await type('Lunch');
@@ -159,8 +160,8 @@ test('Back and Escape close only the window in front, and the form behind it is 
   await add(page).click();
   await page.keyboard.type('20');
   const back = () => page.evaluate(() => {history.back()}), discard = page.getByRole('button', {name: 'Discard Changes'}), amount = sheet(page).first().getByLabel('Amount', {exact: true});
-  for (const [openIt, heading] of [[() => sheet(page).getByRole('button', {name: 'More categories'}).click(), 'Choose Category'], [() => merchant(page).click(), 'Select Merchant']] as const) {
-    for (const close of [back, () => page.keyboard.press('Escape'), () => window(page).getByRole('button', {name: 'Cancel'}).click()]) {
+  for (const [openIt, heading] of [[() => tap(sheet(page).getByRole('button', {name: 'More categories'})), 'Choose Category'], [() => merchant(page).click(), 'Select Merchant']] as const) {
+    for (const close of [back, () => page.keyboard.press('Escape'), () => tap(window(page).getByRole('button', {name: 'Cancel'}))]) {
       await openIt();
       await expect(window(page).getByRole('heading', {name: heading})).toBeVisible();
       await expect(sheet(page)).toHaveCount(2);
@@ -172,13 +173,13 @@ test('Back and Escape close only the window in front, and the form behind it is 
       // And now it is the form that is asked about.
       await back();
       await expect(discard).toBeVisible();
-      await page.getByRole('button', {name: 'Keep Editing'}).click();
+      await tap(page.getByRole('button', {name: 'Keep Editing'}));
       await expect(amount).toHaveValue('20');
       expect(await page.evaluate(() => location.hash)).toBe('#transactions');
     }
   }
   await back();
-  await discard.click();
+  await tap(discard);
   await done(page);
   await expect(title(page)).toHaveText('Transactions');
 });
@@ -189,9 +190,9 @@ test('a category behind More stands on the form once it is chosen, and stays cho
   await add(page).click();
   await page.keyboard.type('20');
   await expect(sheet(page).getByRole('radio')).toHaveCount(5);
-  await sheet(page).getByRole('button', {name: 'More categories'}).click();
+  await tap(sheet(page).getByRole('button', {name: 'More categories'}));
   await expect(window(page).getByRole('button', {name: 'Food & dining'})).toHaveCount(0);
-  await window(page).getByRole('button', {name: 'Travel'}).click();
+  await tap(window(page).getByRole('button', {name: 'Travel'}));
   const more = sheet(page).getByRole('button', {name: 'Travel, more categories'});
   await expect(more).toBeFocused();
   await expect(sheet(page).getByRole('radio', {checked: true})).toHaveCount(0);
@@ -245,10 +246,10 @@ test('without a connection an expense keeps its new merchant and its lines, is o
   await add(page).click();
   await expect(chosenAccount(page)).toHaveText('Bank · THB');
   await page.keyboard.type('20');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await merchant(page).click();
   await window(page).getByRole('textbox', {name: 'Merchant'}).fill(shop);
-  await window(page).getByRole('button', {name: `Add “${shop}”`}).click();
+  await tap(window(page).getByRole('button', {name: `Add “${shop}”`}));
   await sheet(page).getByLabel('Note', {exact: true}).fill('One\nTwo');
   await press(page, 'Save 20 THB');
   await done(page);
@@ -256,9 +257,9 @@ test('without a connection an expense keeps its new merchant and its lines, is o
   // It is known for the next one, before it was ever sent.
   await add(page).click();
   await merchant(page).click();
-  await window(page).getByRole('button', {name: shop}).click();
+  await tap(window(page).getByRole('button', {name: shop}));
   await press(page, 'Cancel');
-  await page.getByRole('button', {name: 'Discard Changes'}).click();
+  await tap(page.getByRole('button', {name: 'Discard Changes'}));
   await done(page);
   await line.back();
   await expect(status(page, '1 entry sent')).toBeVisible();
@@ -281,12 +282,11 @@ test('a second tap at once leaves the form as it opened: the amount can be typed
     await page.keyboard.type('20');
     await expect(sheet(page).getByLabel('Amount', {exact: true}), where).toHaveValue('20');
     await expect(sheet(page).getByRole('radio', {checked: true}), where).toHaveCount(0);
-    // The same place answers again once the moment is over.
-    await page.waitForTimeout(550);
-    await sheet(page).getByRole('radio').first().click();
+    // And the form answers once the moment is over.
+    await tap(sheet(page).getByRole('radio').first());
     await expect(sheet(page).getByRole('radio', {checked: true}), where).toHaveCount(1);
     await press(page, 'Cancel');
-    await page.getByRole('button', {name: 'Discard Changes'}).click();
+    await tap(page.getByRole('button', {name: 'Discard Changes'}));
     await done(page);
   }
 });

@@ -49,10 +49,11 @@ export async function signIn(page: Page, email: string) {
   await page.getByRole('button', {name: 'Sign in with Google'}).click();
 }
 export const test = base.extend<{person: Person; blocked: string[]}>({
-  /** What the browser blocked because of the published security policy (serve.ts). Anything left here fails the test. */
+  /** What the browser blocked because of the published security policy (serve.ts). Anything left here fails the test. And when it was last clicked, for `tap` in ledger.ts. */
   blocked: [async ({context}, use) => {
     const blocked: string[] = [];
     context.on('console', message => {if (/Content[- ]Security[- ]Policy/i.test(message.text())) blocked.push(message.text())});
+    await context.addInitScript(() => addEventListener('click', () => {(window as {lastClick?: number}).lastClick = performance.now()}, true));
     await use(blocked);
     expect(blocked).toEqual([]);
   }, {auto: true}],

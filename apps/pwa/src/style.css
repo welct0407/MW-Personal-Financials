@@ -428,9 +428,10 @@ a.summary:active { background: var(--fill-pressed) }
 /* ---------- Order of the categories ---------- */
 .sorting .row { flex-wrap: nowrap; padding-right: 4px }
 .topbar-actions .secondary-button { background: var(--bg-cell) }
-/* On a small phone the largest text leaves a title no room beside the buttons, and it is whole rather than large. */
+/* On a small phone the largest text leaves a title no room beside the buttons, and it is whole rather than large, also in a wide font. */
 @media (max-width:430px) {
-  .topbar:has(.topbar-actions > :is(.primary-button,.secondary-button)) :is(h1,.primary-button,.secondary-button) { font-size: min(var(--type-bar-title),18px) }
+  .topbar h1 { font-size: min(var(--type-bar-title),6.4vw) }
+  .topbar:has(.topbar-actions > :is(.primary-button,.secondary-button)) :is(h1,.primary-button,.secondary-button) { font-size: min(var(--type-bar-title),max(17px,5.3vw)) }
   .sheet-bar :is(h2,button) { font-size: min(var(--type-bar-title),20px) }
 }
 .handle { display: grid; flex: none; place-items: center; width: 48px; height: 44px; margin-block: -6px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--label-secondary); touch-action: none; cursor: grab }

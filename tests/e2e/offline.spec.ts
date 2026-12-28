@@ -1,6 +1,6 @@
 import type {Page, Route} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addTransfer, brokenAmounts, done, goTo, leaveOut, misfits, open, openWallet, press, row, sheet, status, title} from './ledger.ts';
+import {add, addTransfer, brokenAmounts, done, goTo, leaveOut, misfits, open, openWallet, press, row, sheet, status, tap, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, setSuper, signIn, test, unique} from './people.ts';
 import {month, monthName, seed} from './seed.ts';
 import {group, kept, pill, states, stored, today, waits, type Wire, wire} from './wire.ts';
@@ -31,9 +31,9 @@ type Kind = 'Expense' | 'Income';
 async function spend(page: Page, amount: string, note = '', kind: Kind = 'Expense') {
   await add(page, kind).click();
   await page.keyboard.type(amount);
-  await sheet(page).getByRole('radio', {name: kind === 'Income' ? 'Salary' : 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: kind === 'Income' ? 'Salary' : 'Food'}));
   if (note) await sheet(page).getByLabel('Note', {exact: true}).fill(note);
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
 }
 /**
  * What waits is an expense or income, and nothing may be lost, doubled or mixed up with either. `spend` enters one of the
@@ -163,7 +163,7 @@ test('nothing answers: after five seconds the form is there, an open form surviv
   await expect(sheet(page)).not.toContainText('Offline: saved');
   await expect(sheet(page).getByLabel('Amount', {exact: true})).toHaveValue('77');
   await expect(sheet(page).getByLabel('Note', {exact: true})).toHaveValue('Snack');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await press(page, 'Save 77 THB');
   await expect(status(page, 'Saved 77 THB')).toBeVisible();
   expect(await stored(person)).toEqual([`${today()} 7700 THB 7700 Snack`]);
@@ -181,7 +181,7 @@ test('abroad: three taps in the default currency with a kept rate, and a guess w
   await page.reload();
   await add(page).click();
   await page.keyboard.type('1200');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await expect(sheet(page).getByLabel('Charged to Bank')).toHaveValue('282');
   await expect(sheet(page).getByRole('switch', {name: 'Estimate'})).toBeChecked();
   await press(page, `Save 1,200 ${yen}`);
@@ -197,7 +197,7 @@ test('abroad: three taps in the default currency with a kept rate, and a guess w
   await expect(sheet(page).locator('[type=submit]')).toBeDisabled();
   await sheet(page).getByLabel('Charged to Bank').pressSequentially('900');
   await expect(sheet(page).getByRole('switch', {name: 'Estimate'})).toBeChecked();
-  await sheet(page).getByRole('radio', {name: 'Transport'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Transport'}));
   await press(page, `Save 40 ${other}`);
   await done(page);
   await line.back();
@@ -348,9 +348,9 @@ for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: an entry tha
   // Changed in the other tab meanwhile.
   await waits(second, 'Open').getByRole('button').click();
   await sheet(second).getByLabel('Note', {exact: true}).fill('Open elsewhere');
-  await sheet(second).locator('[type=submit]').click();
+  await tap(sheet(second).locator('[type=submit]'));
   await done(second);
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
   await expect(sheet(page).getByRole('alert')).toContainText('Changed on another device.');
   await expect(sheet(page).getByLabel('Note', {exact: true})).toHaveValue('Mine');
   await press(page, 'Load Latest');
@@ -362,12 +362,12 @@ for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: an entry tha
   await theirs.back();
   await expect.poll(() => states(page)).toEqual(['maybe']);
   await sheet(page).getByLabel('Note', {exact: true}).fill('Too late');
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
   await expect(sheet(page).getByRole('alert')).toHaveText('Checking if this was sent. It cannot be changed yet.');
   await expect(sheet(page).getByLabel('Note', {exact: true})).toHaveValue('Too late');
   slow.resolve();
   await expect.poll(() => states(page)).toEqual([]);
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
   await done(page);
   await expect(status(page, 'Already sent. Open it in Transactions to change it.')).toBeVisible();
   expect(await stored(person)).toEqual([is(12_000, 'Rest'), is(12_000, 'Open', 'Open elsewhere')]);
@@ -464,7 +464,6 @@ test.describe('signing out', () => {
     // A double tap answers only the question that was read, not the new one in the same place.
     await sheet(page).getByRole('button', {name: 'Delete and Sign Out'}).dblclick();
     await expect(sheet(page)).toContainText('3 entries are waiting');
-    await page.waitForTimeout(550);
     expect(await states(page)).toHaveLength(3);
     await press(page, 'Delete and Sign Out');
     await expect(page.getByRole('navigation')).toHaveCount(0);
@@ -641,7 +640,7 @@ test('the connection goes while forms are open: figures stay with their time, no
   await expect(sheet(page)).toContainText('You’re offline. Keep this open and save when you are online.');
   await expect(budget).toHaveValue('6,000');
   // The try does no harm.
-  await sheet(page).getByRole('button', {name: 'Save', exact: true}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Save', exact: true}));
   await expect(sheet(page).getByRole('alert')).toContainText('No reply');
   await line.back();
   await expect(sheet(page)).not.toContainText('You’re offline.');
@@ -657,7 +656,7 @@ test('the connection goes while forms are open: figures stay with their time, no
   await expect(sheet(page)).not.toContainText('Offline: saved');
   await expect(sheet(page).getByLabel('Amount Sent')).toHaveValue('20');
   await press(page, 'Cancel');
-  await page.getByRole('button', {name: 'Discard Changes'}).click();
+  await tap(page.getByRole('button', {name: 'Discard Changes'}));
   await done(page);
   // Another one is not begun.
   const transfer = page.getByRole('button', {name: 'Transfer', exact: true});
@@ -677,7 +676,7 @@ test('the connection goes while forms are open: figures stay with their time, no
   await line.lose();
   await expect(sheet(page).getByText('Offline: saved on this device, sent when you are online.')).toBeVisible();
   await expect(sheet(page)).not.toContainText('You’re offline.');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await press(page, 'Save 30 THB');
   await expect(status(page, `30 THB ${SAVED_HERE}`)).toBeVisible();
   await expect(from).toHaveCount(1);
@@ -713,7 +712,7 @@ test('what came of sending waits until the form in front of it has closed', asyn
   await done(page);
   await add(page).click();
   await page.keyboard.type('30');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await line.back();
   await expect.poll(() => stored(person)).toHaveLength(1);
   await expect(group(page)).toHaveCount(0);
@@ -730,7 +729,7 @@ test('what came of sending waits until the form in front of it has closed', asyn
   await done(page);
   await add(page).click();
   await page.keyboard.type('30');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await line.back();
   await expect.poll(() => states(page)).toEqual(['refused']);
   await expect(page.getByText('1 entry was not accepted')).toHaveCount(0);
@@ -760,7 +759,7 @@ test('it also waits for the forms of categories, rates and estimates', async ({p
     await expect.poll(async () => (await stored(person)).length).toBe(turn + 2);
     await expect.poll(() => states(page)).toEqual([]);
     await expect(page.getByText('1 entry sent')).toHaveCount(0);
-    await sheet(page).getByRole('button', {name: 'Cancel'}).click();
+    await tap(sheet(page).getByRole('button', {name: 'Cancel'}));
     await done(page);
     await expect(sent).toBeVisible();
   }
@@ -877,7 +876,7 @@ test('Back asks before it closes a changed form, whatever form it is, and just g
       await expect(discard).toBeVisible();
       expect([await here(), await page.evaluate(() => history.length)]).toEqual([address, entries]);
       await expect(box(label)).toHaveValue(typed);
-      await page.getByRole('button', {name: answer}).click();
+      await tap(page.getByRole('button', {name: answer}));
       await expect(discard).toHaveCount(0);
     }
     await done(page);
@@ -909,7 +908,7 @@ test('a form that has just been saved does not hold up the next step, however so
     history.pushState(null, '', '#accounts');
     dispatchEvent(new HashChangeEvent('hashchange', {oldURL}));
   }).observe(document.body, {childList: true, subtree: true}));
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
   await expect(title(page)).toHaveText('Accounts');
   expect(await page.evaluate(() => location.hash)).toBe('#accounts');
 });
@@ -922,7 +921,7 @@ for (const [language, scheme] of [['en', 'light'], ['th', 'dark']] as const) tes
   const waitsOne = async (note: string) => {
     await page.getByRole('button', {name: say('Add Expense', 'เพิ่มรายจ่าย')}).first().click();
     await page.keyboard.type('1234567');
-    await sheet(page).getByRole('radio').nth(3).click();
+    await tap(sheet(page).getByRole('radio').nth(3));
     await sheet(page).getByRole('textbox', {name: say('Note', 'บันทึกช่วยจำ'), exact: true}).fill(note);
   };
   const check = async (what: string) => {
@@ -937,13 +936,13 @@ for (const [language, scheme] of [['en', 'light'], ['th', 'dark']] as const) tes
   };
   await waitsOne('A long note that needs more than one line');
   await check('the form');
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
   await done(page);
   await waitsOne('Refused');
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
   await done(page);
   await waitsOne('Third');
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
   await done(page);
   // One in each state.
   line.command = async (route, _, turn) => turn === 1 ? route.fulfill({status: 400, json: {code: 'invalid_request', field: 'occurredOn', requestId: 'x'}, headers: {'access-control-allow-origin': '*'}}) : route.abort('connectionreset');

@@ -1,12 +1,12 @@
 import {API_ORIGIN} from './addresses.ts';
 import {connectOwner} from '../db/connections.ts';
-import {goTo} from './ledger.ts';
+import {goTo, press, tap} from './ledger.ts';
 import {addPerson, expect, signIn, test, unique} from './people.ts';
 import type {Page} from '@playwright/test';
 
 const title = (page: Page) => page.getByRole('heading', {level: 1});
 const sheet = (page: Page) => page.getByRole('dialog');
-const save = (page: Page) => sheet(page).getByRole('button', {name: 'Save', exact: true}).click();
+const save = (page: Page) => press(page, 'Save');
 const row = (page: Page, name: string) => page.getByRole('listitem').filter({hasText: name});
 async function open(page: Page, email: string, screen = '') {
   await page.goto(`/#${screen}`);
@@ -59,7 +59,7 @@ test('accounts, categories and settings are kept', async ({page, person}) => {
   // Archive, undo, archive again and restore from the archived list.
   for (const back of ['Undo', 'Restore']) {
     await edit(page, purse);
-    await sheet(page).getByRole('button', {name: 'Archive Account'}).click();
+    await tap(sheet(page).getByRole('button', {name: 'Archive Account'}));
     await expect(page.getByRole('status').filter({hasText: 'Account archived'})).toBeVisible();
     await expect(row(page, purse)).toHaveCount(0);
     if (back === 'Restore') {
@@ -121,7 +121,7 @@ test('the archived notice is in view after archiving from the end of a long list
     // Long enough to scroll, however many accounts other tests have made.
     await page.addStyleTag({content: '.group { margin-top: 700px }'});
     await edit(page, name);
-    await sheet(page).getByRole('button', {name: 'Archive Account'}).click();
+    await tap(sheet(page).getByRole('button', {name: 'Archive Account'}));
     const undo = page.getByRole('button', {name: 'Undo'});
     await expect(undo).toBeInViewport({ratio: 1});
     // Not under the top bar.
@@ -149,7 +149,7 @@ test('nothing personal stays on the device, and signing out clears the screen', 
   await goTo(page, 'Settings');
   await page.getByRole('button', {name: 'Sign Out'}).click();
   await expect(sheet(page).getByRole('button', {name: 'Cancel'})).toBeFocused();
-  await sheet(page).getByRole('button', {name: 'Sign Out'}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Sign Out'}));
   await expect(page.getByRole('button', {name: 'Sign in with Google'})).toBeVisible();
   await expect(page.locator('body')).not.toContainText(person.name);
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
@@ -165,10 +165,10 @@ test('a changed form asks before it is left', async ({page, person}) => {
   await add.click();
   await form.getByLabel('Name', {exact: true}).fill('Half');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', {name: 'Keep Editing'}).click();
+  await tap(page.getByRole('button', {name: 'Keep Editing'}));
   await expect(form.getByLabel('Name', {exact: true})).toHaveValue('Half');
-  await form.getByRole('button', {name: 'Cancel'}).click();
-  await page.getByRole('button', {name: 'Discard Changes'}).click();
+  await tap(form.getByRole('button', {name: 'Cancel'}));
+  await tap(page.getByRole('button', {name: 'Discard Changes'}));
   await expect(page.locator('dialog')).toHaveCount(0);
 });
 
@@ -190,7 +190,7 @@ test.describe('by touch', () => {
     await expect(form).toBeVisible();
     await form.getByLabel('Name', {exact: true}).fill('Half');
     await swipe(500);
-    await page.getByRole('button', {name: 'Keep Editing'}).click();
+    await tap(page.getByRole('button', {name: 'Keep Editing'}));
     await form.getByLabel('Name', {exact: true}).fill('');
     await swipe(500);
     await expect(page.locator('dialog')).toHaveCount(0);
@@ -216,7 +216,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     await expect(sheet(page).getByRole('alert')).toContainText('No reply');
     await expect(sheet(page).getByRole('button', {name: 'Try Again'})).toBeFocused();
     await expect(sheet(page).getByRole('button', {name: 'Save', exact: true})).toBeDisabled();
-    await sheet(page).getByRole('button', {name: 'Try Again'}).click();
+    await tap(sheet(page).getByRole('button', {name: 'Try Again'}));
     await expect(sheet(page)).toHaveCount(0);
     await expect(row(page, name)).toBeVisible();
     expect(sent).toHaveLength(2);
@@ -231,7 +231,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     await addButton(page).click();
     await sheet(page).getByLabel('Name', {exact: true}).fill(name);
     await save(page);
-    await sheet(page).getByRole('button', {name: 'Cancel'}).click();
+    await tap(sheet(page).getByRole('button', {name: 'Cancel'}));
     await expect(row(page, name)).toBeVisible();
   });
 
@@ -252,7 +252,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     await save(page);
     await expect(sheet(page).getByRole('alert')).toContainText('Changed on another device.');
     await expect(field).toHaveValue(mine);
-    await sheet(page).getByRole('button', {name: 'Load Latest'}).click();
+    await tap(sheet(page).getByRole('button', {name: 'Load Latest'}));
     await expect(field).toHaveValue(theirs);
     await field.fill(mine);
     await save(page);
@@ -412,7 +412,7 @@ for (const language of ['en', 'th'] as const) {
     await page.getByRole('main').getByRole('button').click();
     await page.locator('dialog input').first().fill(name);
     await small('sheet');
-    await page.locator('dialog [type=submit]').click();
+    await tap(page.locator('dialog [type=submit]'));
     await expect(page.locator('dialog')).toHaveCount(0);
     await small('accounts');
     await page.locator('.adder').first().click();

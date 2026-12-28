@@ -1,6 +1,6 @@
 import type {Page, Request} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addTransfer, balance, done, goTo, open, openWallet, other, press, row, sheet, status, title} from './ledger.ts';
+import {add, addTransfer, balance, done, goTo, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, command, expect, type Person, setSuper, test} from './people.ts';
 import {kept, pill, today, waits, wire} from './wire.ts';
 import {month, seed} from './seed.ts';
@@ -98,7 +98,7 @@ test('read only: every screen of the other person is there, nothing can be chang
   await done(page);
   await expect(row(page, 'Noodles').getByRole('button')).toBeFocused();
   await row(page, 'Noodles').getByRole('button').click();
-  await sheet(page).getByRole('button', {name: 'Exit'}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Exit'}));
   await done(page);
   await home(page);
   await expect(strip(page)).toHaveCount(0);
@@ -194,7 +194,7 @@ test('an own form that is open asks first, and what was typed in it is saved for
   // The way back into the other app is an address of its own, and Back would be the way there.
   await page.evaluate(() => {location.hash = '#view/overview'});
   await expect(page.getByRole('button', {name: 'Discard Changes'})).toBeVisible();
-  await page.getByRole('button', {name: 'Discard Changes'}).click();
+  await tap(page.getByRole('button', {name: 'Discard Changes'}));
   await done(page);
   await openWallet(page, sam);
   await leave(page);
@@ -211,9 +211,9 @@ for (const control of [false, true]) test(`${control ? 'full control' : 'read on
   line.command = route => route.abort('connectionreset');
   await add(page).click();
   await page.keyboard.type('120');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await sheet(page).getByLabel('Note', {exact: true}).fill('Mine only');
-  await sheet(page).locator('[type=submit]').click();
+  await tap(sheet(page).locator('[type=submit]'));
   await done(page);
   await expect(waits(page, 'Mine only')).toBeVisible();
   await openWallet(page, sam, control);
@@ -274,7 +274,7 @@ test('full control: what is added, changed and deleted is the other person’s, 
   await expect(sheet(page).locator('.choices label').first()).toHaveText('Travel');
   await expect(sheet(page)).not.toContainText('Own bank');
   await page.keyboard.type('250');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await sheet(page).getByLabel('Note', {exact: true}).fill('Added');
   await press(page, `Save 250 THB for ${sam.name}`);
   await done(page);
@@ -329,7 +329,7 @@ test('full control: a transfer leaves their account, also to one’s own, and th
   // The last one used comes first; the default is what is chosen.
   await expect(sheet(page).getByRole('combobox', {name: 'From'}).getByRole('option')).toHaveText(['Purse · THB', 'Jar · THB']);
   await expect(sheet(page).getByRole('combobox', {name: 'From'}).locator('option:checked')).toHaveText('Jar · THB');
-  await sheet(page).getByRole('radio', {name: alex.name}).click();
+  await tap(sheet(page).getByRole('radio', {name: alex.name}));
   await sheet(page).getByLabel('To Account').selectOption({label: 'Own cash · THB · Bank'});
   await sheet(page).getByLabel('Amount Sent').fill('40');
   await press(page, `Save 40 THB for ${sam.name}`);
@@ -376,14 +376,14 @@ test('full control needs a connection: no form opens, an open one says so and st
   const device = await kept(page);
   await add(page).click();
   await page.keyboard.type('250');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await line.lose();
   await expect(sheet(page)).toContainText(`You’re offline. Nothing can be saved for ${sam.name}.`);
   await expect(sheet(page).locator('[type=submit]')).toBeDisabled();
   await expect(sheet(page).getByLabel('Amount', {exact: true})).toHaveValue('250');
   expect([(await kept(page)).waiting, (await kept(page)).form]).toEqual([device.waiting, device.form]);
   await press(page, 'Cancel');
-  await page.getByRole('button', {name: 'Discard Changes'}).click();
+  await tap(page.getByRole('button', {name: 'Discard Changes'}));
   await done(page);
   await add(page, 'Income').click();
   await expect(page.getByRole('main').getByRole('status').filter({hasText: `You’re offline. Nothing can be saved for ${sam.name}.`})).toBeVisible();
@@ -398,14 +398,14 @@ for (const lost of [false, true]) test(`full control: the role goes while a form
   await expect(page.getByRole('main')).toContainText('2,670 THB');
   await add(page).click();
   await page.keyboard.type('250');
-  await sheet(page).getByRole('radio', {name: 'Food'}).click();
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   if (lost) {
     await page.route('**/api/commands?for=*', async route => {await route.fetch(); await route.abort('connectionreset')}, {times: 1});
-    await sheet(page).locator('[type=submit]').click();
+    await tap(sheet(page).locator('[type=submit]'));
     await expect(sheet(page).getByRole('alert')).toContainText('No reply');
   }
   await setSuper(alex, false);
-  await sheet(page).getByRole('button', {name: lost ? 'Try Again' : /^Save/}).click();
+  await tap(sheet(page).getByRole('button', {name: lost ? 'Try Again' : /^Save/}));
   const said = lost ? `This may have been saved. Check ${sam.name}’s transactions.` : `Not saved. You can no longer open ${sam.name}’s wallet.`;
   await expect(sheet(page).getByRole('alert')).toHaveText(said);
   // Nothing more can be done with it but to close it.

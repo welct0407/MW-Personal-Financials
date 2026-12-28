@@ -1,5 +1,5 @@
 import type {Page} from '@playwright/test';
-import {add, open, other, sheet, status} from './ledger.ts';
+import {add, open, other, sheet, status, tap} from './ledger.ts';
 import {addPerson, expect, test} from './people.ts';
 import {seed} from './seed.ts';
 import {wire} from './wire.ts';
@@ -72,21 +72,21 @@ test('with the keyboard and with the choices of a tap a row moves one step or to
   await top(page, ['Groceries', 'Food & dining', 'Transport']);
   await page.keyboard.press('Enter');
   await expect(sheet(page).getByRole('button')).toHaveText(['Move Down', 'Move to Bottom', 'Cancel']);
-  await sheet(page).getByRole('button', {name: 'Move Down'}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Move Down'}));
   await top(page, ['Food & dining', 'Groceries', 'Transport']);
   await expect(handle(page, 'Groceries')).toBeFocused();
   await handle(page, 'Housing').click();
-  await sheet(page).getByRole('button', {name: 'Move to Top'}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Move to Top'}));
   await top(page, ['Housing', 'Food & dining', 'Groceries', 'Transport']);
   await handle(page, 'Housing').click();
-  await sheet(page).getByRole('button', {name: 'Move to Bottom'}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Move to Bottom'}));
   await top(page, ['Food & dining', 'Groceries', 'Transport']);
   await expect(names(page).last()).toHaveText('Housing');
   // Income is sorted for itself.
   await page.getByRole('radio', {name: 'Income'}).click();
   await expect(names(page).first()).toHaveText('Salary');
   await page.getByRole('button', {name: 'Move Salary'}).click();
-  await sheet(page).getByRole('button', {name: 'Move to Bottom'}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Move to Bottom'}));
   await expect(names(page).last()).toHaveText('Salary');
   await page.reload();
   await top(page, ['Food & dining', 'Groceries', 'Transport']);
@@ -99,7 +99,7 @@ test('an order that got no answer stays as it is seen, says so, and is sent agai
   line.command = async (route, _, turn) => {if (turn > 1) return route.fallback(); await route.fetch(); return route.abort('connectionreset')};
   await sort(page);
   await handle(page, 'Groceries').click();
-  await sheet(page).getByRole('button', {name: 'Move to Top'}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Move to Top'}));
   const notice = status(page, 'Order not saved.');
   await expect(notice).toBeVisible();
   await top(page, ['Groceries', 'Food & dining']);

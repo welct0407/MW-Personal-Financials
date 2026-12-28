@@ -56,15 +56,23 @@ Make the daily entry shorter (default account, five categories and a window for 
 
 | Command | Result |
 | --- | --- |
-| `npm run check`, `npm run build:prod` | Passed on the final tree, 134 unit tests |
-| `npm run test:db` | 124 passed on the final tree. The API tests of B5 also pass on V5 |
-| Browser tests, local | Chromium 170 passed. WebKit iPhone 161 passed, 8 skipped by design, with one test repeated (below). WebKit iPad: complete before the last fixes, then only what had failed; the final code runs on GitHub |
+| `npm run check` | Passed on the final tree, 135 unit tests. `build:prod` passed on 2ba832f |
+| `npm run test:db` | 124 passed on 2ba832f; no server or database file changed after it. The API tests of B5 also pass on V5 |
+| Browser tests, local | Chromium 170 passed on the final tree. WebKit: complete before the last fix (addresses, below), then only what had failed; GitHub runs the final code |
 | B5 website on the B6 server; update from B5 with a waiting expense | 122 passed; the expense is kept and sent once |
 | `npm audit` | 0 vulnerabilities |
 | Independent review (Chase) | Server: no defects. Website: random walks with cut connections, 205 saves in full control, no wrong owner or actor, no doubles, nothing of the other person on the device. Two points, both fixed (focus lost on a double tap; a test that depended on others) |
 | Design review (Echo) | Nothing that had to be fixed first; ten smaller points, all settled |
-| GitHub run | To be filled in |
+| GitHub run 52170551771 on 2ba832f | Failed: 649 passed, 7 failed, 24 skipped, from the three causes under "After the first GitHub run" |
+| GitHub run on the final code | To be filled in |
 | DEV release (V5, API, website) | To be filled in |
+
+## After the first GitHub run
+
+- **Titles at the largest text, 320 px:** GitHub's font is wider, and "Categories" was cut beside its button. Bar titles now follow the width of a small phone.
+- **Scrolling at the edge while sorting:** it moved a fixed distance per drawn picture, so it was slow on a slow screen. It now goes by time, 840 px a second at the edge.
+- **A test pressed Cancel within the half second in which the app ignores a double tap.** All tests that press in a sheet now wait for that moment, through one helper.
+- **Found on the way:** a wrong address opened again before the app had heard of its correction stayed in the address bar. It is now corrected every time.
 
 ## Not run
 
@@ -74,6 +82,7 @@ Make the daily entry shorter (default account, five categories and a window for 
 ## Known
 
 - The browser test "the app is closed after a request arrived and before its answer" can fail in WebKit under heavy load (4 of 260 runs). In those runs the test browser had lost all storage of the page, `localStorage` and IndexedDB together; the app had not signed out. Why is not known. The test is not weakened.
+- WebKit once answered a reload in `forms.spec.ts` with "internal error", and twice in 84 repeats; 0 in 170 since the test waits for the screen first. The cause is not known.
 - At 320 px in WebKit the thin line between Merchant and Account can be missing. To be looked at on a real iPhone.
 
 ## Recovery

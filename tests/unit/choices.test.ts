@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {inOrder, matching, NO_ORDER, oftenUsed, sameName, splits, startAccount, withTyped} from '../../apps/pwa/src/choices.ts';
 import type {Merchant} from '../../apps/pwa/src/records.ts';
-import {moved, placeAt, type Rows, shifts} from '../../apps/pwa/src/sorting.ts';
+import {moved, placeAt, type Rows, scrolledTo, shifts} from '../../apps/pwa/src/sorting.ts';
 
 const category = (categoryId: string, sortOrder: number, kind: 'expense' | 'income' = 'expense') => ({categoryId, kind, sortOrder}), byId = (a: {categoryId: string}, b: {categoryId: string}) => a.categoryId.localeCompare(b.categoryId);
 const ids = (list: {categoryId: string}[]) => list.map(({categoryId}) => categoryId).join('');
@@ -43,4 +43,17 @@ test('while a row is dragged the others make room, and the line stays under the 
   // The taller fifth goes below the line and the next row, which comes up above the line.
   assert.deepEqual([far.get('a'), far.get('e'), far.get('f'), far.get('g'), line], [0, 60, -80, 0, -20]);
   assert.deepEqual([-500, -61, -59, 0, 25, 41, 900].map(by => placeAt(rows, 'c', by)), [0, 0, 1, 2, 3, 3, 6]);
+});
+test('a list that goes on by itself is as fast on a slow screen as on a quick one, and never jumps', () => {
+  // As in a browser that keeps whole pixels only.
+  const after = (steps: number, near: number) => {
+    let going: ReturnType<typeof scrolledTo> | null = null, place = 2_000;
+    for (let step = 0; step <= steps; step++) {going = scrolledTo(going, {at: 5_000 + step * 1_000 / steps, place}, near); place = Math.trunc(going.place)}
+    return place - 2_000;
+  };
+  for (const steps of [7, 60, 120]) for (const [near, far] of [[1, 840], [-1, -840], [.5, 420], [.02, 16.8]]) assert.ok(Math.abs(after(steps, near) - far) <= 1, `${steps} steps, ${near}: ${after(steps, near)}`);
+  // The first step has no time before it, one after a standstill counts as a short one, and a list moved otherwise goes on from there.
+  assert.deepEqual(scrolledTo(null, {at: 9_000, place: 40}, 1), {at: 9_000, place: 40});
+  assert.deepEqual(scrolledTo({at: 1_000, place: 40.5}, {at: 9_000, place: 40}, 1), {at: 9_000, place: 166.5});
+  assert.deepEqual(scrolledTo({at: 1_000, place: 90.5}, {at: 1_100, place: 40}, 1), {at: 1_100, place: 124});
 });

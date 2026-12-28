@@ -54,7 +54,8 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   // An account that is archived, or is not one's own, has no screen. Nor has a month too far away, or a category that is not there.
   // Without a load it is not known whether it is there.
   const missing = stored ? null : place.id === 'account' && !account ? to('accounts') : (place.id === 'budget' && !category) || (place.month !== undefined && place.month !== month) ? to('budgets') : null;
-  useEffect(() => {if (missing) mustGo(missing)}, [missing]);
+  // Asked again with every change of the address: the next wrong one can come before the last change was heard of.
+  useEffect(() => {if (missing && place.hash !== missing) mustGo(missing)}, [missing, place]);
   const here = missing ? placeFromHash(missing, place.tab) : place, {id} = here, screen = screens[id], sorting = sortingHere && id === 'categories' && !offline, at = account?.accountId ?? category?.categoryId ?? id;
   const shown = account?.name ?? (category && categoryName(category, spoken)) ?? (id === 'manage' && managing ? say('theirAccounts', {name: managing.displayName}) : t(...screen.label)), named = account || category ? t(...screen.label) : shown;
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when another screen opens

@@ -2,13 +2,13 @@ import {type CSSProperties, Fragment, type KeyboardEvent, type PointerEvent, typ
 import {CHIPS, splits} from './choices.ts';
 import {ChoiceSheet} from './dialogs.tsx';
 import {Icon} from './Icon.tsx';
-import {moved, placeAt, type Rows, shifts} from './sorting.ts';
+import {moved, placeAt, type Rows, scrolledTo, shifts} from './sorting.ts';
 import {useSay} from './wording.ts';
 
 /** From here on a finger on the handle drags; before that it is a tap. */
-const DRAG_AFTER = 4, NEAR_EDGE = 56, FASTEST = 14;
+const DRAG_AFTER = 4, NEAR_EDGE = 56;
 type Drag = {id: string; rows: Rows; /** How far the row is from where it stood. */ by: number; to: number};
-type Held = {id: string; rows: Rows; pointer: number; start: number; y: number; scroller: Element; scrolled: number; frame: number; dragging: boolean};
+type Held = {id: string; rows: Rows; pointer: number; start: number; y: number; scroller: Element; scrolled: number; frame: number; /** Where the list went by itself, and when. */ going: {at: number; place: number} | null; dragging: boolean};
 
 /** What scrolls: the screen beside a sidebar, else the page. And what of it can be seen, between the bars. */
 function pageOf(list: Element) {
@@ -41,22 +41,20 @@ export function SortList({items, line, sort}: {items: readonly Item[]; line: str
     setDrag({id: now.id, rows: now.rows, by, to: placeAt(now.rows, now.id, by)});
   };
   /** Near an edge the page goes on by itself, the faster the nearer. */
-  const scroll = () => {
+  const scroll = (at: number) => {
     const now = held.current;
     if (!now?.dragging || !list.current) return;
-    const {top, bottom} = pageOf(list.current), over = now.y < top + NEAR_EDGE ? now.y - top - NEAR_EDGE : Math.max(0, now.y - bottom + NEAR_EDGE);
-    if (over) {
-      const before = now.scroller.scrollTop;
-      now.scroller.scrollTop += Math.max(-1, Math.min(1, over / NEAR_EDGE)) * FASTEST;
-      if (now.scroller.scrollTop !== before) follow();
-    }
+    const {top, bottom} = pageOf(list.current), over = now.y < top + NEAR_EDGE ? now.y - top - NEAR_EDGE : Math.max(0, now.y - bottom + NEAR_EDGE), before = now.scroller.scrollTop;
+    now.going = over ? scrolledTo(now.going, {at, place: before}, Math.max(-1, Math.min(1, over / NEAR_EDGE))) : null;
+    if (now.going) now.scroller.scrollTop = now.going.place;
+    if (now.scroller.scrollTop !== before) follow();
     now.frame = requestAnimationFrame(scroll);
   };
   const begin = (id: string) => ({button, pointerId, clientY, currentTarget, isPrimary}: PointerEvent<HTMLButtonElement>) => {
     if (button || !isPrimary || held.current || !list.current) return;
     currentTarget.setPointerCapture(pointerId);
     const {scroller} = pageOf(list.current), heights = [...list.current.querySelectorAll<HTMLElement>(':scope > .sortable')].map(row => row.getBoundingClientRect().height);
-    held.current = {id, rows: {ids, heights, line: list.current.querySelector(':scope > .split')?.getBoundingClientRect().height ?? 0}, pointer: pointerId, start: clientY, y: clientY, scroller, scrolled: scroller.scrollTop, frame: 0, dragging: false};
+    held.current = {id, rows: {ids, heights, line: list.current.querySelector(':scope > .split')?.getBoundingClientRect().height ?? 0}, pointer: pointerId, start: clientY, y: clientY, scroller, scrolled: scroller.scrollTop, frame: 0, going: null, dragging: false};
   };
   const move = ({pointerId, clientY}: PointerEvent) => {
     const now = held.current;

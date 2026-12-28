@@ -1,5 +1,5 @@
 // Steps that the tests on accounts, transactions and rates share.
-import type {Page} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
 import {expect, type Person, signIn, test} from './people.ts';
 
 export const title = (page: Page) => page.getByRole('heading', {level: 1});
@@ -31,19 +31,15 @@ export async function openWallet(page: Page, {userId}: Person, control = false) 
   // Beside a wide screen the row is in Settings.
   await page.evaluate(to => {location.hash = to}, wide(page) ? 'settings' : 'more');
   await way.click();
-  // The choice can be where the row was. So soon after the first tap it counts as a double tap, and does nothing.
-  await expect(async () => {
-    const choice = sheet(page).getByRole('button').nth(control ? 1 : 0);
-    if (await choice.count()) await choice.click();
-    await expect(page.locator('.view-strip')).toBeVisible({timeout: 1_000});
-  }).toPass();
+  await tap(sheet(page).getByRole('button').nth(control ? 1 : 0));
+  await expect(page.locator('.view-strip')).toBeVisible();
 }
 /** Chooses a category on the form, or behind its More. */
 export async function choose(page: Page, category: string) {
   const here = sheet(page).getByRole('radio', {name: category});
   if (await here.count()) return here.click();
-  await sheet(page).getByRole('button', {name: /^More/}).click();
-  await sheet(page).last().getByRole('button', {name: category}).click();
+  await tap(sheet(page).getByRole('button', {name: /^More/}));
+  await tap(sheet(page).last().getByRole('button', {name: category}));
 }
 
 /**
@@ -75,10 +71,18 @@ export async function addAccount(page: Page, name: string, {type = 'Bank', curre
   await sheet(page).getByLabel('Type').selectOption(type);
   await sheet(page).getByRole('combobox', {name: 'Currency'}).selectOption(currency);
   if (opening) await sheet(page).getByLabel('Opening Balance').pressSequentially(opening);
-  await sheet(page).getByRole('button', {name: 'Save', exact: true}).click();
+  await tap(sheet(page).getByRole('button', {name: 'Save', exact: true}));
   await done(page);
 }
-export const press = (page: Page, name: string) => sheet(page).getByRole('button', {name, exact: true}).click();
+/**
+ * Clicks in a sheet as a person does who has read it. What is clicked within half a second of the click that opened a sheet,
+ * and close to it, is the end of a double tap to the app, which ignores it (useModal in dialogs.tsx).
+ */
+export async function tap(what: Locator) {
+  await what.evaluate(() => new Promise(done => {const now = performance.now(); setTimeout(done, Math.min(550, ((window as {lastClick?: number}).lastClick ?? now) + 550 - now))}));
+  await what.click();
+}
+export const press = (page: Page, name: string) => tap(sheet(page).getByRole('button', {name, exact: true}));
 /** Nothing can be saved or deleted any more, and the keyboard is still in the sheet. */
 export async function onlyCancel(page: Page) {
   await expect(sheet(page).getByRole('button', {name: /^Save|^Delete/})).toHaveCount(0);

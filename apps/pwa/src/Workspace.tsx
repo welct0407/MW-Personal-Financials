@@ -57,7 +57,7 @@ export function Workspace({call, update}: {call: Call; update: ReactNode}) {
   }, []);
   // With a sidebar there is no More: everything in it stands there.
   const instead = place.view && !opened ? home : place.id === 'manage' && !managing ? '#settings' : wide && place.id === 'more' ? addressIn(place.view)('overview') : null;
-  useEffect(() => {if (instead) mustGo(instead)}, [instead]);
+  useEffect(() => {if (instead && place.hash !== instead) mustGo(instead)}, [instead, place]);
 
   /** Takes everything of the other person away at once, says why, and looks at what is still allowed. */
   const end = (word: 'walletEnded' | 'saveUnknown' | 'manageEnded', person: Person) => {
