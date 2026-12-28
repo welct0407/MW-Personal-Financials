@@ -158,16 +158,16 @@ const accounts: Account[] = [
   {accountId: 'a3', name: 'Theirs', accountType: 'bank', ownerUserId: 'u2', currency: 'THB', archivedAt: null, version: 1}];
 const category = (categoryId: string, more: Partial<Category> = {}): Category => ({categoryId, kind: 'expense', nameEn: categoryId, nameTh: null, sortOrder: 1, icon: 'food', archivedAt: null, version: 9, recentCount: 2, ...more});
 const categories = [category('Food'), category('Gone', {archivedAt: '2026-12-01T00:00:00Z'}), category('Salary', {kind: 'income'})];
-const rate: Rate = {rateId: 'rate-1', currency: 'JPY', rateOn: '2026-12-20', currencyAmount: 1_000, bahtAmount: 23_500, removedAt: null, version: 1};
+const rate: Rate = {rateId: 'rate-1', currency: 'JPY', rateOn: '2026-12-20', currencyAmount: 1_000, bahtAmount: 23_500, source: null, removedAt: null, version: 1};
 const currencies = [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย', extra: 'x'}];
-const source = {user, accounts, categories, currencies, rates: [rate, {...rate, rateId: 'rate-2', rateOn: '2026-12-01', removedAt: '2026-12-02T00:00:00Z'}], netWorth: {total: 99_999, rateOn: null, withoutRate: []}, people: [{userId: 'u2', displayName: 'Sam', canView: true}], estimateCount: 66_666};
+const source = {user, accounts, categories, currencies, rates: [rate, {...rate, rateId: 'rate-3', rateOn: '2026-12-18', source: 'bot' as const}, {...rate, rateId: 'rate-2', rateOn: '2026-12-01', removedAt: '2026-12-02T00:00:00Z'}], netWorth: {total: 99_999, rateOn: null, withoutRate: []}, people: [{userId: 'u2', displayName: 'Sam', canView: true}], estimateCount: 66_666};
 test('the form data has exactly what the form needs, whatever else is known', () => {
   assert.deepEqual(formRecord('alex', source, null, '2026-12-24T12:00:00Z'), {
     uid: 'alex', schema: 1, savedAt: '2026-12-24T12:00:00Z', person: {userId: 'u1', defaultCurrency: 'JPY', language: 'en'},
     accounts: [{accountId: 'a1', name: 'Card', accountType: 'card', currency: 'THB', lastUsedAt: '2026-12-24T10:00:00Z'}],
     categories: [{categoryId: 'Food', nameEn: 'Food', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2}],
     currencies: [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย'}],
-    rates: [{currency: 'JPY', rateOn: '2026-12-20', currencyAmount: 1_000, bahtAmount: 23_500}], pairs: [], defaultAccountId: null, incomeCategories: [{categoryId: 'Salary', nameEn: 'Salary', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2}]});
+    rates: [{currency: 'JPY', rateOn: '2026-12-20', currencyAmount: 1_000, bahtAmount: 23_500}, {currency: 'JPY', rateOn: '2026-12-18', currencyAmount: 1_000, bahtAmount: 23_500, source: 'bot'}], pairs: [], defaultAccountId: null, incomeCategories: [{categoryId: 'Salary', nameEn: 'Salary', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2}]});
 });
 const pair = (from: string, to: string, occurredOn: string, more: Partial<Pair> = {}): Pair => ({from, to, fromAmount: 1_000, toAmount: 23_000, occurredOn, ...more});
 test('form data is replaced by each load, but keeps the pairs, and the rates when they could not be loaded', async () => {
@@ -179,7 +179,7 @@ test('form data is replaced by each load, but keeps the pairs, and the rates whe
   await keepPair(device, 'sam', pair('USD', 'THB', '2026-12-20'));
   await keepForm(device, 'alex', {...source, accounts: [], rates: null});
   const form = await readForm(device);
-  assert.deepEqual([form?.accounts, form?.rates.length, form?.pairs], [[], 1, [pair('JPY', 'THB', '2026-12-20')]]);
+  assert.deepEqual([form?.accounts, form?.rates.length, form?.pairs], [[], 2, [pair('JPY', 'THB', '2026-12-20')]]);
   // Another person's form data takes nothing over, and there is one at a time.
   await keepForm(device, 'sam', {...source, rates: null});
   assert.deepEqual([device.kept.form?.uid, device.kept.form?.rates, device.kept.form?.pairs], ['sam', [], []]);

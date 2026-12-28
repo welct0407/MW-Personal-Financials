@@ -1,5 +1,5 @@
 import {Problem} from './problem.ts';
-import type {Changed, Command} from './records.ts';
+import type {Changed} from './records.ts';
 import {codeOf, type Identity} from './sign-in.ts';
 
 export {Problem} from './problem.ts';
@@ -17,21 +17,21 @@ export async function tokenOf(identity: Identity, within = TIMEOUT_MS): Promise<
   } finally { clearTimeout(timer); }
 }
 /** One call to the API as this person. Its answer is not stored in the browser's cache. */
-export async function callApi<T>(origin: string, identity: Identity, path: string, command?: Command, within = TIMEOUT_MS): Promise<T> {
+export async function callApi<T>(origin: string, identity: Identity, path: string, body?: object, within = TIMEOUT_MS): Promise<T> {
   const until = Date.now() + within, token = await tokenOf(identity, within);
-  let status = 0, body: {code?: unknown; field?: string; current?: Changed} & T;
+  let status = 0, answer: {code?: unknown; field?: string; current?: Changed} & T;
   try {
     const response = await fetch(origin + path, {
-      method: command ? 'POST' : 'GET',
-      headers: {Authorization: `Bearer ${token}`, ...(command && {'Content-Type': 'application/json'})},
-      body: command && JSON.stringify(command),
+      method: body ? 'POST' : 'GET',
+      headers: {Authorization: `Bearer ${token}`, ...(body && {'Content-Type': 'application/json'})},
+      body: body && JSON.stringify(body),
       cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(Math.max(0, until - Date.now())),
     });
-    body = await response.json();
+    answer = await response.json();
     status = response.status;
   } catch { throw new Problem(0, 'no_answer'); }
-  if (status === 200) return body;
+  if (status === 200) return answer;
   // An answer without a code did not come from the API.
-  if (typeof body?.code !== 'string') throw new Problem(0, 'no_answer');
-  throw new Problem(status, body.code, body.field, body.current);
+  if (typeof answer?.code !== 'string') throw new Problem(0, 'no_answer');
+  throw new Problem(status, answer.code, answer.field, answer.current);
 }

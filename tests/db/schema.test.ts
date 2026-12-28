@@ -148,5 +148,11 @@ test('badly formed values are refused', async () => {
   await refused(owner, '23502', draw, [health, null]);
   for (const icon of ['x'.repeat(32), 'a-2', '']) await owner.query(draw, [health, icon]);
   await refused(owner, BROKEN_RULE, "UPDATE app.categories SET icon = 'meal' WHERE category_id = $1", [health]);
+  // A rate comes from the bank, or nothing is said about it.
+  const typist = await addPerson(), add = (day: string, source: string | null): [string, unknown[]] => ["INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, source, created_by, updated_by) VALUES (gen_random_uuid(), 'TWD', $1, 1000, 110000, $2, $3, $3)", [day, source, typist]];
+  // On days of its own: the other test files store rates at the same time.
+  await owner.query(...add('2000-02-01', 'bot'));
+  await owner.query(...add('2000-02-02', null));
+  for (const source of ['BOT', '', 'me']) await refused(owner, CHECK, ...add('2000-02-03', source));
   await refused(owner, CHECK, "INSERT INTO app.currencies VALUES ('usd', 2, 'x', 'x', 1)");
 });

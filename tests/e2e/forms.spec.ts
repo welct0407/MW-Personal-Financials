@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addTransfer, done, goTo, open, press, row, sheet, status, tap, title} from './ledger.ts';
+import {add, addTransfer, done, goTo, open, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {expect, type Person, test, unique} from './people.ts';
 import {seed} from './seed.ts';
 import {kept, today, waits, wire} from './wire.ts';
@@ -137,8 +137,9 @@ test('a note has several lines, and as many characters as are counted, whatever 
   await page.keyboard.type('by the river');
   await press(page, 'Save 20 THB');
   await done(page);
-  await expect(row(page, 'Lunch')).not.toContainText('river');
-  await row(page, 'Lunch').getByRole('button').click();
+  // The list says nothing of it. It is there once the expense is opened.
+  await expect(row(page, 'Food & dining')).not.toContainText(/Lunch|river/);
+  await row(page, 'Food & dining').getByRole('button').click();
   await expect(field).toHaveValue('Lunch\nwith Kim\nby the river');
   await press(page, 'Cancel');
   const smiles = '\u{1F600}'.repeat(200);
@@ -213,20 +214,20 @@ test('a category behind More stands on the form once it is chosen, and stays cho
 test('a saved refund is opened, changed and deleted, and nothing offers a new one', async ({page, person}) => {
   await seed(person, async at => {await at.refund(await at.account('Bank', {opening: 100_000}), 5_000, {note: 'Shoes back'})});
   await open(page, person, 'transactions');
-  await expect(row(page, 'Shoes back')).toContainText('+50 THB');
-  await row(page, 'Shoes back').getByRole('button').click();
+  await expect(row(page, 'Refund')).toContainText('+50 THB');
+  await row(page, 'Refund').getByRole('button').click();
   await expect(sheet(page).getByRole('heading', {name: 'Edit Refund'})).toBeVisible();
   await expect(sheet(page).getByRole('switch')).toHaveCount(0);
   await sheet(page).getByLabel('Amount', {exact: true}).fill('45');
   await press(page, 'Save Refund 45 THB');
   await done(page);
-  await expect(row(page, 'Shoes back')).toContainText('+45 THB');
-  await row(page, 'Shoes back').getByRole('button').click();
-  await press(page, 'Delete Transaction');
+  await expect(row(page, 'Refund')).toContainText('+45 THB');
+  await row(page, 'Refund').getByRole('button').click();
+  await remove(page, 'refund');
   await done(page);
-  await expect(row(page, 'Shoes back')).toHaveCount(0);
+  await expect(row(page, 'Refund')).toHaveCount(0);
   await page.getByRole('button', {name: 'Undo'}).click();
-  await expect(row(page, 'Shoes back')).toContainText('+45 THB');
+  await expect(row(page, 'Refund')).toContainText('+45 THB');
   for (const kind of ['Expense', 'Income'] as const) {
     await add(page, kind).click();
     await expect(sheet(page)).toBeVisible();
@@ -272,7 +273,7 @@ test('a second tap at once leaves the form as it opened: the amount can be typed
   await open(page, person, 'overview');
   for (const [width, height] of [[320, 690], [440, 956], [820, 1106], [1180, 746]]) for (const kind of ['Expense', 'Income'] as const) {
     await page.setViewportSize({width, height});
-    await expect(page.locator('nav a')).toHaveCount(width > 1050 ? 5 : 3);
+    await expect(page.locator('nav a')).toHaveCount(width > 1050 ? 6 : 3);
     const button = await add(page, kind).boundingBox();
     if (!button) throw new Error('No button');
     const x = button.x + button.width / 2, y = button.y + button.height / 2, where = `${kind}, ${width} px`;

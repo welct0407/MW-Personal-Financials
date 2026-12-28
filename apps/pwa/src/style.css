@@ -117,8 +117,8 @@ p.row-error, .trouble > p { color: var(--negative); font-size: var(--type-subhea
 @keyframes spin { to { transform: rotate(1turn); } }
 
 /* ---------- Sheets ---------- */
-dialog { margin: 0; padding: 0; border: 0; color: var(--label); overscroll-behavior: contain; }
-dialog::backdrop { background: rgba(0, 0, 0, .4); }
+dialog, .leaving { margin: 0; padding: 0; border: 0; color: var(--label); overscroll-behavior: contain; }
+:is(dialog, .leaving)::backdrop { background: rgba(0, 0, 0, .4); }
 :root:has(dialog:modal) { overflow: hidden; }
 /* In the dark a sheet is lighter than the screen under it, and its cards lighter again. */
 .sheet { --bg-cell: var(--bg-elevated); position: fixed; inset: auto 6px 6px; width: auto; max-width: none; height: calc(100dvh - max(12px, env(safe-area-inset-top)) - 6px); max-height: none; border-radius: 34px; background: var(--sheet-bg); box-shadow: var(--glass-float-shadow); overflow-y: auto; }
@@ -150,6 +150,13 @@ dialog::backdrop { background: rgba(0, 0, 0, .4); }
   .action-sheet[open] { animation: rise .3s cubic-bezier(.2, .8, .2, 1); }
 }
 @keyframes rise { from { transform: translateY(100%); } }
+/* The picture of a window that has closed (leave.ts), which is there only where things may move. */
+.leaving, .leaving::backdrop { pointer-events: none; }
+.leaving[data-moving] { translate: none; transition: none; animation: leave .25s cubic-bezier(.4, 0, 1, 1) forwards; }
+.leaving[data-moving=swiped] { animation-timing-function: cubic-bezier(.2, .6, .4, 1); }
+.leaving[data-moving]::backdrop { animation: fade .25s linear forwards; }
+@keyframes leave { from { transform: translateY(var(--from)); } to { transform: translateY(var(--to)); } }
+@keyframes fade { to { opacity: 0; } }
 
 /* ---------- Before signing in ---------- */
 main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27rem); min-height: 100dvh; margin-inline: auto; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
@@ -499,5 +506,5 @@ a.summary:active { background: var(--fill-pressed) }
 .offline-here ~ .offline-here { display: none }
 
 /* Windows High Contrast removes shadows and backgrounds, so controls and bars get a system border. */
-@media (forced-colors: active) { .primary-button, .secondary-button, .round-button, .google-button, .sheet-cancel, .switch, .segments, dialog, nav { border: 1px solid ButtonText; } }
+@media (forced-colors: active) { .primary-button, .secondary-button, .round-button, .google-button, .sheet-cancel, .switch, .segments, dialog, .leaving, nav { border: 1px solid ButtonText; } }
 @media (min-width: 1051px) and (forced-colors: active) { nav a[aria-current] { forced-color-adjust: none; background: SelectedItem; color: SelectedItemText; } }

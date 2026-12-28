@@ -31,6 +31,12 @@ export function useBook(read: <T>(path: string) => Promise<T>, open: RefObject<b
     } catch { /* The ones that are known stay. */ }
   };
   const hearRate = (record: Changed) => {if ('rateId' in record) setRates(known => ({...known, list: known.list && merge(known.list, [record], rateId)}))};
+  /** Takes in rates that were found. The list is asked for again after that, because one that is on its way may be without them. */
+  const takeRates = async (found: Rate[]) => {
+    if (rates.list && found.every(({rateId: id, version}) => rates.list?.some(item => item.rateId === id && item.version >= version))) return;
+    for (const rate of found) hearRate(rate);
+    await loadRates();
+  };
   /** Sends a change and takes in what came of it. `reload` is for everything that has no version, such as balances. */
   const sending = (post: Post, reload: (afterSaving: boolean) => void) => async (command: Command, within?: number): Promise<Changed> => {
     try {
@@ -57,7 +63,7 @@ export function useBook(read: <T>(path: string) => Promise<T>, open: RefObject<b
     }
   };
   return {
-    data, rates, merchants, tell, loadRates, loadMerchants, sending, clear: () => setData(null),
+    data, rates, merchants, tell, loadRates, takeRates, loadMerchants, sending, clear: () => setData(null),
     /** How often an order was set here, to be handed to `take` with what was asked for then. */
     orders: () => sorted.current, take: (loaded: Data, orders: number) => setData(known => withLoaded(known, loaded, orders !== sorted.current)),
     watch: (listener: Listener) => {listeners.current.add(listener); return () => {listeners.current.delete(listener)}},

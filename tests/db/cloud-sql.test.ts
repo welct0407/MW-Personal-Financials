@@ -21,7 +21,7 @@ const email = 'cloud@example.test', projectId = 'test-project', logged: string[]
 const instance = 'a-project:asia-southeast1:shared', asked: string[] = [];
 const connect = () => createDatabase({instance, database: apiSettings.database, user: apiSettings.user}, name => {asked.push(name); return open()});
 const database = connect();
-const server = createServer(createHandler({origins: [], database, verify: verifyFirebaseClaims({verifyIdToken: syntheticVerifyIdToken(projectId), projectId})}));
+const server = createServer(createHandler({origins: [], database, rateSource: async () => [], verify: verifyFirebaseClaims({verifyIdToken: syntheticVerifyIdToken(projectId), projectId})}));
 mock.method(console, 'log', (line: string) => {logged.push(line)});
 const owner = await connectOwner();
 await owner.query("INSERT INTO app.users (email, display_name) VALUES ($1, 'Cloud')", [email]);

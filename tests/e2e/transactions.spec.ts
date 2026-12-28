@@ -1,8 +1,8 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, misfits, onlyCancel, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
-import {seed} from './seed.ts';
-import {addPerson, expect, setSuper, test, unique} from './people.ts';
+import {add, addAccount, addTransfer, balance, brokenAmounts, done, goTo, misfits, onlyCancel, open, openWallet, other, press, remove, row, sheet, status, tap, title} from './ledger.ts';
+import {month, seed} from './seed.ts';
+import {addPerson, expect, test, unique} from './people.ts';
 
 // The service worker would hide the requests from page.route.
 test.use({serviceWorkers: 'block'});
@@ -60,7 +60,7 @@ test('opening balance, expense, foreign expense, transfer and delete with Undo, 
   await expect(page).toHaveTitle('Account · MW Wallet TEST');
   await expect(row(page, `Transfer from ${everyday}`)).toContainText('+500 THB');
   await row(page, `Transfer from ${everyday}`).getByRole('button').click();
-  await press(page, 'Delete Transaction');
+  await remove(page, 'transfer');
   await expect(status(page, 'Transaction deleted')).toBeVisible();
   await expect(row(page, `Transfer from ${everyday}`)).toHaveCount(0);
   await expect(page.locator('.balance')).toContainText(/\D0 Thai baht/);
@@ -321,7 +321,7 @@ test('what is not certain is said: a lost answer, balances that did not load, an
   await other(page, async elsewhere => {
     await open(elsewhere, person, 'transactions');
     await row(elsewhere, 'Food').getByRole('button').click();
-    await press(elsewhere, 'Delete Transaction');
+    await remove(elsewhere, 'refund');
     await done(elsewhere);
   });
   await sheet(page).getByLabel('Note').fill('Lunch');
@@ -340,10 +340,10 @@ test('what is not certain is said: a lost answer, balances that did not load, an
   await other(page, async elsewhere => {
     await open(elsewhere, person, 'transactions');
     await row(elsewhere, 'Opening Balance').getByRole('button').click();
-    await press(elsewhere, 'Delete Transaction');
+    await remove(elsewhere, 'opening balance');
     await done(elsewhere);
   });
-  await press(page, 'Delete Transaction');
+  await remove(page, 'opening balance');
   await expect(sheet(page).getByRole('alert')).toHaveText('Deleted on another device.');
   await onlyCancel(page);
   await press(page, 'Cancel');
@@ -471,73 +471,9 @@ test('the account that a transfer to someone last went to is chosen again, while
     await samsPage.goto('/#transactions');
     await expect(title(samsPage)).toHaveText('Transactions');
     await samsPage.reload();
-    await row(samsPage, 'word').getByRole('button').click();
+    await row(samsPage, `From ${alex.name}`).last().getByRole('button').click();
     const value = sheet(samsPage).getByText('word');
     expect(await value.evaluate(node => {const box = node.getBoundingClientRect(), card = node.closest('.rows')?.getBoundingClientRect(); return card && box.left >= card.left && box.right <= card.right})).toBe(true);
-  });
-});
-
-test.describe('for a super user', () => {
-  test("the other person's accounts are managed without their balances", async ({page}) => {
-    const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'}), jar = unique('Jar'), box = unique('Box');
-    await other(page, async samsPage => {await open(samsPage, sam); await addAccount(samsPage, jar, {opening: '12345'})});
-    await open(page, alex, 'settings', [sam]);
-    await page.getByRole('button', {name: `Manage ${sam.name}’s Accounts`}).click();
-    await expect(title(page)).toHaveText(`${sam.name}’s Accounts`);
-    await expect(row(page, jar)).toHaveText(`${jar}THB`);
-    // The two buttons add to one's own records, so they are not here, at any width. The tabs stay.
-    const size = page.viewportSize() as {width: number; height: number};
-    for (const width of [320, 820, 1180, size.width]) {
-      await page.setViewportSize({width, height: size.height});
-      await drawn(page);
-      await expect(page.getByRole('navigation')).toBeVisible();
-      for (const kind of ['Expense', 'Income'] as const) await expect(add(page, kind)).toHaveCount(0);
-      await expect(page.locator('.adders')).toHaveCount(0);
-    }
-    await page.getByRole('button', {name: 'Add Account'}).click();
-    await expect(sheet(page).getByRole('heading', {name: `Add Account for ${sam.name}`})).toBeVisible();
-    await expect(sheet(page).getByLabel('Opening Balance')).toHaveCount(0);
-    await sheet(page).getByLabel('Name', {exact: true}).fill(box);
-    await press(page, 'Save');
-    await row(page, box).getByRole('button').click();
-    await press(page, 'Archive Account');
-    await expect(sheet(page).last()).toContainText(`Archive ${sam.name}’s account “${box}”?`);
-    await tap(page.getByRole('button', {name: 'Archive', exact: true}));
-    await expect(row(page, box)).toHaveCount(0);
-    await page.getByRole('button', {name: 'Undo'}).click();
-    await expect(row(page, box)).toBeVisible();
-    // None of them became Alex's own.
-    await goTo(page, 'Accounts');
-    await expect(page.getByRole('heading', {name: 'No Accounts'})).toBeVisible();
-    // The role goes: the next answer ends it.
-    await goTo(page, 'Settings');
-    await page.route('**/api/other-accounts?*', route => route.fulfill({status: 404, json: {code: 'not_found', requestId: 'x'}, headers: {'access-control-allow-origin': '*'}}));
-    await page.getByRole('button', {name: `Manage ${sam.name}’s Accounts`}).click();
-    await expect(status(page, `You can no longer manage ${sam.name}’s accounts.`)).toBeVisible();
-    await expect(title(page)).toHaveText('Settings');
-  });
-
-  test('losing the role while an account of the other person is open closes the sheet and changes nothing', async ({page}) => {
-    const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'}), jar = unique('Jar'), renamed = unique('Renamed');
-    await other(page, async samsPage => {
-      await open(samsPage, sam);
-      await addAccount(samsPage, jar);
-      await open(page, alex, 'settings', [sam]);
-      await page.getByRole('button', {name: `Manage ${sam.name}’s Accounts`}).click();
-      await row(page, jar).getByRole('button').click();
-      await sheet(page).getByLabel('Name', {exact: true}).fill(renamed);
-      await setSuper(alex, false);
-      await press(page, 'Save');
-      await expect(status(page, `You can no longer manage ${sam.name}’s accounts.`)).toBeVisible();
-      await done(page);
-      await expect(title(page)).toHaveText('Settings');
-      await expect(page).toHaveURL(/#settings$/);
-      await expect(page.getByRole('heading', {name: 'Other People'})).toHaveCount(0);
-      await expect(page.locator('body')).not.toContainText(jar);
-      await samsPage.reload();
-      await expect(row(samsPage, jar)).toBeVisible();
-      await expect(samsPage.locator('body')).not.toContainText(renamed);
-    });
   });
 });
 
@@ -581,13 +517,13 @@ test('no amount, note or name is kept on the device, in an address or in the con
   await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await sheet(page).getByLabel('Note').fill('Quiet lunch');
   await press(page, 'Save 43.21 THB');
-  await expect(row(page, 'Quiet lunch')).toBeVisible();
+  await expect(row(page, '43 THB')).toBeVisible();
   await page.goto('/#budgets');
   await page.getByRole('button', {name: 'Set Budgets'}).click();
   await page.keyboard.type('56789');
   await press(page, 'Save');
   await row(page, 'Food & dining').getByRole('link').click();
-  await expect(row(page, 'Quiet lunch')).toBeVisible();
+  await expect(row(page, '43 THB')).toBeVisible();
   await expect(page.locator('.summary')).toContainText('56,789 THB');
   await page.goto('/#overview');
   await expect(page.locator('.summary').last()).toContainText('56,789 THB');
@@ -730,3 +666,55 @@ for (const language of ['en', 'th'] as const) {
     await whole('account in the view');
   });
 }
+
+test('a merchant is the title of its row, the category comes before the account, and no list shows a note', async ({page, person}) => {
+  const day = `${month()}-01`, account = await seed(person, async at => {
+    const bank = await at.account('Bank', {opening: 1_000_000});
+    await at.spend(bank, 5_000, day, {merchant: 'Cafe', note: 'Secret'});
+    await at.spend(bank, 6_000, day, {merchant: 'Airline', note: 'Secret', estimate: true});
+    await at.spend(bank, 7_000, day, {note: 'Secret'});
+    await at.refund(bank, 1_000, {note: 'Secret'});
+    return bank;
+  });
+  await open(page, person, 'transactions');
+  const text = (name: string) => row(page, name).first().locator('.row-text'), food = await seed(person, at => at.idOf('Food & dining'));
+  await expect(text('Cafe')).toHaveText('CafeFood & dining · Bank');
+  await expect(row(page, '−70 THB').locator('.row-text')).toHaveText('Food & diningBank');
+  await expect(row(page, '+10 THB').locator('.row-text')).toHaveText('Food & diningRefund · Bank');
+  await expect(row(page, 'Cafe').locator('.tile:not(.tile-plain)')).toHaveCount(1);
+  for (const [screen, line] of [['estimates', 'AirlineFood & dining · Bank'], [`budget/${food}/${month()}`, 'AirlineFood & dining · Bank'], [`account/${account}`, 'AirlineFood & dining']]) {
+    await page.goto(`/#${screen}`);
+    await expect(text('Airline'), screen).toHaveText(line);
+    await expect(page.getByRole('main'), screen).not.toContainText('Secret');
+  }
+  await row(page, 'Cafe').getByRole('button').click();
+  await expect(sheet(page).getByLabel('Note')).toHaveValue('Secret');
+  // It is asked about first, and nothing is deleted before the answer.
+  await press(page, 'Delete Transaction');
+  await expect(sheet(page).last()).toHaveAccessibleName('Delete this expense?');
+  await tap(sheet(page).last().getByRole('button', {name: 'Cancel'}));
+  await expect(sheet(page)).toHaveCount(1);
+  await expect(sheet(page).getByLabel('Note')).toHaveValue('Secret');
+  await remove(page, 'expense');
+  await done(page);
+  await expect(row(page, 'Cafe')).toHaveCount(0);
+  await page.goto('/#transactions');
+  await page.getByLabel('Show').selectOption('Deleted');
+  await expect(text('Cafe')).toHaveText('CafeFood & dining · Bank');
+  await expect(row(page, 'Cafe').getByRole('button')).toHaveAccessibleName('Restore Cafe');
+});
+
+test('a correction is only deleted when that was meant', async ({page, person}) => {
+  await seed(person, async at => {await at.account('Bank')});
+  await open(page, person);
+  await row(page, 'Bank').getByRole('link').click();
+  await page.getByRole('button', {name: 'Correct Balance'}).click();
+  await sheet(page).getByLabel('Real Balance').fill('80');
+  await sheet(page).locator('[type=submit]').click();
+  await done(page);
+  await row(page, 'Balance Correction').getByRole('button').click();
+  await remove(page, 'correction');
+  await expect(row(page, 'Balance Correction')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Undo'}).click();
+  await expect(row(page, 'Balance Correction')).toBeVisible();
+});

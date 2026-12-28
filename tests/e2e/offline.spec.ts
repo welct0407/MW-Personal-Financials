@@ -1,6 +1,6 @@
 import type {Page, Route} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addTransfer, brokenAmounts, done, goTo, leaveOut, misfits, open, openWallet, press, row, sheet, status, tap, title} from './ledger.ts';
+import {add, addTransfer, brokenAmounts, done, goTo, leaveOut, misfits, open, openWallet, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, setSuper, signIn, test, unique} from './people.ts';
 import {month, monthName, seed} from './seed.ts';
 import {group, kept, pill, states, stored, today, waits, type Wire, wire} from './wire.ts';
@@ -105,7 +105,7 @@ test.describe('with the service worker, as on a phone in flight mode', () => {
     await expect(notice).toBeVisible();
     await Promise.all([page.waitForEvent('load'), notice.getByRole('button', {name: 'Update Now'}).click()]);
     expect(await page.evaluate(() => caches.keys())).toEqual(['mw-financials-shell-next']);
-    await expect(waits(page, 'Before')).toBeVisible();
+    await expect(waits(page, '120 THB')).toBeVisible();
     expect(await stored(person)).toEqual([]);
     await context.unroute('**/api/**');
     await page.evaluate(() => {dispatchEvent(new Event('online'))});
@@ -214,7 +214,7 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: the app is close
   await page.close();
   const [opened, next] = await again(page);
   await expect(status(opened, '1 entry sent')).toBeVisible();
-  await expect(row(opened, 'Closed')).toContainText(`${sign('Closed')}120 THB`);
+  await expect(row(opened, '120 THB')).toContainText(`${sign('Closed')}120 THB`);
   expect(next.sent).toHaveLength(1);
   expect(await stored(person)).toEqual([is(12_000, 'Closed')]);
 });
@@ -233,8 +233,8 @@ for (const [what, kinds] of Object.entries(ONE)) for (const arrived of [true, fa
   expect(await stored(person)).toHaveLength(arrived ? 1 : 0);
   // Without a connection nobody can know yet, so it is locked.
   const [opened, next] = await again(page, 'down');
-  await expect(waits(opened, 'Killed')).toContainText('Checking if this was sent. It cannot be changed yet.');
-  await expect(waits(opened, 'Killed').getByRole('button')).toHaveCount(0);
+  await expect(waits(opened, '120 THB')).toContainText('Checking if this was sent. It cannot be changed yet.');
+  await expect(waits(opened, '120 THB').getByRole('button')).toHaveCount(0);
   await next.back();
   await expect(status(opened, '1 entry sent')).toBeVisible();
   await expect(group(opened)).toHaveCount(0);
@@ -252,7 +252,7 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: an answer that i
   await expect(group(page).getByRole('button', {name: 'Send Now'})).toHaveCount(0);
   line.command = async (route, _, turn) => {if (turn > 1) return route.fallback(); await route.fetch(); return route.abort('connectionreset')};
   await line.back();
-  await expect(waits(page, 'Lost')).toContainText('Checking if this was sent.');
+  await expect(waits(page, '120 THB')).toContainText('Checking if this was sent.');
   expect(await states(page)).toEqual(['maybe']);
   // Without a session nothing is tried, so nothing changes.
   await page.route('**/api/session', route => route.abort('connectionreset'), {times: 1});
@@ -261,7 +261,7 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: an answer that i
   expect(line.sent).toHaveLength(1);
   await line.back();
   await expect(group(page)).toHaveCount(0);
-  await expect(row(page, 'Lost')).toHaveCount(1);
+  await expect(row(page, '120 THB')).toHaveCount(1);
   expect(line.sent.map(({requestId}) => requestId)).toEqual([line.sent[0].requestId, line.sent[0].requestId]);
   expect(await stored(person)).toHaveLength(1);
 });
@@ -275,7 +275,7 @@ test('a browser that says it is online where nothing answers never locks an entr
   await page.evaluate(() => {dispatchEvent(new Event('online'))});
   await page.waitForTimeout(500);
   expect([await states(page), line.sent]).toEqual([['waiting'], []]);
-  await waits(page, 'Plane').getByRole('button').click();
+  await waits(page, '120 THB').getByRole('button').click();
   await expect(sheet(page).getByRole('heading', {name: 'Edit Expense'})).toBeVisible();
 });
 
@@ -290,11 +290,11 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: saved online wit
   await expect(status(page, 'No reply yet. 240 THB is kept on this device.')).toBeVisible({timeout: 12_000});
   expect(Date.now() - from).toBeGreaterThan(7_000);
   await done(page);
-  await expect(waits(page, 'Slow')).toContainText('Sending');
+  await expect(waits(page, '240 THB')).toContainText('Sending');
   heard.resolve();
   await expect(status(page, '1 entry sent')).toBeVisible();
   await expect(group(page)).toHaveCount(0);
-  await expect(row(page, 'Slow')).toHaveCount(1);
+  await expect(row(page, '240 THB')).toHaveCount(1);
   expect(new Set(line.sent.map(({requestId}) => requestId)).size).toBe(1);
   expect(await stored(person)).toEqual([is(24_000, 'Slow')]);
 });
@@ -319,11 +319,11 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: two tabs go onli
   await spend(page, '120', 'Shared');
   await done(page);
   const [second, theirs] = await again(page, 'down');
-  await expect(waits(second, 'Shared')).toBeVisible();
+  await expect(waits(second, '120 THB')).toBeVisible();
   await Promise.all([line.back(), theirs.back()]);
   for (const tab of [page, second]) {
     await expect(group(tab)).toHaveCount(0);
-    await expect(row(tab, 'Shared')).toHaveCount(1);
+    await expect(row(tab, '120 THB')).toHaveCount(1);
   }
   expect([...line.sent, ...theirs.sent].every(({requestId}, _, [first]) => requestId === first.requestId)).toBe(true);
   expect(await stored(person)).toHaveLength(1);
@@ -333,10 +333,10 @@ for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: an entry tha
   const {spend, is} = entering(kinds);
   const line = await start(page, person);
   await line.lose();
-  for (const note of ['Open', 'Rest']) {await spend(page, '120', note); await done(page)}
+  for (const [note, amount] of [['Open', '130'], ['Rest', '120']]) {await spend(page, amount, note); await done(page)}
   const [second, theirs] = await again(page, 'down');
   const edit = async (text: string) => {
-    await waits(page, 'Open').getByRole('button').click();
+    await waits(page, '130 THB').getByRole('button').click();
     await sheet(page).getByLabel('Note', {exact: true}).fill(text);
   };
   await edit('Mine');
@@ -346,7 +346,7 @@ for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: an entry tha
   expect(await states(page)).toEqual(['waiting']);
 
   // Changed in the other tab meanwhile.
-  await waits(second, 'Open').getByRole('button').click();
+  await waits(second, '130 THB').getByRole('button').click();
   await sheet(second).getByLabel('Note', {exact: true}).fill('Open elsewhere');
   await tap(sheet(second).locator('[type=submit]'));
   await done(second);
@@ -370,7 +370,7 @@ for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: an entry tha
   await tap(sheet(page).locator('[type=submit]'));
   await done(page);
   await expect(status(page, 'Already sent. Open it in Transactions to change it.')).toBeVisible();
-  expect(await stored(person)).toEqual([is(12_000, 'Rest'), is(12_000, 'Open', 'Open elsewhere')]);
+  expect(await stored(person)).toEqual([is(12_000, 'Rest'), is(13_000, 'Open', 'Open elsewhere')]);
 });
 
 for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: one is not accepted, the next one still goes, and with the date corrected the first goes too`, async ({page, person}) => {
@@ -395,7 +395,7 @@ for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: one is not a
   await notice.getByRole('button', {name: 'Check'}).click();
   await expect(title(page)).toHaveText('Transactions');
   await expect(notice).toHaveCount(0);
-  const first = waits(page, 'Ahead').getByRole('button');
+  const first = waits(page, '120 THB').getByRole('button');
   await expect(first).toBeFocused();
   await expect(first).toContainText('Not accepted: check the date.');
   await expect(group(page).getByRole('button', {name: 'Send Now'})).toHaveCount(0);
@@ -414,30 +414,32 @@ for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: edited, dele
   const {spend, is, kind, sign} = entering(kinds);
   const line = await start(page, person);
   await line.lose();
-  for (const note of ['Edit', 'Drop', 'Keep']) {await spend(page, '120', note); await done(page)}
+  // By their amounts, because a note is not in the list.
+  const amounts = {Edit: '110 THB', Drop: '120 THB', Keep: '130 THB'};
+  for (const note of ['Edit', 'Drop', 'Keep'] as const) {await spend(page, amounts[note].slice(0, 3), note); await done(page)}
   // The newest first.
-  await expect(group(page).getByRole('listitem')).toContainText(['Keep', 'Drop', 'Edit']);
-  await waits(page, 'Edit').getByRole('button').click();
+  await expect(group(page).getByRole('listitem')).toContainText([amounts.Keep, amounts.Drop, amounts.Edit]);
+  await waits(page, amounts.Edit).getByRole('button').click();
   await sheet(page).getByLabel('Amount', {exact: true}).fill('99');
   await press(page, 'Save 99 THB');
   await done(page);
-  await expect(waits(page, 'Edit')).toContainText(`${sign('Edit')}99 THB`);
-  await expect(waits(page, 'Edit').getByRole('button')).toBeFocused();
-  for (const note of ['Drop', 'Keep']) {
-    await waits(page, note).getByRole('button').click();
+  await expect(waits(page, '99 THB')).toContainText(`${sign('Edit')}99 THB`);
+  await expect(waits(page, '99 THB').getByRole('button')).toBeFocused();
+  for (const note of ['Drop', 'Keep'] as const) {
+    await waits(page, amounts[note]).getByRole('button').click();
     await expect(sheet(page).getByRole('heading', {name: `Edit ${kind(note)}`})).toBeVisible();
-    await press(page, kind(note) === 'Income' ? 'Delete Transaction' : 'Delete Expense');
+    await remove(page, kind(note) === 'Income' ? 'income' : 'expense', kind(note) === 'Income' ? 'Delete Transaction' : 'Delete Expense');
     await done(page);
     await expect(status(page, 'Entry deleted')).toBeVisible();
-    await expect(waits(page, note)).toHaveCount(0);
+    await expect(waits(page, amounts[note])).toHaveCount(0);
   }
   await page.getByRole('button', {name: 'Undo'}).click();
   await expect(status(page, 'Entry restored')).toBeVisible();
-  await expect(group(page).getByRole('listitem')).toContainText(['Keep', 'Edit']);
+  await expect(group(page).getByRole('listitem')).toContainText([amounts.Keep, '99 THB']);
   await line.back();
   await expect(status(page, '2 entries sent')).toBeVisible();
   expect(line.sent.map(({data}) => data.note)).toEqual(['Edit', 'Keep']);
-  expect(await stored(person)).toEqual([is(9_900, 'Edit'), is(12_000, 'Keep')]);
+  expect(await stored(person)).toEqual([is(9_900, 'Edit'), is(13_000, 'Keep')]);
 });
 
 test.describe('signing out', () => {
@@ -576,9 +578,9 @@ test('what the version before this one kept on the device is still there, and is
   const [before] = (await kept(page)).waiting;
   expect(before.data).not.toHaveProperty('merchant');
   await page.reload();
-  await expect(waits(page, 'From before')).toContainText('−120 THB');
+  await expect(waits(page, '120 THB')).toContainText('−120 THB');
   // It can also be opened, and another one added beside it.
-  await waits(page, 'From before').getByRole('button').click();
+  await waits(page, '120 THB').getByRole('button').click();
   await expect(sheet(page).getByRole('button', {name: /^Merchant/})).toContainText('Select');
   await press(page, 'Cancel');
   await spend(page, '80', 'From now');
@@ -665,7 +667,7 @@ test('the connection goes while forms are open: figures stay with their time, no
     await expect(status(page, 'Transfers can be added when you are online.')).toBeVisible();
   } else {
     await goTo(page, 'More');
-    await expect(main).toContainText('Transfers can be added when you are online.');
+    await expect(main).toContainText('Categories and transfers are available when you are online.');
     await expect(main.getByRole('button', {name: 'Transfer'})).toHaveCount(0);
   }
   await expect(sheet(page)).toHaveCount(0);
@@ -741,7 +743,7 @@ test('what came of sending waits until the form in front of it has closed', asyn
 
 test('it also waits for the forms of categories, rates and estimates', async ({page, person}) => {
   test.slow();
-  await seed(person, async at => {await at.spend(await at.account('Cash'), 5_000, today(), {note: 'Guess', estimate: true})});
+  await seed(person, async at => {await at.spend(await at.account('Cash'), 5_000, today(), {merchant: 'Guess', estimate: true})});
   const line = await start(page, person), sent = status(page, '1 entry sent');
   const forms = {categories: () => page.getByRole('button', {name: 'Add Category'}).first(), rates: () => page.getByRole('button', {name: 'Add Rate'}).first(), estimates: () => page.getByRole('main').getByRole('button', {name: /Guess/}).first()};
   for (const [turn, screen] of (Object.keys(forms) as (keyof typeof forms)[]).entries()) {
@@ -768,9 +770,9 @@ test('it also waits for the forms of categories, rates and estimates', async ({p
 test('with Undo on the screen, what was sent is only spoken', async ({page, person}) => {
   const line = await start(page, person);
   await line.lose();
-  for (const note of ['Drop', 'Keep']) {await spend(page, '120', note); await done(page)}
-  await waits(page, 'Drop').getByRole('button').click();
-  await press(page, 'Delete Expense');
+  for (const [note, amount] of [['Drop', '110'], ['Keep', '120']]) {await spend(page, amount, note); await done(page)}
+  await waits(page, '110 THB').getByRole('button').click();
+  await remove(page, 'expense', 'Delete Expense');
   await done(page);
   await line.back();
   await expect(spoken(page)).toHaveText('1 entry sent');
@@ -789,7 +791,7 @@ test('Send Now keeps the focus while it sends, and says what came of it', async 
   held();
   await send.focus();
   await page.keyboard.press('Enter');
-  await expect(waits(page, 'Lost')).toContainText('Sending');
+  await expect(waits(page, '120 THB')).toContainText('Sending');
   await expect(send).toHaveAttribute('aria-busy', 'true');
   await expect(send).toBeFocused();
   answer();
@@ -808,7 +810,7 @@ test('online again, what could not be loaded is no failure until a try of its ow
   test.slow();
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
   await setSuper(alex, true);
-  for (const each of [alex, sam]) await seed(each, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.spend(bank, 18_000, today(), {note: 'Lunch'})});
+  for (const each of [alex, sam]) await seed(each, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.spend(bank, 18_000, today(), {merchant: 'Lunch'})});
   await open(page, alex, 'overview', [sam]);
   const line = await wire(page), main = page.getByRole('main'), problem = main.getByRole('alert');
   /** Opens a part without a connection. Then the connection is back, but the first answer for that part is a failure, and slow. */
@@ -832,25 +834,22 @@ test('online again, what could not be loaded is no failure until a try of its ow
     await expect(problem).toHaveCount(0);
   };
   const HERE = 'This appears when you are online.', tab = (name: Parameters<typeof goTo>[1]) => async () => {await line.lose(); await goTo(page, name)};
-  // These two cannot be opened offline, so the connection goes as they open. The app may find that out before the browser says so.
+  // This cannot be opened offline, so the connection goes as it opens. The app may find that out before the browser says so.
   const theirs = (openIt: () => Promise<unknown>) => async () => {line.mode = 'down'; await openIt(); await expect(problem.first().or(main.getByText(HERE)).first()).toBeVisible(); await line.lose()};
   await part('**/api/transactions?*', HERE, 'Unable to load', 'Lunch', tab('Transactions'));
   await part('**/api/budget?*', HERE, 'Unable to load budgets.', '180 THB', tab('Budgets'));
   await goTo(page, 'Accounts');
   await part('**/api/budget?*', 'Budgets appear when you are online.', 'Unable to load budgets.', '180 THB', tab('Overview'));
   await goTo(page, 'Settings');
-  await part('**/api/other-accounts?*', HERE, 'Unable to load', 'Bank', theirs(() => page.getByRole('button', {name: new RegExp(`^Manage ${sam.name}`)}).click()));
   await part('**/api/accounts?as=*', HERE, 'Unable to load', '9,820', theirs(() => openWallet(page, sam)));
   await part('**/api/transactions?*', HERE, 'Unable to load', 'Lunch', tab('Transactions'));
 });
 
 test('Back asks before it closes a changed form, whatever form it is, and just goes when nothing was changed', async ({page, person}) => {
   test.slow();
-  await setSuper(person, true);
-  const sam = await addPerson('en', {called: 'Sam'}), name = unique('Errand');
-  await seed(sam, async at => {await at.account('Purse')});
-  await seed(person, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Empty'); await at.spend(bank, 4_000, today(), {note: 'Tea'}); await at.spend(bank, 5_000, today(), {note: 'Guess', estimate: true}); await at.budget(month(), 500_000); await at.category(name)});
-  await open(page, person, 'overview', [sam]);
+  const name = unique('Errand');
+  await seed(person, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Empty'); await at.spend(bank, 4_000, today(), {merchant: 'Tea'}); await at.spend(bank, 5_000, today(), {merchant: 'Guess', estimate: true}); await at.budget(month(), 500_000); await at.category(name)});
+  await open(page, person, 'overview');
   const line = await wire(page), box = (label: string) => sheet(page).getByRole('textbox', {name: label, exact: true}), here = async () => page.evaluate(() => location.hash), discard = page.getByRole('button', {name: 'Discard Changes'});
   await expect.poll(async () => (await kept(page)).form?.accounts.length).toBe(2);
   const link = (label: Parameters<typeof goTo>[1]) => goTo(page, label), main = page.getByRole('main');
@@ -860,11 +859,10 @@ test('Back asks before it closes a changed form, whatever form it is, and just g
     ['an account', async () => {await link('Accounts'); await row(page, 'Empty').getByRole('link').click(); await page.getByRole('button', {name: 'Edit'}).click()}, 'Name', 'x'],
     ['a balance', async () => {await link('Accounts'); await row(page, 'Bank').getByRole('link').click(); await main.getByRole('button', {name: 'Correct Balance'}).click()}, 'Note', 'x'],
     ['budgets', async () => {await link('Budgets'); await page.getByRole('button', {name: 'Edit Budgets'}).click()}, 'Food & dining', '7'],
-    ['a category', async () => {await link('Overview'); await link('Settings'); await page.getByRole('link', {name: 'Categories'}).click(); await page.getByRole('button', {name: 'Add Category'}).click()}, 'English Name', 'x'],
+    ['a category', async () => {await link('Overview'); await link('Categories'); await page.getByRole('button', {name: 'Add Category'}).click()}, 'English Name', 'x'],
     ['a rate', async () => {await link('Overview'); await link('Settings'); await page.getByRole('link', {name: 'Exchange Rates'}).click(); await page.getByRole('button', {name: 'Add Rate'}).first().click()}, 'Equals in Baht', '7'],
     ['an estimate', async () => {await link('Overview'); await main.getByRole('link', {name: /confirm/i}).click(); await row(page, 'Guess').getByRole('button').first().click()}, 'Note', 'x'],
-    ["another person's account", async () => {await link('Overview'); await link('Settings'); await main.getByRole('button', {name: /^Manage/}).click(); await row(page, 'Purse').getByRole('button').click()}, 'Name', 'x'],
-    ['one that waits', async () => {await line.lose(); await link('Transactions'); await spend(page, '30', 'Later'); await done(page); await waits(page, 'Later').getByRole('button').click()}, 'Note', 'x'],
+    ['one that waits', async () => {await line.lose(); await link('Transactions'); await spend(page, '30', 'Later'); await done(page); await waits(page, '30 THB').getByRole('button').click()}, 'Note', 'x'],
   ];
   for (const [kind, openForm, label, text] of forms) await test.step(kind, async () => {
     await openForm();

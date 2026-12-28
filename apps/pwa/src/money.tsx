@@ -26,8 +26,6 @@ export function useCategories(): Category[] {
   const {language} = useLanguage(), {categories, order} = useContext(LedgerContext);
   return inOrder(categories, order, (a, b) => categoryName(a, language).localeCompare(categoryName(b, language), language));
 }
-/** A note in a list is its first line. */
-const firstLine = (note: string | null): string | null => {const [line, more] = note?.split('\n') ?? []; return line ? more === undefined ? line : `${line}…` : null};
 
 /** What is seen, and what a screen reader says instead. */
 export function Spoken({text, spoken}: {text: ReactNode; spoken: string}) {
@@ -38,7 +36,7 @@ const MINUS = '\u2212';
 export const isDebt = ({accountType}: Pick<Account, 'accountType'>): boolean => accountType === 'card' || accountType === 'loan';
 
 export type Line = {currency: string; units: number; sign: '' | '+' | '-'};
-/** A transaction as one row: what it is, the small line under it, and its amounts. */
+/** A transaction as one row: what it is, the small line under it, and its amounts. The note is only there once it is opened. */
 export type Description = {icon: TileProps; title: string; spokenTitle?: string; details: string[]; lines: Line[]};
 
 export function useLedger() {
@@ -66,30 +64,32 @@ export function useLedger() {
   /** `inAccount`: the row stands in the list of this account, so a transfer is told from its side. */
   function describe(transaction: Transaction, inAccount?: string): Description {
     const {kind, merchant, entries, originalAmount, originalCurrency, ownerUserId, counterpartyUserId} = transaction;
-    const [first] = entries, second = entries.find(entry => entry.lineNo === 2), account = accountOf(first.accountId), currency = account?.currency ?? '', note = firstLine(transaction.note);
+    const [first] = entries, second = entries.find(entry => entry.lineNo === 2), account = accountOf(first.accountId), currency = account?.currency ?? '';
     const about = (...parts: (string | null | undefined)[]) => parts.filter((part): part is string => Boolean(part));
     const line = (units: number, code: string, sign?: Line['sign']): Line => ({currency: code, units, sign: sign ?? (units < 0 ? '-' : '+')});
-    if (kind === 'opening' || kind === 'adjustment') return {icon: {row: kind === 'opening' ? 'opening' : 'correction'}, title: say(kind === 'opening' ? 'opening' : 'correction'), details: about(note, inAccount ? null : account?.name), lines: [line(first.amount, currency)]};
+    if (kind === 'opening' || kind === 'adjustment') return {icon: {row: kind === 'opening' ? 'opening' : 'correction'}, title: say(kind === 'opening' ? 'opening' : 'correction'), details: about(inAccount ? null : account?.name), lines: [line(first.amount, currency)]};
     if (kind !== 'transfer' || !second) {
       const sign = kind === 'expense' ? '-' : '+', lines = [line(originalAmount ?? 0, originalCurrency ?? currency, sign)], category = categories.find(item => item.categoryId === transaction.categoryId);
       if (originalCurrency !== currency) lines.push(line(first.amount, currency, sign));
-      return {icon: {category: category?.icon}, title: category ? categoryName(category, language) : '', details: about(kind === 'refund' ? say('refundTag') : null, merchant, note, inAccount ? null : account?.name), lines};
+      // Where it was says more than what for, so that comes first when it is known.
+      const name = category ? categoryName(category, language) : '';
+      return {icon: {category: category?.icon}, title: merchant ?? name, details: about(merchant && name, kind === 'refund' ? say('refundTag') : null, inAccount ? null : account?.name), lines};
     }
     const icon: TileProps = {row: 'transfer'};
     // Someone else sent it: the only line there is to see is the one in the person's own account.
     if (ownerUserId !== userId) {
       const name = nameOf(ownerUserId);
-      return {icon, title: say(inAccount ? 'receivedTitle' : 'receivedFrom', {name}), details: about(say('transfer'), inAccount ? null : account?.name, note), lines: [line(second.amount, currency)]};
+      return {icon, title: say(inAccount ? 'receivedTitle' : 'receivedFrom', {name}), details: about(say('transfer'), inAccount ? null : account?.name), lines: [line(second.amount, currency)]};
     }
     const target = accountOf(second.accountId), toCurrency = target?.currency ?? second.currency ?? '', two = toCurrency !== currency;
     if (counterpartyUserId) {
       const values = {name: nameOf(counterpartyUserId), account: second.accountName ?? ''};
-      return {icon, title: say(inAccount ? 'detailSent' : 'sentTo', values), details: about(say('transfer'), inAccount ? null : account?.name, note), lines: [line(first.amount, currency), ...(two ? [line(second.amount, toCurrency, '')] : [])]};
+      return {icon, title: say(inAccount ? 'detailSent' : 'sentTo', values), details: about(say('transfer'), inAccount ? null : account?.name), lines: [line(first.amount, currency), ...(two ? [line(second.amount, toCurrency, '')] : [])]};
     }
     const from = account?.name ?? '', to = target?.name ?? '';
-    if (inAccount) return inAccount === second.accountId ? {icon, title: say('transferFrom', {account: from}), details: about(note), lines: [line(second.amount, toCurrency)]}
-      : {icon, title: say('transferTo', {account: to}), details: about(note), lines: [line(first.amount, currency)]};
-    return {icon, title: say('transferNames', {from, to}), spokenTitle: say('transferSpoken', {from, to}), details: about(say('transfer'), note), lines: [line(first.amount, currency, ''), ...(two ? [line(second.amount, toCurrency, '')] : [])]};
+    if (inAccount) return inAccount === second.accountId ? {icon, title: say('transferFrom', {account: from}), details: [], lines: [line(second.amount, toCurrency)]}
+      : {icon, title: say('transferTo', {account: to}), details: [], lines: [line(first.amount, currency)]};
+    return {icon, title: say('transferNames', {from, to}), spokenTitle: say('transferSpoken', {from, to}), details: about(say('transfer')), lines: [line(first.amount, currency, ''), ...(two ? [line(second.amount, toCurrency, '')] : [])]};
   }
   /** Who else entered a record or changed it last. Nothing about what its owner did, and one name once. */
   const history = ({enteredBy = null, changedBy}: {enteredBy?: string | null; changedBy: string | null}): string | null => {

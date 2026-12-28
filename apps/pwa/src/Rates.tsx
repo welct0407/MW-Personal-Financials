@@ -9,7 +9,7 @@ import {useLanguage} from './language.tsx';
 import {dayText, Spoken, useLedger} from './money.tsx';
 import {localDay} from './months.ts';
 import {OfflineContext, OfflineHere, useAway} from './offline.tsx';
-import {byCurrency, daysBetween, farFrom, isOld, rateOfDay, usualAmount} from './rates.ts';
+import {byCurrency, daysBetween, farFrom, isOld, ONLINE, rateOfDay, usualAmount} from './rates.ts';
 import {isDeleted, type Saving, useSaving, useSession} from './session.tsx';
 import {useSay, useSayParts} from './wording.ts';
 
@@ -19,6 +19,12 @@ export function RateText({rate: {currency, currencyAmount, bahtAmount}}: {rate: 
   const {rateSide} = useLedger(), say = useSay(), foreign = rateSide(currencyAmount, currency), baht = rateSide(bahtAmount, BAHT);
   const [front, back] = say('rateText', {foreign: foreign.text, baht: '\n'}).split('\n');
   return <><span className="rate" aria-hidden="true"><span>{front.trim()}</span> <span>{baht.text}{back}</span></span><span className="visually-hidden">{say('rateSpoken', {foreign: foreign.spoken, baht: baht.spoken})}</span></>;
+}
+
+/** The day of a rate, and where it comes from when nobody typed it. */
+export function useRateDay(): (rate: Rate) => string {
+  const {language} = useLanguage(), say = useSay();
+  return ({rateOn, source}) => source === 'bot' ? `${dayText(rateOn, language)} (${say('bankRate')})` : dayText(rateOn, language);
 }
 
 const SHOWN = 3;
@@ -44,12 +50,13 @@ export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding:
       const [{currency}] = rates, shown = all.includes(currency) ? rates : rates.slice(0, SHOWN), count = String(rates.length);
       return <Group key={currency} title={`${currency} · ${currencyName(currency)}`} list>
         {shown.map((rate, index) => {
-          const text = <span className="row-text"><span><RateText rate={rate}/></span><small>{!index && isOld(rate.rateOn, today) ? say('dateOld', {date: dayText(rate.rateOn, language), days: String(daysBetween(rate.rateOn, today))}) : dayText(rate.rateOn, language)}</small></span>;
+          const text = <span className="row-text"><span><RateText rate={rate}/></span><small>{!index && isOld(rate.rateOn, today) ? say('dateOld', {date: dayText(rate.rateOn, language), days: String(daysBetween(rate.rateOn, today))}) : dayText(rate.rateOn, language)}{rate.source === 'bot' && ` · ${say('bankRate')}`}</small></span>;
           return <li key={rate.rateId}>{send ? <button className="row" type="button" onClick={() => open(rate)}>{text}<Icon name="next"/></button> : <div className="row">{text}</div>}</li>;
         })}
         {shown.length < rates.length && <li><button className="row row-action" type="button" onClick={() => setAll([...all, currency])}><Spoken text={say('showAllRates', {count})} spoken={say('showAllSpoken', {count, currency: currencyName(currency)})}/></button></li>}
       </Group>;
     })}
+    {list && <p className="note">{say('ratesOnline', {currencies: ONLINE.join(', ')})}</p>}
     {(adding || editing) && <RateSheet rate={editing} close={() => {setAdding(false); setEditing(null)}} saved={rate => setText(sayParts('rateSaved', {rate: <RateText rate={rate}/>}))} deleted={setRemoved}/>}
   </>;
 }

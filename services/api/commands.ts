@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {type Client, type Database, failureCode} from '../lib/database.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
-import {isCurrency, isDate, isMonth, isUuid} from './formats.ts';
+import {isCurrency, isDate, isMonth, isRateDay, isUuid} from './formats.ts';
 import {ICONS} from './icons.ts';
 import {USER_COLUMNS, type User} from './people.ts';
 import {ACCOUNT_COLUMNS, BUDGET_COLUMNS, CATEGORY_COLUMNS, DEFAULT_ACCOUNT, RATE_COLUMNS, TRANSACTION_COLUMNS, VIEWED_COLUMNS} from './reads.ts';
@@ -85,8 +85,7 @@ const rateAmounts = {currencyAmount: integer(1), bahtAmount: wholeBaht};
 const categoryIds = must(value => Array.isArray(value) && value.length <= 500 && value.every(isUuid) && new Set(value).size === value.length);
 /** Null for no budget from that month on. */
 const budgetAmount = orNull(wholeBaht);
-/** One day ahead of UTC covers every place where that day has already begun, as for a transaction. */
-const rateDay = must(value => isDate(value) && value <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
+const rateDay = must(isRateDay);
 const needsName = ({nameEn, nameTh}: Values) => {if ((nameEn ?? null) === null && (nameTh ?? null) === null) throw invalid('nameEn')};
 
 /* ---------- Transactions. The database checks that the amounts, accounts and category agree; see V2. ---------- */
@@ -275,7 +274,8 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
     fields: {budgetId: uuid, amount: budgetAmount},
     run: change => update(change, BUDGETS, change.data.budgetId, 'amount = $3, updated_by = $4', [change.data.amount, change.by]),
   },
-  // Rates belong to everybody. The currency and the day are not sent with a correction: they never change.
+  // Rates belong to everybody. The currency and the day are not sent with a correction: they never change. Corrected, a rate
+  // from the bank is one that a person typed.
   'rate.create': {
     fields: {rateId: uuid, currency, rateOn: rateDay, ...rateAmounts}, creates: true,
     run: async ({client, by, data}) => (await client.query(`INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING ${RATE_COLUMNS}`,
@@ -287,7 +287,7 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
       // Nobody sees a removed rate, so its correction must not look saved.
       const current = await holdRate(change);
       if (current.removedAt) throw new Refusal(409, 'rate_removed', {current});
-      return update(change, RATES, change.data.rateId, 'currency_amount = $3, baht_amount = $4, updated_by = $5', [change.data.currencyAmount, change.data.bahtAmount, change.by]);
+      return update(change, RATES, change.data.rateId, 'currency_amount = $3, baht_amount = $4, source = NULL, updated_by = $5', [change.data.currencyAmount, change.data.bahtAmount, change.by]);
     },
   },
   'rate.remove': {

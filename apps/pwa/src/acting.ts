@@ -4,7 +4,7 @@ import type {Changed, Command} from './records.ts';
 /* How the app asks, and changes something, as the person whose app it is, although someone else is signed in. */
 
 /** One call to the API. */
-export type Call = <T>(path: string, command?: Command, within?: number) => Promise<T>;
+export type Call = <T>(path: string, body?: object, within?: number) => Promise<T>;
 export type Post = (command: Command, within?: number) => Promise<{record: Changed}>;
 const about = (path: string, name: 'as' | 'for', userId: string) => {
   const [address, query = ''] = path.split('?');

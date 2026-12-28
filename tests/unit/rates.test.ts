@@ -5,7 +5,7 @@ import {byCurrency, byRates, daysBetween, farFrom, isOld, type Known, likely, ra
 import type {Rate, RateHint} from '../../apps/pwa/src/records.ts';
 
 let last = 0;
-const rate = (currency: string, rateOn: string, currencyAmount: number, bahtAmount: number, more: Partial<Rate> = {}): Rate => ({rateId: String(++last), currency, rateOn, currencyAmount, bahtAmount, removedAt: null, version: 1, ...more});
+const rate = (currency: string, rateOn: string, currencyAmount: number, bahtAmount: number, more: Partial<Rate> = {}): Rate => ({rateId: String(++last), currency, rateOn, currencyAmount, bahtAmount, source: null, removedAt: null, version: 1, ...more});
 const pair = (fromAmount: number, toAmount: number, occurredOn: string, isReal = true): RateHint => ({fromAmount, toAmount, occurredOn, isReal});
 // 1,000 JPY = 235 THB and 100 USD = 3,625 THB.
 const rates = [rate('JPY', '2026-12-01', 1_000, 23_500), rate('USD', '2026-12-01', 10_000, 362_500)];

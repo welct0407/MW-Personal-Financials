@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B6 are complete (B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B6 since 28 December 2026 (database V5), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B6 are complete; B7 (rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website) is built and not online, and its V6 is approved for DEV (B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B6 since 28 December 2026 (database V5), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, and B6 with V5, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -11,7 +11,7 @@ Approved (26 December 2026): creating `main`, building batch B1 including the ve
 - **Stack.** PWA (React 19, TypeScript, Vite) on Firebase Hosting; one Node 24 API service per environment on Cloud Run in asia-southeast1; PostgreSQL 18 in new databases `personal_financials_dev` and `personal_financials_prod` on the loan app's existing server; Flyway from V1; the existing Google sign-in with an own allowed list; an own private bucket; Terraform, GitHub Actions, Playwright.
 - **Users.** The same two people as the loan app, both from day one.
 - **Access (26 December 2026).** Each person enters and sees only their own accounts' balances and their own transactions. A super user role, granted to the owner, can view the other person's data read-only on a separate screen. Balances now, and budgets and net worth later, are per person, always in baht. This replaces the earlier decision "Both users see and edit everything; there are no private accounts; each account is labelled as one person's or joint".
-- **Accounts (26 December 2026).** Every account belongs to one person (owner required, never changed, like its currency); only that person's entries can be on it; there is one opening balance per account. There are no joint accounts in this version; they may come later. Each person lists and edits only their own accounts; the super user can also add, edit, archive and restore the other person's accounts ("Manage Sam's Accounts" in Settings, no balances), separate from the read-only view. Live account names are unique per person. An account's currency never changes after it is added; for a wrong currency, archive the account and add it again. No account answer may reveal whether or how much its owner has used it. This replaces the same day's readings that accounts are a shared list, or that both people edit each other's accounts.
+- **Accounts (26 December 2026).** Every account belongs to one person (owner required, never changed, like its currency); only that person's entries can be on it; there is one opening balance per account. There are no joint accounts in this version; they may come later. Each person lists and edits only their own accounts; the super user can also add, edit, archive and restore the other person's accounts (through the API, no balances; until B6 from "Manage Sam's Accounts" in Settings, a screen the website no longer has since B7, the owner decided on 28 December 2026), separate from the read-only view. Live account names are unique per person. An account's currency never changes after it is added; for a wrong currency, archive the account and add it again. No account answer may reveal whether or how much its owner has used it. This replaces the same day's readings that accounts are a shared list, or that both people edit each other's accounts.
 - **Transfers between people (26 December 2026).** A transfer can go from the sender's own account to an own account or the other person's. It is one transaction recorded on both sides, neither expense nor income. The other person's account is visible only after that person is chosen as the receiver. This replaces "an expense for the giver and an income for the receiver". Readings told to the owner: only the sender edits or deletes it, and the partner no longer sees or edits the owner's accounts.
 - **Currency.** Each user has a default currency that new transactions take. It can be changed at any time, for example on a trip.
 - **Totals.** Budgets, net worth and other totals are always in Thai baht.
@@ -48,7 +48,7 @@ Later: statement import, slip reading, investments, AI chat, a read-only link to
 
 ## Who sees what
 
-Owner decision, 26 December 2026. Each person enters and sees only their own transactions and entries, and the balances of their own accounts. Every account belongs to one person; each person lists and edits only their own accounts. The super user can also manage the other person's account list (no balances), apart from the read-only view. A transfer to the other person shows that person's live accounts (name, type, currency, no balance) only after they are chosen as receiver; both people see the transfer. Categories are one shared list that both people can edit. A super user (the owner) can view the other person's data read-only on a separate screen and, from B6, can open the other person's app read only or with full control (see "Acting for another person"). Only people on the allowed list can sign in. Each change records who made it. Balances, and later budgets and net worth, are per person.
+Owner decision, 26 December 2026. Each person enters and sees only their own transactions and entries, and the balances of their own accounts. Every account belongs to one person; each person lists and edits only their own accounts. The super user can also manage the other person's account list through the API and, in full control, in the website (no balances), apart from the read-only view; the separate website screen for it was removed in B7. A transfer to the other person shows that person's live accounts (name, type, currency, no balance) only after they are chosen as receiver; both people see the transfer. Categories are one shared list that both people can edit. A super user (the owner) can view the other person's data read-only on a separate screen and, from B6, can open the other person's app read only or with full control (see "Acting for another person"). Only people on the allowed list can sign in. Each change records who made it. Balances, and later budgets and net worth, are per person.
 
 Each person's Settings carries the notice "{name} can view your transactions and balances, and manage your account list." From B6 the sentence "Only you can change your transactions." is gone, because the super user can change them in full control. By the owner's decision of 27 December 2026 nothing else is added to Settings; the mark is on the transactions (see "Acting for another person").
 
@@ -61,7 +61,7 @@ Recommendations from Archie unless marked as an owner decision above.
 - When currencies differ, the account amount is prefilled by the rules in the B3 section (a stored rate, else the person's last real pair), marked as an estimate and corrected from the statement or confirmed.
 - A transfer stores the amount leaving and the amount arriving. Transfers stay out of income, expense and budgets.
 - Money is whole minor units with a per-currency exponent (JPY 0, THB 2), never floats.
-- Rates are typed by hand in version one, in the shared rates table of B3. This is a recommendation the owner has been told of and has not objected to, not a recorded decision.
+- Rates are shared, in the rates table of B3. Up to B6 they were all typed by hand. From B7 the nine currencies the Bank of Thailand publishes (USD, EUR, GBP, JPY, SGD, HKD, CNY, AUD, MYR) are found online for the entry's day and stored like any rate, marked `source = 'bot'`; a rate a person typed for a day always wins. KRW, TWD and VND are not published; the owner decided on 28 December 2026 that they are optional and stay typed by hand.
 - Net worth uses the latest rate and shows its date. Past budget figures never move.
 
 ## Keeping balances right
@@ -81,7 +81,7 @@ Purpose and key columns only. Baht is a constant, so there is no settings table.
 | --- | --- |
 | `users` | Allowed list: Google identity, default_currency, active, default_account_id (V5, B6) |
 | `currencies` | code, exponent |
-| `fx_rates` | currency, date, currency amount and whole-baht amount of one proportion, removed_at, version (V3, B3) |
+| `fx_rates` | currency, date, currency amount and whole-baht amount of one proportion, removed_at, version (V3, B3); source: `bot` for the Bank of Thailand, empty for typed (V6, B7) |
 | `accounts` | name, type, owner (one person, never changes), currency (never changes; archive and add again), archived_at, version |
 | `categories` | name, kind, icon (V4), archived_at |
 | `category_orders` | owner, kind, ordered category ids, version: each person's own order of the categories (V5, B6) |
@@ -102,6 +102,8 @@ SQL owns keys, checks, entry counts and signs, currency immutability, audit and 
 | B3 | Rates table and screen, baht value of foreign accounts, list of estimates to confirm, THB shown without decimals | A rate is stored by date and a second live one for the same day is refused; an estimate leaves the list when confirmed; a stored rate beats an older own pair |
 | B4 | Budgets, spending, net worth, category icons, Overview | A budget applies until replaced and setting a month never touches a later one; past months do not move when a rate changes; net worth shows its oldest rate date and names accounts left out; the category screen lists exactly what its figure adds up |
 | B5 | Adding an expense without a connection | An offline expense is sent once, even after a lost reply or a closed app; a repeated request id returns the stored result; an archived account does not block a waiting entry; nothing of another person is shown or sent |
+| B6 | Default account, merchants, category window, notes, own order, income offline, the other person's app | See the B6 section |
+| B7 | Rates from the Bank of Thailand, Categories under More, merchant first and no note in lists, a question before deleting, closing animation, no Manage Accounts screen | V6 on empty and on V5 data; a typed rate wins and a removed one is not added again; a failed, wrong or late answer falls back; the form suggests an amount; the B6 API and website on V6 |
 
 ## User experience direction (Echo)
 
@@ -159,7 +161,7 @@ On `commands`, `transactions` and `entries` per person (a transfer also shows to
 - Disclosure: each person's Settings shows a permanent row, "{name} can view your transactions and balances, and manage your account list." (B6 removed the sentence "Only you can change your transactions."). Individual views are not written to the database; the API request log records viewer and target ids, with no data.
 - Default currency and language stay per person; a view uses the viewer's language. Budgets and net worth later are per person, in baht, with the same owner column and policies. There is no household total.
 - Client memory: a view is a separate in-memory state, never merged into the session's own data. It shows a permanent banner, "Viewing <name>, read only", with Exit, and has no add, edit or delete controls. Exit, sign-out and reload drop it. A response whose `viewing.userId` does not match the current target is discarded.
-- Screens: no Owner field when adding an account (the owner is the signed-in person); the other person's accounts appear only as transfer targets after choosing that person, and for the super user under "Manage Sam's Accounts" without balances; the disclosure row in Settings; for the super user a "View <name>" row that opens the read-only view.
+- Screens: no Owner field when adding an account (the owner is the signed-in person); the other person's accounts appear only as transfer targets after choosing that person, and (B1 to B6) for the super user under "Manage Sam's Accounts" without balances, a screen B7 removed; the disclosure row in Settings; for the super user a "View <name>" row that opens the read-only view.
 
 ### Transfers between people
 
@@ -282,7 +284,7 @@ English and Thai, iOS style, as built from Echo's spec.
 - Navigation: tabs stay at the bottom, including on an upright iPad (owner decision, 26 December 2026). Settings and "+" sit at the right of the top bar at every width.
 - Sign-in: the standard Google button in the device language. "This Account Has No Access" shows the email and Sign Out. "Unable to Check Sign-In" has Try Again and never signs the person out. A build without web settings opens on "Sign-In Is Not Set Up"; partial or wrong settings fail the build.
 - Accounts: grouped by type, currency shown; no balance until B2. The add and edit sheet has name, type and currency, which defaults to the user's default and is plain text on edit ("Currency can't be changed."). Archive has no confirmation but shows "Account archived" with Undo. Show Archived is a switch, shown only when archived accounts exist; archived rows have Restore.
-- Settings: a pushed screen with Back, not a sheet. Default currency, language (applies at once, saved per user), Categories inside it, version, and Sign Out, which asks first.
+- Settings: a pushed screen with Back, not a sheet. Default currency, language (applies at once, saved per user), Exchange Rates, version, and Sign Out, which asks first.
 - Categories: an Expense or Income switch. Everyone sees the shared list; add, rename (both language fields, one required), archive with Undo and restore are offered to both people. The screen shows the line "Shared list. Changes apply to everyone."
 - Differences from the loan app that follow Apple: filled tab icons, tinted sidebar icons, archive without confirmation, solid sheets without a grabber.
 
@@ -407,7 +409,7 @@ Reads:
 - Accounts show their balance in their own currency; no baht total on Accounts; net worth is on Overview (B4). Account detail shows the person's own transactions, "Correct balance", and "Set opening balance" when none exists.
 - Add account offers an optional opening amount and date, as a second command; if it fails the account remains and the detail screen offers it again.
 - Add sheet: Expense, Income or Transfer, with a Refund switch on Expense. Entry currency starts as the person's default. If it equals the account's currency one amount field shows; otherwise an "Amount charged to account" field appears, prefilled from the hint and marked as an estimate until confirmed; a non-baht account adds a "Value in baht" field.
-- Delete shows an Undo toast, plus a "Show deleted" filter with Restore (`show=deleted`). A deleted transfer is listed for both people; the receiver sees it read-only, with no Restore. `show=estimates` lists estimates to confirm, for the sender only.
+- Delete asks first (B7: "Delete this expense?" by kind, a red Delete and Cancel) and then shows an Undo toast, plus a "Show deleted" filter with Restore (`show=deleted`). A deleted transfer is listed for both people; the receiver sees it read-only, with no Restore. `show=estimates` lists estimates to confirm, for the sender only.
 
 ### Test plan by risk
 
@@ -445,15 +447,16 @@ All amounts are whole smallest units; one rounding, half away from zero, at the 
 2. A stored rate dated D or up to 7 days before (`FRESH_DAYS` in `apps/pwa/src/rates.ts`); for a pair without baht both rates must be that fresh.
 3. Otherwise the newer of the latest stored rate on or before D and the person's latest real own pair (the real pair on the same date).
 4. Otherwise an own pair that is not real; otherwise the field stays empty.
+From B7, before these rules: when one of the nine currencies is involved and no live rate of exactly that day is loaded, the website asks `POST /api/rates/find` and the rules then run on what it stored. After 5 seconds or a failure the rules run as before.
 A suggestion that rounds to 0 is left empty. Currency to baht goes straight to whole baht in one step; between two currencies through baht without rounding the baht in between. A prefilled account amount is marked as an estimate wherever the existing rule allows it. An old rate is marked old.
 
 ### Screens
 
-- Rates: reached from Settings; one shared list by currency with the latest rate and date; add, correct, remove with Undo; a second rate for the same currency and date replaces the first after saying so. A rate more than 20% from the nearest one is warned about, never blocked. A missing or old rate can also be added inside the entry form. No rates screen in a super view.
+- Rates: reached from Settings; one shared list by currency with the latest rate and date; add, correct, remove with Undo; a second rate for the same currency and date replaces the first after saying so. A rate more than 20% from the nearest one is warned about, never blocked. B7: an online rate says "Bank of Thailand" on the list, and one note says which currencies come online. A missing or old rate can also be added inside the entry form. No rates screen in a super view.
 - Accounts: an own non-baht account shows its baht value on its detail screen with the rate and its date, or says there is no rate; no total.
 - Estimates: a count and the list of own live estimates, opened from Transactions; Confirm accepts the amount in one step, or the entry opens to type the real amount; Undo restores the mark. A received transfer is never listed.
 - THB without decimals everywhere (see the owner decision). Each amount is rounded once from its exact value, never from rounded parts. Exact satang show only in the field, its Save button and Correct Balance.
-- Privacy: the rates list holds only what a person typed as a rate; `estimateCount`, `bahtValue` and `rateOn` come from the person's own rows only; the website offers no "save my last pair as a rate". If `/api/rates` fails, entry still works with the own-pair hint.
+- Privacy: until B6 the rates list held only what a person typed as a rate; from B7 it also holds what the Bank of Thailand published, which is public and the same for everybody, and never an amount or a person; `estimateCount`, `bahtValue` and `rateOn` come from the person's own rows only; the website offers no "save my last pair as a rate". If `/api/rates` fails, entry still works with the own-pair hint.
 
 ### Compatibility and tests
 
@@ -621,7 +624,7 @@ Additive, run by the owner role, with a lock limit of 5 seconds; it fails whole 
 
 ### Screens
 
-- Bar above the tabs: Expense and Income, both always reachable, not hidden on scrolling; a phone sideways uses one row. In read only the row holds Exit instead. On "Manage <name>'s Accounts" there is no row, because the buttons add to one's own records. Budgets and estimates opened from Overview keep that tab; Accounts and Settings are always under More. More is the third tab: Budgets, Accounts, Transfer, Settings and, for the super user, the other person's app. From 1051 px there is no More; those screens are in the sidebar.
+- Bar above the tabs: Expense and Income, both always reachable, not hidden on scrolling; a phone sideways uses one row. In read only the row holds Exit instead. (B6 had a "Manage <name>'s Accounts" screen without the row; B7 removed it.) Budgets and estimates opened from Overview keep that tab; Accounts and Settings are always under More. More is the third tab: Budgets, Accounts, Transfer, Settings and, for the super user, the other person's app. From 1051 px there is no More; those screens are in the sidebar.
 - Forms have no Expense or Income switch and no wide Save; Save is in the bar. Order: amount, category, merchant, account, date, note, Delete.
 - Category: the first five of the person's order, then "More", which opens a sheet with all the others. Cancel or Back closes only the sheet.
 - Merchant: its own sheet with often-used names for the category, a field, and "Add" for a new name; works offline from the list kept on the device.
@@ -646,7 +649,7 @@ This replaces the rule that nobody can write for another person (B1 to B5). Owne
 - **The mark:** `GET /api/transactions` rows carry `enteredBy` (`created_by` when not the owner) and `changedBy` (`updated_by` when not the owner), only on the owner's own rows, so a received transfer has neither. A later change by the owner clears `changedBy`; `enteredBy` stays. A deleted entry in the Deleted list reads "Deleted by <name>". In the code `/api/budget` rows also carry `changedBy` (from `budgets.updated_by`), and the budget form and category screen show the same line, which goes beyond the design that named transactions only. Accounts, default account, default currency and category order carry no mark on screen; their changes are in the audit log, which no screen shows.
 - **Read only:** `GET /api/session?as=<id>` is new and answers only `viewing`, `user` (id, name, default currency, default account) and `currencies`; not the email, language, role, people or viewers. `/api/merchants` and `/api/rate-hint` now accept `as`; `/api/other-accounts` does not. An `as` read runs read-only and nothing is written. No audit row is written for a view.
 - **Nothing is kept on the device:** the other person's data is in memory only, in a state of its own that has no access to the device store and no `send` in read only. Reload, sign-out and offline mode end it and the app opens as oneself. Without a connection nothing can be saved for the other person; the Expense and Income buttons answer with a message. One's own waiting expenses are sent as oneself, never with `for`.
-- **Keep or remove Manage:** Echo recommends removing "Manage <name>'s Accounts" (open question C10). The code still has it.
+- **Manage:** the owner decided on 28 December 2026 to remove "Manage <name>'s Accounts" from the website (B7). The API's `ownerUserId` path stays.
 
 ### Offline in B6
 
@@ -659,6 +662,52 @@ V5, then the API, then the website. Going back to the B5 API with V5 in place lo
 ### Tests
 
 Database as the API role: writes for the target and refusals for a normal, inactive or self actor, with a view id, and the audit pair; API: each included operation with `for`, the refusals, replays, `enteredBy` and `changedBy`; unit and browser as in the batch's test plan. Results are in the change note.
+
+## B7 build design
+
+Batch B7 (28 December 2026). Built, not online yet. DEV holds B6 with V5; the owner approved V6 and its column for DEV on 28 December 2026, once the GitHub run has passed. Source: the batch design; where it differs from the code, the code is described.
+
+### Owner decisions, 28 December 2026
+
+- Rates come online for the transaction's day instead of being typed. KRW, TWD and VND are optional and stay typed by hand.
+- "Manage <name>'s Accounts" is removed from the website.
+- Windows close with an animation; Categories sits directly under More; the transaction list shows the merchant first and no note; every deletion asks first.
+- Test locally only what changed; GitHub runs the full check.
+
+### `V6__online_rates.sql`
+
+One column, `fx_rates.source`, empty or `bot` (check `fx_rates_source_check`); empty means a person typed it. The API role may insert and update it. Owner-role guard and a 5 second lock limit as in V5; fails whole and can be repeated. Existing rows stay empty, so nothing about them changes.
+
+### Rates from the Bank of Thailand
+
+- **Source:** `https://api.frankfurter.dev/v2/providers/bot/rates` (no key), asked for one currency and one day. The answer is the last published day up to the day asked. Only the API asks; only a currency and a day leave the service, with no person, amount or identifying header. The website's security policy is unchanged.
+- **Nine currencies:** USD, EUR, GBP, JPY, SGD, HKD, CNY, AUD, MYR.
+- **`POST /api/rates/find`** with `{currencies: [1 to 9 distinct], on}` answers `{rates, failed}`. It writes (rates are shared), so it is for the person themselves: no `as`, no `for`.
+  - A live rate of exactly that day, typed or online, is returned with no call.
+  - Otherwise the source is asked and the published day's rate is stored unless that day already has a live one. A typed rate always wins and is never overwritten. An online rate that somebody removed is not added again for that day.
+  - The answer is checked: one row, the right currency and baht, a day not after the one asked and at most 14 days before it, a finite rate above zero, at most 16 KiB read. Anything else is `failed`, not an error, and logged by kind only.
+  - Stored as two whole amounts: 10^n units of the currency, n the smallest giving 10,000 baht or more, baht rounded half up (33.927 gives 1,000 USD and 33,927 THB). The decimal text is used, not floats.
+  - 4 seconds per call, calls in parallel, never inside a database transaction. What was asked is remembered in memory (older than 5 days until restart, later ones one hour; at most 1,000).
+- `rate.update` by a person clears `source`. The source is passed in at start (`rateSource`); tests never call the real one, and a test setting uses synthetic rates.
+- **Website:**
+  - An entry form with a foreign currency asks once per currency and day, when no live rate of exactly that day is loaded; until it answers the amount is "not known yet", after 5 seconds or a failure the rules go on as before. What a person typed is never overwritten by a late answer. The rules of the order stay and the result is an estimate until confirmed.
+  - Offline: the rates on the device, no ask.
+  - On opening online, once a day per device session, rates of today are asked for the own accounts in the nine currencies and the accounts reloaded if something was new, so net worth is current. It never holds up the start or shows an error, and never runs in read only (in full control only from the form).
+  - Exchange Rates names an online rate "Bank of Thailand"; one note says the nine come through Frankfurter and the others are typed; add, correct and remove stay. The form says the source under the amount.
+
+### Other changes
+
+- **Categories** is a row in More after Accounts (the sidebar after Accounts), not in Settings, also in the other person's app; offline it cannot be tapped. Settings keeps Exchange Rates.
+- **Transaction list:** with a merchant the merchant is the title and the category is first in the small line; without one, as before. No note in any list (Transactions, an account, a budget category, estimates, deleted, waiting, the other person's app); the note shows when the item is opened.
+- **Every deletion asks first,** for each kind, an opening balance, a correction and an entry waiting on the device: "Delete this expense?" by kind, a red Delete and Cancel; Undo stays. A transfer shared with the other person keeps its own words. Not in scope: rates, budgets, merchants.
+- **Windows close the way they came** (about 0.25 s, at once with reduced motion); nothing waits for it.
+- **Manage removed:** the row, screen and address (`#manage` leads to Settings). The server part (`account.create` with `ownerUserId`, `/api/other-accounts` for a super user) stays, because full control and B6 use it.
+
+### Release order, way back, tests
+
+V6, then the API, then the website. The B6 API and website run on V6 unchanged (tested). Going back to the B6 API leaves the column unused; online rates already stored stay as rates. V6 is never undone.
+
+Tests: V6 on empty and on V5 data; a typed rate wins; a removed one stays away; weekend days; two requests at once; failed, wrong and late answers; the nine and not the three; the conversions; form suggestion, fallback and no overwrite; net worth after opening. Results are in the change note.
 
 ## Login across the two apps
 
@@ -712,5 +761,5 @@ Database as the API role: writes for the target and refusals for a normal, inact
 
 ## Open questions
 
-- Whether the owner accepts hand-typed rates in version one (a recommendation).
+- Hand-typed rates: settled by B7. Rates of the nine currencies come online; KRW, TWD and VND stay typed (owner, 28 December 2026).
 - Owner approval for everything PROD needs: cloud resources, database, DNS and its sign-in addresses.

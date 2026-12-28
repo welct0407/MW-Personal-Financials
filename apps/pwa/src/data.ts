@@ -17,7 +17,7 @@ export const rateId = (item: Rate) => item.rateId;
 export function withRecord(data: Data, record: Changed): Data {
   if ('categoryIds' in record) return {...data, order: {...data.order, [record.kind]: record.categoryIds}};
   if ('transactionId' in record || 'rateId' in record || 'budgetId' in record) return data;
-  // A super user also changes accounts of others, which are not in this list.
+  // Only the person's own accounts are in this list.
   if ('accountId' in record) return record.ownerUserId !== data.user.userId ? data : {...data, accounts: merge(data.accounts, [{...data.accounts.find(item => item.accountId === record.accountId), ...record}], accountId)};
   if ('categoryId' in record) return {...data, categories: merge(data.categories, [record], categoryId)};
   // Of someone else there is less than everything.

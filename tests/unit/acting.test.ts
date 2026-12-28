@@ -6,8 +6,8 @@ import type {Changed, Command} from '../../apps/pwa/src/records.ts';
 
 const command: Command = {requestId: 'r1', operation: 'transaction.create', data: {transactionId: 't1'}};
 function api(answer: object = {viewing: {userId: 'sam'}}) {
-  const calls: [path: string, command?: Command][] = [];
-  return {calls, call: async <T,>(path: string, sent?: Command) => {calls.push(sent ? [path, sent] : [path]); return answer as T}};
+  const calls: [path: string, body?: object][] = [];
+  return {calls, call: async <T,>(path: string, sent?: object) => {calls.push(sent ? [path, sent] : [path]); return answer as T}};
 }
 test('looking at someone else is only reading, always about that person, and there is no way to send anything', async () => {
   const {calls, call} = api(), {read, post} = actingAs(call, 'sam', false);

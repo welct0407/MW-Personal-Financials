@@ -14,7 +14,7 @@ export type FormRecord = {
   accounts: Pick<Account, 'accountId' | 'name' | 'accountType' | 'currency' | 'lastUsedAt'>[];
   categories: Pick<Category, 'categoryId' | 'nameEn' | 'nameTh' | 'icon' | 'sortOrder' | 'recentCount'>[];
   currencies: Currency[];
-  rates: Pick<Rate, 'currency' | 'rateOn' | 'currencyAmount' | 'bahtAmount'>[];
+  rates: (Pick<Rate, 'currency' | 'rateOn' | 'currencyAmount' | 'bahtAmount'> & Partial<Pick<Rate, 'source'>>)[];
   pairs: Pair[];
   /* Not in a record from before they came. They have no number of their own, so an earlier version still reads the rest. */
   defaultAccountId?: string | null; merchants?: Merchant[]; order?: Partial<Order>; incomeCategories?: FormRecord['categories'];
@@ -135,7 +135,7 @@ export function formRecord(uid: string, {user, accounts, categories, currencies,
     accounts: accounts.filter(item => !item.archivedAt && item.ownerUserId === user.userId).map(item => ({accountId: item.accountId, name: item.name, accountType: item.accountType, currency: item.currency, lastUsedAt: item.lastUsedAt ?? null})),
     categories: of('expense'),
     currencies: currencies.map(item => ({code: item.code, exponent: item.exponent, nameEn: item.nameEn, nameTh: item.nameTh})),
-    rates: rates?.filter(item => !item.removedAt).map(item => ({currency: item.currency, rateOn: item.rateOn, currencyAmount: item.currencyAmount, bahtAmount: item.bahtAmount})) ?? earlier?.rates ?? [],
+    rates: rates?.filter(item => !item.removedAt).map(item => ({currency: item.currency, rateOn: item.rateOn, currencyAmount: item.currencyAmount, bahtAmount: item.bahtAmount, ...(item.source && {source: item.source})})) ?? earlier?.rates ?? [],
     pairs: earlier?.pairs ?? [],
     defaultAccountId: user.defaultAccountId ?? null, ...(names && {merchants: names}), ...(order && {order: {expense: [...order.expense], income: [...order.income]}}), incomeCategories: of('income'),
   };

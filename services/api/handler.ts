@@ -7,6 +7,7 @@ import {log} from '../lib/log.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
 import {parseCommand, runCommand} from './commands.ts';
 import {isUuid} from './formats.ts';
+import {createRateFinder, parseWanted, type RateSource} from './online-rates.ts';
 import {signedInUser, type User} from './people.ts';
 import {otherPerson, type Read, readAccounts, readBudget, readCategories, readMerchants, readOtherAccounts, readRateHint, readRates, readSession, readTransactions, readViewedSession} from './reads.ts';
 
@@ -14,7 +15,9 @@ const METHODS = ['GET', 'POST'];
 const HEADERS = ['authorization', 'content-type'];
 /** The longest is an order of 500 categories. */
 const MAX_BODY_BYTES = 32 * 1024;
-export type ApiOptions = {origins: readonly string[]; verify: Verify; database: Database};
+/** `rateSource` is where rates come from online. It has no default, so no test asks the real one by mistake. */
+export type ApiOptions = {origins: readonly string[]; verify: Verify; database: Database; rateSource: RateSource};
+type Services = ApiOptions & {findRates: ReturnType<typeof createRateFinder>};
 
 const READS = new Map<string, Read>(Object.entries({
   '/api/session': readSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/budget': readBudget, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants, '/api/other-accounts': readOtherAccounts,
@@ -41,7 +44,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 }
 
 /** Every /api route needs a signed-in person on the allowed list, before anything else about the request is looked at. */
-async function answer(req: IncomingMessage, {verify, database}: ApiOptions, note: (fields: object) => void): Promise<object | null> {
+async function answer(req: IncomingMessage, {verify, database, findRates}: Services, note: (fields: object) => void): Promise<object | null> {
   // Not new URL(): it throws on a request target such as '//'.
   const [pathname, ...rest] = (req.url ?? '/').split('?');
   if (pathname === '/health' && req.method === 'GET') return {status: 'ok', ...buildInfo()};
@@ -59,6 +62,11 @@ async function answer(req: IncomingMessage, {verify, database}: ApiOptions, note
     if (!query.size) return runCommand(database, user, parseCommand(await readJson(req)));
     const forId = named(user, query.getAll('for'));
     return runCommand(database, user, parseCommand(await readJson(req)), forId, () => note({actorId: user.userId, forId}));
+  }
+  // Rates are everybody's, and whoever asks for one is always oneself.
+  if (req.method === 'POST' && pathname === '/api/rates/find') {
+    if (query.size) throw invalid('query');
+    return findRates(user, parseWanted(await readJson(req)));
   }
   throw new Refusal(404, 'not_found');
 }
@@ -88,6 +96,7 @@ function refusalFor(error: unknown, requestId: string): Refusal {
 }
 
 export function createHandler(options: ApiOptions) {
+  const services = {...options, findRates: createRateFinder(options.database, options.rateSource)};
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const requestId = randomUUID(), started = performance.now();
     let code: string | undefined, noted = {};
@@ -118,7 +127,7 @@ export function createHandler(options: ApiOptions) {
         res.end();
         return;
       }
-      send(200, await answer(req, options, fields => {noted = fields}));
+      send(200, await answer(req, services, fields => {noted = fields}));
     } catch (error) {
       const refusal = refusalFor(error, requestId);
       code = refusal.code;

@@ -18,8 +18,8 @@ export type Account = {accountId: string; name: string; accountType: (typeof ACC
  * counts, and `withoutRate` are the accounts that hold something of unknown value, which are left out.
  */
 export type NetWorth = {total: number | null; rateOn: string | null; withoutRate: string[]};
-/** An account of someone else: enough to send money to. A super user also gets what a change needs. */
-export type OtherAccount = Pick<Account, 'accountId' | 'name' | 'accountType' | 'currency'> & Partial<Pick<Account, 'archivedAt' | 'version'>>;
+/** An account of someone else: enough to send money to. A super user also gets the archived ones. */
+export type OtherAccount = Pick<Account, 'accountId' | 'name' | 'accountType' | 'currency'> & Partial<Pick<Account, 'archivedAt'>>;
 export type Kind = 'expense' | 'income';
 export type Category = {categoryId: string; kind: Kind; nameEn: string | null; nameTh: string | null; sortOrder: number; /** One of the names in category-icons.ts, or empty while none was chosen. */ icon: string; archivedAt: string | null; version: number; recentCount?: number};
 /** How a person sorted the categories. Those that are not in it come after it. */
@@ -38,8 +38,8 @@ export type Transaction = {transactionId: string; kind: TransactionKind; ownerUs
   isEstimate: boolean; merchant: string | null; /** Can have several lines. */ note: string | null; voidedAt: string | null; version: number; createdAt: string; entries: Entry[];
   /** Someone else who entered it, or made its last change. Null when that was its owner, and for the receiver of a transfer. */ enteredBy: string | null; changedBy: string | null};
 export type TransactionPage = {transactions: Transaction[]; nextCursor: string | null};
-/** What someone wrote down as the rate of a day: two amounts of the same value, the second in whole baht. Both people share it. */
-export type Rate = {rateId: string; currency: string; rateOn: string; currencyAmount: number; bahtAmount: number; removedAt: string | null; version: number};
+/** The rate of a day: two amounts of the same value, the second in whole baht. Both people share it. The Bank of Thailand published it or, without a `source`, someone wrote it down. */
+export type Rate = {rateId: string; currency: string; rateOn: string; currencyAmount: number; bahtAmount: number; source: 'bot' | null; removedAt: string | null; version: number};
 /** The last exchange between two currencies, as two amounts. Asked for up to a day, it says whether money really changed hands so. */
 export type RateHint = {fromAmount: number; toAmount: number; occurredOn: string; isReal?: boolean};
 

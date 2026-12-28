@@ -12,7 +12,6 @@ import {Estimates} from './Estimates.tsx';
 import {Group} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {Manage} from './Manage.tsx';
 import {type Message, MessageCard} from './Messages.tsx';
 import {More, RowStart} from './More.tsx';
 import {categoryName, useLedger} from './money.tsx';
@@ -33,8 +32,8 @@ import {useSay, useSayParts} from './wording.ts';
 
 /** What only one's own app has. */
 export type OwnParts = {
-  update: ReactNode; currency: Saving; language: Saving; managing: Person | null; go: (person: Person, to: 'view' | 'manage') => void; ended: (person: Person) => void;
-  /** The row that opened something about someone else, for the way back. */ cameFrom: RefObject<string | null>;
+  update: ReactNode; currency: Saving; language: Saving; go: (person: Person) => void;
+  /** The row that opened the app of someone else, for the way back. */ cameFrom: RefObject<string | null>;
 };
 type ScreensProps = {
   place: Place; wide: boolean; orders: Orders; message: Message | null; setMessage: (message: Message | null) => void; /** Says something that is not to be seen. */ speak: (text: string) => void;
@@ -47,7 +46,7 @@ type ScreensProps = {
 export function Screens({place, wide, orders, message, setMessage, speak, own}: ScreensProps) {
   const {language: spoken, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), about = useFor(), to = useTo(), {user, people, other, send, accounts, categories, outdated, read, refresh, watch, offline, stored, loadedAt, waiting} = useSession(), {savedText} = useLedger();
   const [sheet, setSheet] = useState<Sheets | null>(null), [addingCategory, setAddingCategory] = useState(false), [addingRate, setAddingRate] = useState(false), [sortingHere, setSorting] = useState(false);
-  const unsaved = own && [own.currency, own.language].find(({problem}) => problem), managing = own?.managing, cameFrom = own?.cameFrom;
+  const unsaved = own && [own.currency, own.language].find(({problem}) => problem), cameFrom = own?.cameFrom;
   const before = useRef<string | null>(null), last: LastOpen = useRef(null), goTo = useRef<string | null>(null);
   const live = accounts.filter(account => !account.archivedAt), account = place.id === 'account' ? live.find(item => item.accountId === place.accountId) : undefined;
   const today = useToday(), now = monthOf(today), month = place.month !== undefined && isShown(place.month, now) ? place.month : now, category = place.id === 'budget' ? categories.find(item => item.categoryId === place.categoryId && item.kind === 'expense') : undefined;
@@ -57,7 +56,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   // Asked again with every change of the address: the next wrong one can come before the last change was heard of.
   useEffect(() => {if (missing && place.hash !== missing) mustGo(missing)}, [missing, place]);
   const here = missing ? placeFromHash(missing, place.tab) : place, {id} = here, screen = screens[id], sorting = sortingHere && id === 'categories' && !offline, at = account?.accountId ?? category?.categoryId ?? id;
-  const shown = account?.name ?? (category && categoryName(category, spoken)) ?? (id === 'manage' && managing ? say('theirAccounts', {name: managing.displayName}) : t(...screen.label)), named = account || category ? t(...screen.label) : shown;
+  const shown = account?.name ?? (category && categoryName(category, spoken)) ?? t(...screen.label), named = account || category ? t(...screen.label) : shown;
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when another screen opens
   useEffect(() => {
     setSheet(null);
@@ -146,8 +145,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
     {id === 'rates' && !stored && <button className="round-button" type="button" aria-label={say('addRate')} onClick={() => flushSync(() => setAddingRate(true))}><Icon name="add"/></button>}
   </>;
   // Beside the tabs, not among them: they do something, the tabs lead somewhere.
-  // Not where someone else's accounts are managed, because they add to one's own.
-  const adders = other && !send ? <ExitButton other={other}/> : id !== 'manage' && <fieldset className="adders" aria-label={other ? say('addGroupFor', {name: other.person.displayName}) : say('addGroup')}>
+  const adders = other && !send ? <ExitButton other={other}/> : <fieldset className="adders" aria-label={other ? say('addGroupFor', {name: other.person.displayName}) : say('addGroup')}>
     <button className="adder" type="button" aria-label={say('addExpense')} onClick={() => add('expense')}><Icon name="minus"/><span>{say('expense')}</span></button>
     <button className="adder adder-income" type="button" aria-label={say('addIncome')} onClick={() => add('income')}><Icon name="add"/><span>{say('income')}</span></button>
   </fieldset>;
@@ -177,7 +175,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
         {(id === 'accounts' || account) && !stored && <NotCounted accountId={account?.accountId}/>}
         {id === 'more' && <More transfer={send && (() => add('transfer'))} offline={offline}>
           {own && seen.length > 0 && <Group title={say('viewGroup')}>{seen.map(person => offline ? <div className="row" key={person.userId}><RowStart icon="view" text={say('openWallet', {name: person.displayName})}/></div>
-            : <button className="row" type="button" key={person.userId} id={rowOf('view', person)} onClick={() => own.go(person, 'view')}><RowStart icon="view" text={say('openWallet', {name: person.displayName})}/><Icon name="next"/></button>)}</Group>}
+            : <button className="row" type="button" key={person.userId} id={rowOf(person)} onClick={() => own.go(person)}><RowStart icon="view" text={say('openWallet', {name: person.displayName})}/><Icon name="next"/></button>)}</Group>}
         </More>}
         {stored ? <Stored id={id} add={() => add('expense')} open={openWaiting} send={() => void sendWaiting()}/> : <>
           {id === 'overview' && <OwnOverview today={today} open={open} last={last}/>}
@@ -191,7 +189,6 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
           {id === 'categories' && <Categories adding={addingCategory} setAdding={setAddingCategory} sorting={sorting} sort={orders.set}/>}
           {id === 'rates' && <Rates adding={addingRate} setAdding={setAddingRate}/>}
           {id === 'estimates' && <Estimates saved={saved} deleted={deleted} clear={() => show(null)}/>}
-          {id === 'manage' && managing && <Manage key={managing.userId} person={managing} ended={() => own?.ended(managing)}/>}
         </>}
         {id === 'settings' && (own ? <Settings currency={own.currency} chosen={own.language} wide={wide} go={own.go}/> : <OtherSettings/>)}
   </Shell>;
@@ -214,8 +211,8 @@ function OwnOverview({today, open, last}: OwnOverviewProps) {
   return accounts.length ? <Standing today={today} open={open} last={last}/> : <div className="card empty-state"><p>{other ? say('viewNoAccounts', {name: other.person.displayName}) : say('startAccount')}</p>{send && <button className="primary-button" type="button" onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button>}</div>;
 }
 function Standing({today, open, last}: OwnOverviewProps) {
-  const {t} = useLanguage(), say = useSay(), to = useTo(), {netWorth, read, watch, send, refresh} = useSession(), month = monthOf(today), state = useMonth(month, {ask: readMonth(read), watch}), {figures} = state;
+  const {t} = useLanguage(), say = useSay(), to = useTo(), {netWorth, read, watch, send, refresh, finding} = useSession(), month = monthOf(today), state = useMonth(month, {ask: readMonth(read), watch}), {figures} = state;
   return <Overview month={month} state={state} last={last} budgets={to('budgets')} category={to('budget')} setBudgets={send ? () => {if (figures) open({sheet: 'budgets', figures})} : undefined}
-    worth={netWorth ? <NetWorthCard worth={netWorth} today={today} addRate={send ? currency => open({sheet: 'rate', currency}) : undefined}/>
+    worth={netWorth ? <NetWorthCard worth={netWorth} today={today} finding={finding} addRate={send ? currency => open({sheet: 'rate', currency}) : undefined}/>
       : <div className="card notice" role="alert"><p>{say('overviewFailed')}</p><button className="secondary-button" type="button" onClick={refresh}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}><ToConfirm/></Overview>;
 }

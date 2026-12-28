@@ -12,7 +12,7 @@ export const add = (page: Page, kind: 'Expense' | 'Income' = 'Expense') => page.
 /** Whether there is a sidebar, with everything that is under More on a phone. */
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) > 1050;
 /** Opens a screen by its name: a tab, a row of the sidebar or, on a phone, a row under More. */
-export async function goTo(page: Page, screen: 'Overview' | 'Transactions' | 'More' | 'Budgets' | 'Accounts' | 'Settings') {
+export async function goTo(page: Page, screen: 'Overview' | 'Transactions' | 'More' | 'Budgets' | 'Accounts' | 'Categories' | 'Settings') {
   const bar = page.getByRole('navigation'), link = bar.getByRole('link', {name: screen, exact: true});
   await expect(bar).toBeVisible();
   if (wide(page) || ['Overview', 'Transactions', 'More'].includes(screen)) return link.click();
@@ -83,6 +83,12 @@ export async function tap(what: Locator) {
   await what.click();
 }
 export const press = (page: Page, name: string) => tap(sheet(page).getByRole('button', {name, exact: true}));
+/** Deletes what is open. That is asked about first, by what it is. */
+export async function remove(page: Page, kind: 'expense' | 'income' | 'refund' | 'transfer' | 'opening balance' | 'correction', name = 'Delete Transaction') {
+  await press(page, name);
+  await expect(sheet(page).last()).toHaveAccessibleName(`Delete this ${kind}?`);
+  await press(page, 'Delete');
+}
 /** Nothing can be saved or deleted any more, and the keyboard is still in the sheet. */
 export async function onlyCancel(page: Page) {
   await expect(sheet(page).getByRole('button', {name: /^Save|^Delete/})).toHaveCount(0);
@@ -134,7 +140,7 @@ export const brokenAmounts = (page: Page, codes: string[] = []) => page.evaluate
 }, codes);
 
 /** Another width can mean other tabs, or none beside a sidebar. The app draws them once it has heard of it. */
-export const drawn = (page: Page) => expect(page.locator('nav a')).toHaveCount(wide(page) ? 5 : 3);
+export const drawn = (page: Page) => expect(page.locator('nav a')).toHaveCount(wide(page) ? 6 : 3);
 /** Whether the page or the sheet in front is wider than the screen, and texts that end outside of what they stand in. */
 export const misfits = async (page: Page) => {await drawn(page); return page.evaluate(() => {
   const front = document.querySelector('dialog:modal') ?? document.body;

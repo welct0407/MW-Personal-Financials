@@ -1,6 +1,6 @@
 import type {Page, Request} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addTransfer, balance, done, goTo, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
+import {add, addTransfer, balance, done, goTo, open, openWallet, other, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, command, expect, type Person, setSuper, test} from './people.ts';
 import {kept, pill, today, waits, wire} from './wire.ts';
 import {month, seed} from './seed.ts';
@@ -21,8 +21,8 @@ async function two() {
   await seed(sam, async at => {
     const purse = await at.account('Purse', {type: 'cash', opening: 75_000}), jar = await at.account('Jar', {opening: 200_000});
     // The other account was used last, so only as the default does the jar come first.
-    await at.spend(jar, 3_000, today(), {note: 'Guess', estimate: true});
-    await at.spend(purse, 5_000, today(), {note: 'Noodles'});
+    await at.spend(jar, 3_000, today(), {merchant: 'Guess', estimate: true});
+    await at.spend(purse, 5_000, today(), {merchant: 'Noodles'});
     await at.budget(month(), 60_000);
     await at.prefer(jar);
     await command(sam, 'categoryOrder.set', {kind: 'expense', categoryIds: [await at.idOf('Travel'), await at.idOf('Food & dining')]});
@@ -33,7 +33,7 @@ async function two() {
 async function book({userId}: Person): Promise<string[]> {
   const owner = await connectOwner();
   try {
-    return (await owner.query(`SELECT concat_ws(' ', t.kind, coalesce(t.original_amount, 0), t.note, CASE WHEN t.voided_at IS NOT NULL THEN 'deleted' END, 'by', split_part(c.display_name, ' ', 1), split_part(u.display_name, ' ', 1)) AS line
+    return (await owner.query(`SELECT concat_ws(' ', t.kind, coalesce(t.original_amount, 0), t.merchant, t.note, CASE WHEN t.voided_at IS NOT NULL THEN 'deleted' END, 'by', split_part(c.display_name, ' ', 1), split_part(u.display_name, ' ', 1)) AS line
       FROM app.transactions t JOIN app.users c ON c.user_id = t.created_by JOIN app.users u ON u.user_id = t.updated_by WHERE t.owner_user_id = $1 AND t.kind <> 'opening' ORDER BY t.created_at, t.transaction_id`, [userId])).rows.map(({line}) => line);
   } finally { await owner.end(); }
 }
@@ -74,7 +74,7 @@ test('read only: every screen of the other person is there, nothing can be chang
   await expect(row(page, 'Jar')).toContainText('Default');
   await expect(main.getByRole('combobox')).toHaveCount(0);
   await page.goto('/#view/rates');
-  await expect(main.locator('.note').first()).toHaveText('Shared list.');
+  await expect(main.locator('.note')).toHaveText(['Shared list.', 'Rates for USD, EUR, GBP, JPY, SGD, HKD, CNY, AUD, MYR come from the Bank of Thailand through Frankfurter. Add the others yourself.']);
   await page.goto('/#view/categories');
   await expect(main.getByRole('listitem')).toContainText(['Travel', 'Food & dining', 'Groceries']);
   // Nothing about changes where there can be none.
@@ -210,34 +210,35 @@ for (const control of [false, true]) test(`${control ? 'full control' : 'read on
   page.on('request', request => {if (request.method() === 'POST' && request.url().includes('for=')) theirs.push(request)});
   line.command = route => route.abort('connectionreset');
   await add(page).click();
-  await page.keyboard.type('120');
+  // Known by its amount, because a list shows no note.
+  await page.keyboard.type('127');
   await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await sheet(page).getByLabel('Note', {exact: true}).fill('Mine only');
   await tap(sheet(page).locator('[type=submit]'));
   await done(page);
-  await expect(waits(page, 'Mine only')).toBeVisible();
+  await expect(waits(page, '127 THB')).toBeVisible();
   await openWallet(page, sam, control);
   await expect(main).toContainText('2,670 THB');
   for (const screen of ['transactions', 'accounts', 'overview']) {
     await page.goto(`/#view/${screen}`);
-    await expect(main).not.toContainText(/waiting|Mine only/i);
+    await expect(main).not.toContainText(/waiting|127 THB/i);
   }
   const form = (await kept(page)).form;
   line.command = null;
   await line.back();
-  await expect.poll(() => book(alex)).toEqual(['expense 12000 Mine only by Alex Alex']);
+  await expect.poll(() => book(alex)).toEqual(['expense 12700 Mine only by Alex Alex']);
   await expect.poll(async () => (await kept(page)).waiting).toEqual([]);
   await expect(page.getByText('1 entry sent')).toHaveCount(0);
   await page.goto('/#view/transactions');
   await expect(row(page, 'Noodles')).toBeVisible();
-  await expect(main).not.toContainText('Mine only');
+  await expect(main).not.toContainText('127 THB');
   // Nothing about the other person is on the device.
   expect(JSON.stringify([(await kept(page)).form, form])).not.toMatch(/Purse|Jar|Noodles/);
   expect((await kept(page)).form?.uid).toBe(alex.email);
   await leave(page);
   await expect(status(page, '1 entry sent')).toHaveCount(1);
   await page.getByRole('link', {name: 'Transactions'}).click();
-  await expect(row(page, 'Mine only')).toBeVisible();
+  await expect(row(page, '127 THB')).toBeVisible();
   expect([theirs, await book(sam)]).toEqual([[], before]);
 });
 
@@ -252,6 +253,12 @@ test('without a connection the other app keeps its figures, says since when, and
   await expect(pill(page)).toBeVisible();
   await expect(main).toContainText(/Figures from \d\d:\d\d\./);
   await balance(page, 'Purse').toContainText('700 THB');
+  // More is there on narrow screens only.
+  if ((page.viewportSize()?.width ?? 0) <= 1050) {
+    await page.goto('/#view/more');
+    await expect(main.getByText('Categories are available when you are online.')).toBeVisible();
+    await expect(main).not.toContainText('ransfer');
+  }
   expect(JSON.stringify(await kept(page))).not.toMatch(/Purse|Jar|Noodles/);
   await page.reload();
   await expect(pill(page)).toBeVisible();
@@ -280,33 +287,33 @@ test('full control: what is added, changed and deleted is the other person’s, 
   await done(page);
   await expect(status(page, `For ${sam.name}: Saved 250 THB`)).toBeVisible();
   await page.getByRole('link', {name: 'Transactions'}).click();
-  await expect(row(page, 'Added')).toBeVisible();
+  await expect(row(page, '250 THB')).toBeVisible();
   await row(page, 'Noodles').getByRole('button').click();
   await expect(sheet(page)).not.toContainText(alex.name);
   await sheet(page).getByLabel('Amount', {exact: true}).fill('60');
   await press(page, `Save 60 THB for ${sam.name}`);
   await done(page);
   await row(page, 'Guess').getByRole('button').click();
-  await press(page, 'Delete Transaction');
+  await remove(page, 'expense');
   await done(page);
   await expect(status(page, `For ${sam.name}: Transaction deleted`)).toBeVisible();
   expect(await book(sam)).toEqual(['expense 3000 Guess deleted by Sam Alex', 'expense 6000 Noodles by Sam Alex', 'expense 25000 Added by Alex Alex']);
   await leave(page);
   await page.getByRole('link', {name: 'Transactions'}).click();
   await expect(page.getByRole('heading', {name: 'No Transactions'}).or(row(page, 'Opening Balance')).first()).toBeVisible();
-  await expect(row(page, 'Added')).toHaveCount(0);
+  await expect(row(page, '250 THB')).toHaveCount(0);
   await goTo(page, 'Accounts');
   await expect(row(page, 'Own bank')).toContainText('10,000 THB');
   expect(await book(alex)).toEqual([]);
   // Sam finds the marks, and with Sam's own change the last one goes.
   await other(page, async samsPage => {
     await open(samsPage, sam, 'transactions', [alex]);
-    await row(samsPage, 'Added').getByRole('button').click();
+    await row(samsPage, '250 THB').getByRole('button').click();
     await expect(sheet(samsPage)).toContainText(`Added by ${alex.name}`);
     await sheet(samsPage).getByLabel('Amount', {exact: true}).fill('200');
     await press(samsPage, 'Save 200 THB');
     await done(samsPage);
-    await row(samsPage, 'Added').getByRole('button').click();
+    await row(samsPage, '200 THB').getByRole('button').click();
     await expect(sheet(samsPage)).toContainText(`Added by ${alex.name}`);
     await expect(sheet(samsPage)).not.toContainText(`Changed by ${alex.name}`);
     await press(samsPage, 'Cancel');

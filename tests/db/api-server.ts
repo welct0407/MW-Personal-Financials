@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {after, mock} from 'node:test';
 import {createHandler} from '../../services/api/handler.ts';
+import type {RateSource} from '../../services/api/online-rates.ts';
 import {createDatabase} from '../../services/lib/database.ts';
 import {verifyFirebaseClaims} from '../../services/lib/firebase-claims.ts';
 import {syntheticVerifyIdToken} from '../../services/test-support/synthetic-sign-in.ts';
@@ -16,10 +17,11 @@ export type Body = Record<'code' | 'field', string | undefined> & Record<'record
 export type Answer = {status: number; body: Body};
 
 /** The real API on a free port with the test database. The test files run side by side, so each uses its own emails. */
-export async function startApi(mainEmail: string) {
+export async function startApi(mainEmail: string, rateSource: RateSource = async () => []) {
   const projectId = 'test-project', database = createDatabase(apiSettings), logged: string[] = [];
-  const server = createServer(createHandler({origins: [], database, verify: verifyFirebaseClaims({verifyIdToken: syntheticVerifyIdToken(projectId), projectId})}));
-  mock.method(console, 'log', (line: string) => {logged.push(line)});
+  const server = createServer(createHandler({origins: [], database, rateSource, verify: verifyFirebaseClaims({verifyIdToken: syntheticVerifyIdToken(projectId), projectId})}));
+  // Without the request's own random id: now and then its digits are those of an amount that must not be there.
+  mock.method(console, 'log', (line: string) => {logged.push(line.replace(/(?<=^\{"requestId":")[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(?=")/, 'id'))});
   const owner = await connectOwner();
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -34,6 +36,7 @@ export async function startApi(mainEmail: string) {
   return {
     database, logged, call, post, runAs,
     run: (operation: string, data: object, expectedVersion?: number, requestId?: string) => runAs(mainEmail, operation, data, expectedVersion, requestId),
+    find: (body: unknown, email = mainEmail, query = '') => call(`/api/rates/find${query}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)}, email),
     addPerson: async (email: string, name: string, more: {active?: boolean; isSuper?: boolean} = {}): Promise<string> =>
       (await owner.query('INSERT INTO app.users (email, display_name, active, is_super) VALUES ($1, $2, $3, $4) RETURNING user_id', [email, name, more.active ?? true, more.isSuper ?? false])).rows[0].user_id,
     /** Counts rows as the owner role, behind the API. */

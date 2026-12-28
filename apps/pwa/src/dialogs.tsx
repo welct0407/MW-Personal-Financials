@@ -2,6 +2,7 @@ import {type FormEvent, type ReactNode, type RefObject, useContext, useEffect, u
 import {flushSync} from 'react-dom';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
+import {pictureOf} from './leave.ts';
 import {OfflineContext} from './offline.tsx';
 import {SessionContext} from './session.tsx';
 import {useSay} from './wording.ts';
@@ -81,6 +82,11 @@ function useModal(dismiss: () => void, first: string): RefObject<HTMLDialogEleme
       returnFocus(opener);
     };
   }, [first]);
+  // While it is still there. Whether it really goes is known once the page has changed, and that is before anything is drawn.
+  useLayoutEffect(() => {
+    const {current: node} = dialog;
+    return () => {if (node) queueMicrotask(pictureOf(node))};
+  }, []);
   return dialog;
 }
 
@@ -110,7 +116,8 @@ function useSwipeDown(dialog: RefObject<HTMLDialogElement | null>, dismiss: () =
       const far = moved > node.offsetHeight / 3, fast = start !== null && moved > 60 && moved / (event.timeStamp - start.at) > .5;
       if (start && event.type === 'touchend' && (far || fast)) latest.current();
       start = null;
-      node.style.translate = '';
+      // Where it closes, it goes on from here.
+      requestAnimationFrame(() => {node.style.translate = ''});
     };
     node.addEventListener('touchstart', begin, {passive: true});
     node.addEventListener('touchmove', move, {passive: false});

@@ -8,7 +8,7 @@ export const CATEGORY_COLUMNS = 'category_id AS "categoryId", kind, name_en AS "
 /** For use with app.users. Null while the account is archived, so it is the default again once it is back. */
 export const DEFAULT_ACCOUNT = '(SELECT a.account_id FROM app.accounts a WHERE a.account_id = users.default_account_id AND a.archived_at IS NULL) AS "defaultAccountId"';
 export const BUDGET_COLUMNS = 'budget_id AS "budgetId", category_id AS "categoryId", to_char(starts_on, \'YYYY-MM\') AS month, amount, version, created_at AS "createdAt", updated_at AS "updatedAt", nullif(updated_by, owner_user_id) AS "changedBy"';
-export const RATE_COLUMNS = 'rate_id AS "rateId", currency, to_char(rate_on, \'YYYY-MM-DD\') AS "rateOn", currency_amount AS "currencyAmount", baht_amount AS "bahtAmount", removed_at AS "removedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
+export const RATE_COLUMNS = 'rate_id AS "rateId", currency, to_char(rate_on, \'YYYY-MM-DD\') AS "rateOn", currency_amount AS "currencyAmount", baht_amount AS "bahtAmount", source, removed_at AS "removedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
 // For use where the table is not renamed: the entries are looked up by its own name. Whoever receives a transfer gets only
 // the line in their own account, by row policy. Whoever sent it gets the other person's account by name, because their own
 // list does not have it. Who entered it and who changed it last is only said when that was not the owner, and only to them.
@@ -108,7 +108,7 @@ export const readBudget: Read = async (client, _user, query) => {
   const sum = (field: string) => rows.reduce((total, row) => total + (row[field] ?? 0), 0);
   return {month, categories: rows.map(({estimates, ...category}) => category), totals: {budget: sum('budget'), spent: sum('spent')}, estimateCount: sum('estimates')};
 };
-/** What people wrote down as the rate of a day, the newest first for each currency. */
+/** The rates of single days, the newest first for each currency. `source` is null for one that a person typed. */
 export const readRates: Read = async (client, _user, query) => {
   only(query);
   return {rates: (await client.query(`SELECT ${RATE_COLUMNS} FROM app.fx_rates WHERE removed_at IS NULL ORDER BY currency, rate_on DESC`)).rows};

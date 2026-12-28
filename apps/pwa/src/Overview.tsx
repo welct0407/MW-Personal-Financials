@@ -7,15 +7,15 @@ import {Group} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {dayText, useLedger} from './money.tsx';
-import {daysBetween, isOld} from './rates.ts';
+import {daysBetween, isOld, isOnline} from './rates.ts';
 import {useSay} from './wording.ts';
 
 const NAMED = 2, WATCHED = 3;
 /** What all accounts come to, by which rates, and what is missing from it. Never "0 THB" for want of a rate. */
-export function NetWorthCard({worth: {total, rateOn, withoutRate}, today, addRate}: {worth: NetWorth; today: string; addRate?: (currency: string) => void}) {
+export function NetWorthCard({worth: {total, rateOn, withoutRate}, today, finding, addRate}: {worth: NetWorth; today: string; /** Some rates may still come by themselves. */ finding: boolean; addRate?: (currency: string) => void}) {
   const {language} = useLanguage(), {accounts, accountOf} = useLedger(), say = useSay(), old = rateOn !== null && isOld(rateOn, today);
   const missing = withoutRate.map(accountOf).filter(account => account !== undefined), names = missing.slice(0, NAMED).map(({name}) => name).join(', '), more = missing.length - NAMED;
-  const lacking = [...new Set(missing.map(({currency}) => currency))], known = accounts.some(({accountId, currency, balance}) => currency === BAHT || (balance && !withoutRate.includes(accountId)));
+  const lacking = [...new Set(missing.map(({currency}) => currency))].filter(currency => !(finding && isOnline(currency))), known = accounts.some(({accountId, currency, balance}) => currency === BAHT || (balance && !withoutRate.includes(accountId)));
   const date: Record<string, string> = rateOn === null ? {} : {date: dayText(rateOn, language), days: String(daysBetween(rateOn, today))};
   return <div className="card summary"><h2>{say('netWorth')}</h2>
     {withoutRate.length > 0 && !known ? <p>{say('netWorthNone')}</p> : total === null ? <p>{say('netWorthTooLarge')}</p> : <><Main units={total}/><small className={old ? 'old' : undefined}>{say(rateOn === null ? 'netWorthNote' : old ? 'netWorthOld' : 'netWorthRate', date)}</small></>}

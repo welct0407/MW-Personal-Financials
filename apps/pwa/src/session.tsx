@@ -1,6 +1,6 @@
 import {createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import type {Call} from './acting.ts';
-import {type Change, type Changed, type Command, callApi, type Kind, type Merchant, type OtherAccount, type Person, Problem, type Rate, type RateHint, type Transaction, tokenOf} from './api.ts';
+import {type Account, type Change, type Changed, type Command, callApi, type Kind, type Merchant, type OtherAccount, type Person, Problem, type Rate, type RateHint, type Transaction, tokenOf} from './api.ts';
 import {type Listener, useBook} from './book.ts';
 import {NO_ORDER, withTyped} from './choices.ts';
 import type {Data} from './data.ts';
@@ -9,6 +9,8 @@ import type {Translate} from './language.tsx';
 import type {Identity} from './sign-in.ts';
 import {type FormRecord, hintFrom, keepForm, keepPair, type Pair, type Run, sendWaiting, withPair} from './waiting.ts';
 import {dropForm, useWaitingList, type WaitingList} from './waiting-list.ts';
+import {localDay} from './months.ts';
+import {FIND_WITHIN_MS, isOnline} from './rates.ts';
 import {addressIn} from './screens.ts';
 import {useSayParts, words} from './wording.ts';
 
@@ -25,6 +27,13 @@ export type Session = Data & {
    * suggests less. `failures` is how often in a row that has failed.
    */
   rates: {list: Rate[] | null; failures: number; load: () => Promise<void>};
+  /**
+   * Gets the rates of a day, or of the last one before it that has any, for currencies whose rates are online. They are then
+   * among `rates`, too. While the app is open each is asked for once, except after a failure. Null where that cannot be done.
+   */
+  find: ((currencies: string[], on: string) => Promise<Rate[]>) | null;
+  /** The app has just been opened, and the rates of today for the person's accounts are on their way. */
+  finding: boolean;
   /** What the person wrote as a merchant before, with what still waits here. It comes apart from the rest, too, and nothing is said when it does not. */
   merchants: Merchant[];
   /** Looks again at everything on the screen. */
@@ -85,7 +94,7 @@ function fromDevice({person, accounts, categories, currencies, defaultAccountId 
     accounts: accounts.map(item => ({...item, ownerUserId: userId, archivedAt: null, version: 0})), categories: [...of('expense', categories), ...of('income', incomeCategories)],
   };
 }
-const ratesFromDevice = ({rates}: FormRecord): Rate[] => rates.map(item => ({...item, rateId: `${item.currency} ${item.rateOn}`, removedAt: null, version: 0}));
+const ratesFromDevice = ({rates}: FormRecord): Rate[] => rates.map(item => ({source: null, ...item, rateId: `${item.currency} ${item.rateOn}`, removedAt: null, version: 0}));
 
 /**
  * Everything the signed-in person sees, held in memory only. It is gone when the component that uses this goes. `form` is
@@ -110,7 +119,9 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
       throw error;
     }
   };
-  const call: Call = (path, command, within) => watched(callApi(origin, who.current, path, command, within)), book = useBook(call, open), {data, rates, merchants, tell, loadRates, loadMerchants} = book;
+  const call: Call = (path, body, within) => watched(callApi(origin, who.current, path, body, within)), book = useBook(call, open), {data, rates, merchants, tell, loadRates, takeRates, loadMerchants} = book;
+  /** What each currency and day came to. */
+  const found = useRef(new Map<string, Promise<Rate[]>>()), latestTake = useRef(takeRates), lookedOn = useRef(''), [finding, setFinding] = useState(false);
   /**
    * Loads everything again but the rates and the merchants. Balances have no version, so only the answer to the latest
    * question counts. Every load that succeeds, and nothing else, is followed by sending what waits: without one nothing is
@@ -130,6 +141,8 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
       setOffline(false);
       setAnsweredAt(new Date());
       book.take({...session, estimateCount, netWorth, accounts, categories, order}, since);
+      const today = localDay(), held = accounts.filter(({archivedAt, currency}) => !archivedAt && isOnline(currency));
+      if (held.length && lookedOn.current !== today) {lookedOn.current = today; void findToday(held, today)}
       const {tell: all, now: atOnce} = next.current;
       next.current = {tell: false, now: false};
       if (all) tell(null);
@@ -141,6 +154,32 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
       if (afterSaving) setOutdated(true);
       // When a refresh fails, what is on the screen stays.
       setState(now => now === 'not_allowed' ? now : answered ? 'unavailable' : 'offline');
+    }
+  };
+  const find: NonNullable<Session['find']> = async (currencies, on) => {
+    const known = found.current, key = (currency: string) => `${currency} ${on}`, missing = currencies.filter(currency => !known.has(key(currency)));
+    if (missing.length) {
+      const forget = (failed: string[]) => {for (const currency of failed) known.delete(key(currency))};
+      const answer = call<{rates: Rate[]; failed: string[]}>('/api/rates/find', {currencies: missing, on}).then(async ({rates: there, failed}) => {
+        forget(failed);
+        await latestTake.current(there);
+        return there;
+      }, error => {forget(missing); throw error});
+      for (const currency of missing) known.set(key(currency), answer);
+    }
+    const answers = await Promise.all(currencies.map(async currency => (await known.get(key(currency)))?.filter(rate => rate.currency === currency) ?? []));
+    return answers.flat();
+  };
+  /** Once a day: what the accounts are worth goes by the rates of today, without anybody typing them. Nothing is said when it fails. */
+  const findToday = async (held: Account[], today: string) => {
+    setFinding(true);
+    const late = setTimeout(() => setFinding(false), FIND_WITHIN_MS);
+    try {
+      const rates = await find([...new Set(held.map(({currency}) => currency))], today);
+      if (rates.some(rate => held.some(({currency, rateOn}) => currency === rate.currency && (rateOn ?? '') < rate.rateOn))) await load();
+    } catch {/* The accounts keep the values they have. */} finally {
+      clearTimeout(late);
+      setFinding(false);
     }
   };
   /** True when it ended before everything had been tried. */
@@ -170,6 +209,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     next.current.tell = true;
     await load({now});
   };
+  latestTake.current = takeRates;
   const latestLoad = useRef(load), latestRefresh = useRef(refresh), trying = useRef(true);
   latestLoad.current = load;
   latestRefresh.current = refresh;
@@ -234,7 +274,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     restore: async entry => {await waiting.restore(entry); soon()},
   };
   const targets = async (userId: string) => (await call<{accounts: OtherAccount[]}>(`/api/other-accounts?${new URLSearchParams({userId})}`)).accounts.filter(({archivedAt}) => !archivedAt);
-  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (stored || !rates.failures) ? kept.rates : null), load: loadRates}, merchants: written, send, read: path => call(path), refresh: () => void refresh(), outdated, offline: offline || stored, stored, loadedAt: answeredAt, hint, waiting: list, watch: book.watch}};
+  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (stored || !rates.failures) ? kept.rates : null), load: loadRates}, find: offline || stored ? null : find, finding, merchants: written, send, read: path => call(path), refresh: () => void refresh(), outdated, offline: offline || stored, stored, loadedAt: answeredAt, hint, waiting: list, watch: book.watch}};
 }
 
 /** For a change that can also wait on the device: how long an answer may take, and what to do without one. `sent` is whether any try left the device. Once it is kept, nothing is asked of the person any more. */

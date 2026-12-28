@@ -1,7 +1,7 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, onlyCancel, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
-import {addCurrency, addPerson, expect, type Person, test, unique} from './people.ts';
+import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, onlyCancel, open, openWallet, other, press, remove, row, sheet, status, tap, title} from './ledger.ts';
+import {addCurrency, addPerson, expect, type Person, signIn, test, unique} from './people.ts';
 import {month, seed} from './seed.ts';
 
 // The service worker would hide the requests from page.route.
@@ -47,6 +47,7 @@ test('a rate estimates an expense, which is confirmed in one step, and values an
   await page.getByRole('link', {name: 'Exchange Rates'}).click();
   await expect(title(page)).toHaveText('Exchange Rates');
   await expect(page.getByRole('heading', {name: 'No Rates'})).toBeVisible();
+  await expect(page.getByRole('main').locator('.note').last()).toContainText('come from the Bank of Thailand');
   await page.getByRole('banner').getByRole('button', {name: 'Add Rate'}).click();
   await expect(baht(page)).toBeFocused();
   await expect(baht(page)).toHaveAttribute('inputmode', 'numeric');
@@ -299,7 +300,7 @@ test('estimates are gone through with a statement at hand, and each can be undon
   await other(page, async elsewhere => {
     await open(elsewhere, person, 'transactions', [], [code]);
     await row(elsewhere, `−2,000 ${code}`).getByRole('button').click();
-    await press(elsewhere, 'Delete Transaction');
+    await remove(elsewhere, 'expense');
     await done(elsewhere);
   });
   await item('2,000').getByRole('button', {name: /^Undo/}).click();
@@ -482,6 +483,8 @@ for (const language of ['en', 'th'] as const) {
     const checked: string[] = [];
     /** All text with what only a screen reader hears, names of controls, and what stands in fields. */
     const whole = async (where: string, allowed: string[] = []) => {
+      // A form that has just closed shows for a moment what was typed in it.
+      await expect(page.locator('.leaving')).toHaveCount(0);
       const texts = await page.evaluate(() => {
         const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), found: string[] = [];
         for (let node = texts.nextNode(); node; node = texts.nextNode()) found.push(node.nodeValue ?? '');
@@ -714,4 +717,208 @@ test('estimates fit a small phone at twice the text size, and Confirm stands bes
     if (width < 768) expect(confirm.y).toBeGreaterThanOrEqual(line.y + line.height);
     else expect(confirm.x).toBeGreaterThanOrEqual(line.x + line.width);
   }
+});
+
+type Row = {rateId: string; currency: string; rateOn: string; currencyAmount: number; bahtAmount: number; source: 'bot' | null; removedAt: null; version: number};
+/** The bank's rates as the server would find them: `day` is the day they were published, and without any it fails. What was found is among all rates from then on. */
+async function bank(page: Page, rates: Record<string, [day: string, amount: number, baht: number]>) {
+  const asked: string[] = [], found = new Map<string, Row>(), now = {rates, wait: Promise.resolve() as Promise<unknown>}, headers = {'access-control-allow-origin': '*'};
+  await page.route('**/api/rates', async route => {
+    const response = await route.fetch(), body = await response.json();
+    await route.fulfill({response, json: {...body, rates: [...(body.rates ?? []).filter(({currency}: Row) => currency in now.rates && !found.has(currency)), ...found.values()]}});
+  });
+  await page.route('**/api/rates/find', async route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    const {currencies, on} = route.request().postDataJSON() as {currencies: string[]; on: string}, wait = now.wait;
+    asked.push(`${currencies.join(' ')} ${on}`);
+    await wait;
+    for (const currency of currencies) if (now.rates[currency]) {
+      const [day, currencyAmount, bahtAmount] = now.rates[currency];
+      found.set(currency, {rateId: `00000000-0000-4000-8000-0000000000${currency.charCodeAt(0)}`, currency, rateOn: day, currencyAmount, bahtAmount, source: 'bot', removedAt: null, version: 1});
+    }
+    await route.fulfill({json: {rates: currencies.flatMap(currency => found.get(currency) ?? []), failed: currencies.filter(currency => !now.rates[currency])}, headers});
+  });
+  return {asked, now};
+}
+const shortDay = (day: string) => new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC', ...(day.slice(0, 4) !== daysAgo(0).slice(0, 4) && {year: 'numeric'})}).format(new Date(`${day}T00:00:00Z`));
+
+test.describe('rates of the Bank of Thailand', () => {
+  test('a foreign expense gets the rate of its day, says where it is from, and what was typed stays', async ({page, person}) => {
+    await seed(person, async at => {await at.account('Bank')});
+    await open(page, person, 'transactions');
+    const {asked, now} = await bank(page, {USD: [daysAgo(2), 100_000, 3_392_700]}), slow = Promise.withResolvers<void>();
+    now.wait = slow.promise;
+    await spend(page, 'USD', '20', 'Bank');
+    const charged = sheet(page).getByLabel('Charged to Bank'), save = sheet(page).getByRole('button', {name: /^Save/}), addOne = sheet(page).getByRole('button', {name: 'Add Today’s Rate'});
+    // Not known yet: nothing is suggested, and nobody is asked to type a rate.
+    await expect(charged).toHaveValue('');
+    await expect(save).toBeDisabled();
+    await expect(addOne).toHaveCount(0);
+    const getting = sheet(page).getByText('Getting the rate…');
+    await expect(getting).toBeVisible();
+    // Not without an amount, nor for one that was typed.
+    const amount = sheet(page).getByLabel('Amount', {exact: true});
+    await amount.fill('');
+    await expect(getting).toHaveCount(0);
+    await amount.fill('20');
+    await expect(getting).toBeVisible();
+    slow.resolve();
+    await expect(charged).toHaveValue('679');
+    await expect(getting).toHaveCount(0);
+    await expect(sheet(page).getByRole('switch', {name: 'Estimate'})).toBeChecked();
+    await expect(sheet(page)).toContainText(`from ${shortDay(daysAgo(2))} (Bank of Thailand). Correct it when`);
+    await expect(sheet(page).locator('.note .rate')).toHaveText('1,000 USD = 33,927 THB');
+    // Asked once for a day, however often it comes back to it.
+    const date = sheet(page).getByLabel('Date');
+    await date.fill(daysAgo(30));
+    await expect.poll(() => asked).toEqual([`USD ${daysAgo(0)}`, `USD ${daysAgo(30)}`]);
+    await date.fill(daysAgo(0));
+    await expect(charged).toHaveValue('679');
+    await press(page, 'Save 20.00 USD');
+    await done(page);
+    expect(await stored(person)).toEqual([{original: 2_000, baht: 67_900, line: -67_900, estimate: true}]);
+    expect(asked).toHaveLength(2);
+
+    // A late answer changes nothing that was typed.
+    const late = Promise.withResolvers<void>();
+    now.wait = late.promise;
+    await spend(page, 'USD', '20', 'Bank');
+    await date.fill(daysAgo(1));
+    await expect(getting).toBeVisible();
+    await charged.fill('701.5');
+    await expect(getting).toHaveCount(0);
+    late.resolve();
+    await expect.poll(() => asked.length).toBe(3);
+    await page.waitForTimeout(300);
+    await expect(charged).toHaveValue('701.5');
+    await expect(sheet(page).getByRole('switch', {name: 'Estimate'})).not.toBeChecked();
+    await press(page, 'Save 20.00 USD');
+    await done(page);
+    // Editing keeps what it was saved with, and asks nobody.
+    await row(page, '702 THB').getByRole('button').click();
+    await expect(charged).toHaveValue('701.50');
+    await sheet(page).getByLabel('Amount', {exact: true}).fill('40');
+    await expect(charged).toHaveValue('701.50');
+    expect(asked).toHaveLength(3);
+  });
+
+  test('without an answer within five seconds, or with a failure, the form goes on as if nobody had been asked', async ({page, context, person}) => {
+    await seed(person, async at => {await at.account('Bank')});
+    await open(page, person, 'transactions');
+    const {asked, now} = await bank(page, {}), never = Promise.withResolvers<void>();
+    now.wait = never.promise;
+    await spend(page, 'EUR', '10', 'Bank');
+    const charged = sheet(page).getByLabel('Charged to Bank'), addOne = sheet(page).getByRole('button', {name: 'Add Today’s Rate'}), from = Date.now();
+    await expect(addOne).toBeVisible({timeout: 8_000});
+    expect(Date.now() - from).toBeGreaterThan(3_500);
+    await expect(sheet(page)).toContainText('No rate for EUR yet.');
+    // Late, it is still a rate.
+    now.rates = {EUR: [daysAgo(0), 100_000, 3_900_000]};
+    never.resolve();
+    await expect(charged).toHaveValue('390');
+    await expect(addOne).toHaveCount(0);
+    // One that failed is asked for again by the next form; the currencies that are typed never are.
+    now.wait = Promise.resolve();
+    for (let turn = 0; turn < 2; turn++) {
+      await press(page, 'Cancel');
+      await tap(page.getByRole('button', {name: 'Discard Changes'}));
+      await done(page);
+      await spend(page, 'GBP', '10', 'Bank');
+      await expect(addOne).toBeVisible();
+    }
+    await sheet(page).getByLabel('Currency of This Amount').selectOption('KRW');
+    await expect(sheet(page)).toContainText('No rate for KRW yet.');
+    await expect(addOne).toBeVisible();
+    // Without a connection there is nobody to ask.
+    await context.setOffline(true);
+    await expect(sheet(page)).toContainText('Offline');
+    await sheet(page).getByLabel('Currency of This Amount').selectOption('JPY');
+    await expect(sheet(page)).toContainText('No rate for JPY on this device.');
+    await expect(addOne).toHaveCount(0);
+    expect(asked).toEqual(['EUR', 'GBP', 'GBP'].map(code => `${code} ${daysAgo(0)}`));
+    await context.setOffline(false);
+  });
+
+  test('opening the app brings today’s rates for the accounts, once, and their worth follows without a word', async ({page, person}) => {
+    await seed(person, async at => {await at.account('Trip', {currency: 'SGD', opening: 10_000}); await at.account('Bank', {opening: 100_000}); await at.account('Seoul', {currency: 'KRW'})});
+    let accounts = 0;
+    await page.route('**/api/accounts', async route => {
+      const response = await route.fetch(), body = await response.json(), known = ++accounts > 1;
+      if (!body.accounts) return route.fulfill({response, json: body});
+      const trip = body.accounts.find(({name}: {name: string}) => name === 'Trip');
+      Object.assign(trip, known ? {rateOn: daysAgo(1), bahtValue: 262_000} : {rateOn: null, bahtValue: null});
+      return route.fulfill({response, json: {...body, netWorth: known ? {total: 362_000, rateOn: daysAgo(1), withoutRate: []} : {total: 100_000, rateOn: null, withoutRate: [trip.accountId]}}});
+    });
+    const {asked, now} = await bank(page, {SGD: [daysAgo(1), 100_000, 2_620_000]}), slow = Promise.withResolvers<void>();
+    now.wait = slow.promise;
+    await page.goto('/#overview');
+    await signIn(page, person.email);
+    const worth = page.locator('.summary').first();
+    // The app does not wait for them, and offers no rate to type that may still come.
+    await expect(worth).toContainText('1,000 THB');
+    await expect(worth).toContainText('Not included: Trip');
+    await expect(worth.getByRole('button')).toHaveCount(0);
+    slow.resolve();
+    await expect(worth).toContainText('3,620 THB');
+    await expect(worth).not.toContainText('Not included');
+    await page.evaluate(() => {dispatchEvent(new Event('online'))});
+    await expect.poll(() => accounts).toBeGreaterThan(2);
+    expect(asked).toEqual([`SGD ${daysAgo(0)}`]);
+
+    // Nothing came: it can be typed, and nothing is said about it.
+    now.rates = {};
+    accounts = -5;
+    await page.reload();
+    await expect(worth.getByRole('button', {name: 'Add SGD Rate'})).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(asked).toHaveLength(2);
+  });
+
+  test('of the server, too, and the list says where each rate is from', async ({page, person}) => {
+    // Every browser has a day of its own, because the rates are everybody's.
+    const day = `2003-05-${String(1 + Math.floor(Math.random() * 28)).padStart(2, '0')}`, said = shortDay(day), mine = page.getByRole('listitem').filter({hasText: said});
+    await seed(person, async at => {await at.account('Bank')});
+    await open(page, person, 'transactions', [], ['MYR']);
+    await spend(page, 'MYR', '100', 'Bank');
+    await sheet(page).getByLabel('Date').fill(day);
+    // 11.2345 baht for one, kept as 1,000 for 11,235.
+    await expect(sheet(page).getByLabel('Charged to Bank')).toHaveValue('1,124');
+    await expect(sheet(page)).toContainText(`from ${said} (Bank of Thailand)`);
+    await press(page, 'Cancel');
+    await tap(page.getByRole('button', {name: 'Discard Changes'}));
+    await page.goto('/#rates');
+    await expect(mine.locator('small')).toHaveText(new RegExp(`^${said}.* · Bank of Thailand$`));
+    await expect(mine.locator('.rate')).toHaveText('1,000 MYR = 11,235 THB');
+    const notes = page.getByRole('main').locator('.note');
+    await expect(notes).toHaveText(['Shared list. Changes apply to everyone. Saved transactions stay as they are.', 'Rates for USD, EUR, GBP, JPY, SGD, HKD, CNY, AUD, MYR come from the Bank of Thailand through Frankfurter. Add the others yourself.']);
+    // The one above the list, the other below the last rate.
+    const [above, below] = [await notes.first().boundingBox(), await notes.last().boundingBox()], [first, last] = [await page.locator('main .group').first().boundingBox(), await page.locator('main .group').last().boundingBox()];
+    expect((above?.y ?? 0) + (above?.height ?? 0)).toBeLessThanOrEqual(first?.y ?? 0);
+    expect(below?.y).toBeGreaterThanOrEqual((last?.y ?? 0) + (last?.height ?? 0));
+    // Corrected, it is a typed one.
+    await mine.getByRole('button').click();
+    await baht(page).fill('11300');
+    await saveIt(page);
+    await done(page);
+    await expect(mine.locator('.rate')).toHaveText('1,000 MYR = 11,300 THB');
+    await expect(mine.locator('small')).not.toContainText('Bank of Thailand');
+  });
+
+  test('in the other person’s app only the form asks, and only with full control', async ({page}) => {
+    const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
+    await seed(alex, async at => {await at.account('Mine')});
+    await seed(sam, async at => {await at.account('Bank'); await at.account('Trip', {currency: 'AUD', opening: 10_000})});
+    await open(page, alex, 'more', [sam]);
+    const {asked} = await bank(page, {AUD: [daysAgo(0), 100_000, 2_200_000]});
+    for (const control of [false, true]) {
+      await openWallet(page, sam, control);
+      await goTo(page, 'Accounts');
+      await expect(row(page, 'Trip')).toBeVisible();
+      expect(asked).toEqual([]);
+      if (!control) await page.getByRole('button', {name: `Exit ${sam.name}’s wallet`}).click();
+    }
+    await spend(page, 'AUD', '10', 'Bank');
+    await expect(sheet(page).getByLabel('Charged to Bank')).toHaveValue('220');
+    expect(asked).toEqual([`AUD ${daysAgo(0)}`]);
+  });
 });

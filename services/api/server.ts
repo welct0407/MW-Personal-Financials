@@ -4,6 +4,7 @@ import {createDatabase} from '../lib/database.ts';
 import {type VerifyIdToken, verifyFirebaseClaims} from '../lib/firebase-claims.ts';
 import {log} from '../lib/log.ts';
 import {createHandler} from './handler.ts';
+import {bankOfThailand, type RateSource} from './online-rates.ts';
 
 async function tokenVerifier({authMode, projectId}: Config): Promise<VerifyIdToken> {
   if (authMode === 'synthetic') return (await import('../test-support/synthetic-sign-in.ts')).syntheticVerifyIdToken(projectId);
@@ -11,12 +12,14 @@ async function tokenVerifier({authMode, projectId}: Config): Promise<VerifyIdTok
   const auth = getAuth(initializeApp({credential: applicationDefault(), projectId}));
   return (token, checkRevoked) => auth.verifyIdToken(token, checkRevoked);
 }
+/** Tests never ask the real one. */
+const rateSource = async ({appEnv}: Config): Promise<RateSource> => appEnv === 'test' ? (await import('../test-support/synthetic-rates.ts')).syntheticRates : bankOfThailand;
 
 try {
   const config = loadConfig();
   const verify = verifyFirebaseClaims({verifyIdToken: await tokenVerifier(config), projectId: config.projectId});
   const database = createDatabase(config.database);
-  const server = createServer(createHandler({origins: config.origins, verify, database}));
+  const server = createServer(createHandler({origins: config.origins, verify, database, rateSource: await rateSource(config)}));
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;
   // In the test environment (where synthetic sign-in is possible) only this machine can connect.

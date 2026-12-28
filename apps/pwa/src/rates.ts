@@ -2,6 +2,12 @@
 import {BAHT, convert, SATANG} from './amount.ts';
 import type {Rate, RateHint} from './records.ts';
 
+/** The currencies whose rates the server gets from the Bank of Thailand. Those of the others are typed. */
+export const ONLINE: readonly string[] = ['USD', 'EUR', 'GBP', 'JPY', 'SGD', 'HKD', 'CNY', 'AUD', 'MYR'];
+export const isOnline = (currency: string): boolean => ONLINE.includes(currency);
+/** How long anything waits for them. */
+export const FIND_WITHIN_MS = 5_000;
+
 /** A rate, or an exchange, older than this many days is an old one. */
 export const FRESH_DAYS = 7;
 /** From one day to a later one, both as YYYY-MM-DD. */
@@ -39,7 +45,7 @@ export type Known = {
   rates: readonly Rate[];
 };
 /**
- * A transaction keeps its own proportion. Otherwise a fresh rate comes first, because somebody typed it for this. An old one
+ * A transaction keeps its own proportion. Otherwise a fresh rate comes first. An old one
  * gives way to a real exchange that is newer, or of the same day. An estimate only helps where there is nothing else.
  */
 export function likely({from, to, day, entry, own, rates}: Known): Proportion | null {

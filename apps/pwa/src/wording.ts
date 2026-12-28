@@ -34,6 +34,9 @@ export const words = {
   spokenOut: ['Out', 'เงินออก'], spokenIn: ['In', 'เงินเข้า'], spokenMinus: ['minus', 'ติดลบ'],
   // After a change
   saved: ['Saved {amount}', 'บันทึก {amount} แล้ว'], deleteTransaction: ['Delete Transaction', 'ลบรายการ'],
+  // Asked before anything is deleted. A shared transfer has `deleteShared` instead.
+  askExpense: ['Delete this expense?', 'ลบรายจ่ายนี้ใช่ไหม'], askIncome: ['Delete this income?', 'ลบรายรับนี้ใช่ไหม'], askRefund: ['Delete this refund?', 'ลบรายการคืนเงินนี้ใช่ไหม'], askTransfer: ['Delete this transfer?', 'ลบการโอนนี้ใช่ไหม'],
+  askOpening: ['Delete this opening balance?', 'ลบยอดเริ่มต้นนี้ใช่ไหม'], askCorrection: ['Delete this correction?', 'ลบการปรับยอดนี้ใช่ไหม'], delete: ['Delete', 'ลบ'],
   deleted: ['Transaction deleted', 'ลบรายการแล้ว'], restored: ['Transaction restored', 'กู้คืนรายการแล้ว'],
   // Accounts
   editAccount: ['Edit', 'แก้ไข'], balance: ['Balance', 'ยอดคงเหลือ'], owed: ['Owed', 'ยอดหนี้'], inCredit: ['In Credit', 'ชำระเกิน'],
@@ -58,11 +61,6 @@ export const words = {
   receivedReason: ['This transfer is in {name}’s records. It cannot be changed here.', 'การโอนนี้อยู่ในรายการของ {name} แก้ไขที่นี่ไม่ได้'],
   changesShared: ['Changes apply to {name} too.', 'การแก้ไขมีผลกับ {name} ด้วย'],
   deleteShared: ['This also deletes the transfer for {name}.', 'การโอนนี้จะถูกลบออกจากรายการของ {name} ด้วย'], deleteBoth: ['Delete for Both', 'ลบให้ทั้งสองคน'], deletedBoth: ['Transfer deleted for you and {name}', 'ลบการโอนให้คุณและ {name} แล้ว'],
-  // Managing another person's accounts (super user only)
-  managePerson: ['Manage {name}’s Accounts', 'จัดการบัญชีของ {name}'], theirAccounts: ['{name}’s Accounts', 'บัญชีของ {name}'],
-  manageNote: ['Changes apply to {name} at once. Balances are not shown here.', 'การแก้ไขมีผลกับ {name} ทันที ยอดคงเหลือไม่แสดงที่นี่'],
-  addAccountFor: ['Add Account for {name}', 'เพิ่มบัญชีให้ {name}'], archiveTheirs: ['Archive {name}’s account “{account}”?', 'เก็บบัญชี “{account}” ของ {name} ถาวรใช่ไหม'],
-  manageEnded: ['You can no longer manage {name}’s accounts.', 'คุณจัดการบัญชีของ {name} ไม่ได้แล้ว'],
   // Categories: one shared list, changed by both people
   sharedOnly: ['Shared list.', 'รายการนี้ใช้ร่วมกัน'], // in place of the next one, and of `ratesShared`, where nothing can be changed
   categoriesShared: ['Shared list. Changes apply to everyone.', 'รายการนี้ใช้ร่วมกัน การแก้ไขมีผลกับทุกคน'],
@@ -70,7 +68,6 @@ export const words = {
   viewGroup: ['Other People', 'ข้อมูลของผู้อื่น'],
   viewing: ['Viewing {name}', 'กำลังดูของ {name}'], readOnly: ['Read only', 'ดูได้อย่างเดียว'], viewingSpoken: ['Viewing {name}, read only', 'กำลังดูของ {name} ดูได้อย่างเดียว'],
   exit: ['Exit', 'ออก'],
-  accounts: ['Accounts', 'บัญชี'], transactions: ['Transactions', 'รายการ'],
   viewNoAccounts: ['{name} has no accounts yet.', '{name} ยังไม่มีบัญชี'], viewNoTransactions: ['{name} has no transactions yet.', '{name} ยังไม่มีรายการ'],
   viewFailed: ['Unable to load {name}’s wallet.', 'โหลดข้อมูลของ {name} ไม่ได้'],
   // In the Settings of the person who can be viewed, one row for each viewer
@@ -86,6 +83,7 @@ export const words = {
   // Exchange Rates (from Settings)
   rates: ['Exchange Rates', 'อัตราแลกเปลี่ยน'],
   ratesShared: ['Shared list. Changes apply to everyone. Saved transactions stay as they are.', 'รายการนี้ใช้ร่วมกัน การแก้ไขมีผลกับทุกคน รายการที่บันทึกแล้วไม่เปลี่ยน'],
+  ratesOnline: ['Rates for {currencies} come from the Bank of Thailand through Frankfurter. Add the others yourself.', 'อัตราของ {currencies} มาจากธนาคารแห่งประเทศไทยผ่าน Frankfurter สกุลอื่นเพิ่มเอง'], bankRate: ['Bank of Thailand', 'ธนาคารแห่งประเทศไทย'],
   noRates: ['No Rates', 'ยังไม่มีอัตรา'], noRatesNote: ['Add a rate to estimate amounts and see balances in baht.', 'เพิ่มอัตราเพื่อประมาณจำนวนเงินและดูยอดเป็นบาท'],
   ratesFailed: ['Unable to load rates.', 'โหลดอัตราไม่ได้'],
   showAllRates: ['Show All {count}', 'แสดงทั้งหมด {count}'], showAllSpoken: ['Show all {count} rates for {currency}', 'แสดงอัตราของ {currency} ทั้งหมด {count} รายการ'],
@@ -114,6 +112,7 @@ export const words = {
   estimateOld: ['Old rate: {rate} from {date}, {days} days earlier.', 'อัตราเก่า: {rate} วันที่ {date} ก่อนหน้า {days} วัน'],
   estimateOldOwn: ['Old amount: from a {currency} entry on {date}, {days} days earlier.', 'ยอดเก่า: จากรายการ {currency} วันที่ {date} ก่อนหน้า {days} วัน'], // the prefill came from the person’s own last exchange
   estimateTwo: ['Estimated with {rate} from {date} and {rate2} from {date2}.', 'ประมาณจาก {rate} วันที่ {date} และ {rate2} วันที่ {date2}'], // neither currency is baht
+  gettingRate: ['Getting the rate…', 'กำลังดึงอัตรา…'], // until it is there, and then one of these
   noRate: ['No rate for {currency} yet. Enter the amount your bank shows, or add a rate.', 'ยังไม่มีอัตราของ {currency} กรอกยอดที่ธนาคารแสดง หรือเพิ่มอัตรา'], // replaces firstTime
   bahtRate: ['In baht with {rate} from {date}. Used only for totals in baht.', 'คิดเป็นบาทจาก {rate} วันที่ {date} ใช้สำหรับยอดรวมเป็นบาทเท่านั้น'], // replaces bahtNote when a rate filled it
 
@@ -257,7 +256,9 @@ export const words = {
   addGroup: ['Add', 'เพิ่ม'], // spoken name of the two buttons together
   addGroupFor: ['Add for {name}', 'เพิ่มให้ {name}'], // the same with full control
   // Labels under the buttons: `expense` and `income`. Spoken names: `addExpense` and `addIncome`.
-  transferOffline: ['Transfers can be added when you are online.', 'เพิ่มการโอนได้เมื่อออนไลน์'], // note on More, offline
+  transferOffline: ['Transfers can be added when you are online.', 'เพิ่มการโอนได้เมื่อออนไลน์'], // said when one is chosen offline
+  // Notes on More, offline: with a transfer, and where nothing can be changed.
+  moreOffline: ['Categories and transfers are available when you are online.', 'หมวดหมู่และการโอนใช้ได้เมื่อออนไลน์'], categoriesOffline: ['Categories are available when you are online.', 'หมวดหมู่ใช้ได้เมื่อออนไลน์'],
 
   // ---------- Default account ----------
   defaultAccount: ['Default Account', 'บัญชีเริ่มต้น'], // first row on Accounts, and spoken with the mark

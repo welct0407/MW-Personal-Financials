@@ -90,6 +90,8 @@ function useOtherSession({own, call, person, control, exit, ended}: OtherProps):
     return () => {open.current = false; latest.current++; stop()};
   }, []);
 
+  const takeRates = useRef(book.takeRates);
+  takeRates.current = book.takeRates;
   const other: Other = {person, control, exit, over}, reload = () => load();
   if (!data) return {session: null, other, failures, reload};
   const sent = acting.post, post: Post | null = sent && (async (command, within) => {
@@ -110,10 +112,16 @@ function useOtherSession({own, call, person, control, exit, ended}: OtherProps):
     const answer = own.offline ? null : await read<Partial<RateHint>>(`/api/rate-hint?${new URLSearchParams({from, to, on})}`).catch(() => null);
     return answer && typeof answer.fromAmount === 'number' ? answer as RateHint : null;
   };
+  // The rates are everybody's, so one's own session gets them.
+  const {find: ownFind} = own, find: Session['find'] = post && ownFind && (async (currencies, on) => {
+    const found = await ownFind(currencies, on);
+    await takeRates.current(found);
+    return found;
+  });
   // Seen from here the signed-in person is someone else, whose accounts are known already.
   const targets: Session['targets'] = async to => to === own.user.userId ? own.accounts.filter(({archivedAt}) => !archivedAt) : own.targets(to);
   return {other, failures, reload, session: {
-    ...data, other, read, hint, targets, send: post && book.sending(post, afterSaving => void load({afterSaving})), rates: {...rates, load: book.loadRates}, merchants: merchants ?? [], watch: book.watch,
+    ...data, other, read, hint, targets, send: post && book.sending(post, afterSaving => void load({afterSaving})), rates: {...rates, load: book.loadRates}, find, finding: false, merchants: merchants ?? [], watch: book.watch,
     refresh: own.refresh, outdated, offline: own.offline, stored: false, loadedAt, waiting: NOTHING_WAITS, signOut: own.signOut,
   }};
 }

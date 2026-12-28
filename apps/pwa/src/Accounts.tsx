@@ -1,5 +1,5 @@
 import {type ReactNode, useContext, useState} from 'react';
-import {ACCOUNT_TYPES, type Account, type Command, type OtherAccount, type Person, Problem} from './api.ts';
+import {ACCOUNT_TYPES, type Account, type Command, Problem} from './api.ts';
 import {AccountLinks, BalanceCard, TYPES} from './AccountList.tsx';
 import {type Amount, BAHT, NO_AMOUNT, settleAmount, shownUnits} from './amount.ts';
 import {ArchivedGroup, archiving} from './archive.tsx';
@@ -11,7 +11,7 @@ import {useLanguage} from './language.tsx';
 import {isDebt, marks, useLedger} from './money.tsx';
 import {OfflineContext} from './offline.tsx';
 import {localDay} from './months.ts';
-import {isOld} from './rates.ts';
+import {isOld, isOnline} from './rates.ts';
 import {problemText, useSaving, useSession, useTo} from './session.tsx';
 import {cleanName} from './typed.ts';
 import {useSay} from './wording.ts';
@@ -50,7 +50,7 @@ function DefaultAccount({accounts, tell}: {accounts: Account[]; tell: (text: str
 }
 /** One account: its balance, what can be done about that, and what went in and out. */
 export function AccountDetail({account, open}: {account: Account; open: Open}) {
-  const say = useSay(), {send} = useSession(), {currency, rateOn} = account, needsRate = rateOn === null ? currency !== BAHT : rateOn !== undefined && isOld(rateOn, localDay());
+  const say = useSay(), {send, finding} = useSession(), {currency, rateOn} = account, needsRate = !(finding && isOnline(currency)) && (rateOn === null ? currency !== BAHT : rateOn !== undefined && isOld(rateOn, localDay()));
   return <>
     <BalanceCard account={account}/>
     {send && <Group>
@@ -65,17 +65,15 @@ export function AccountDetail({account, open}: {account: Account; open: Open}) {
 /** What became of the opening balance of a new account. A command that got no answer can be sent once more. */
 export type Opened = {accountId: string; amount: number; currency: string; saved: boolean; command: Command | null};
 type AccountSheetProps = {
-  account: OtherAccount | null;
-  /** The person whose accounts a super user manages. Nothing about balances then: only the person sees those. */
-  owner?: Person; hint?: ReactNode; close: () => void; archived: (account: Account) => void; opened?: (opening: Opened) => void;
+  account: Account | null; hint?: ReactNode; close: () => void; archived: (account: Account) => void; opened?: (opening: Opened) => void;
 };
-export function AccountSheet({account, owner, hint, close, archived, opened}: AccountSheetProps) {
+export function AccountSheet({account, hint, close, archived, opened}: AccountSheetProps) {
   const {language, t} = useLanguage(), say = useSay(), {balance, exponent, accountOf} = useLedger();
   const {currencies, user, send} = useSession();
   const [asking, setAsking] = useState(false), [opening, setOpening] = useState<{amount: Amount; sign: Sign | null; date: string}>({amount: NO_AMOUNT, sign: null, date: localDay()}), [sendingOpening, setSendingOpening] = useState(false);
   // `base` is what the person is changing. It moves to a later version only when they ask for it, so nothing typed is lost.
   const [base, setBase] = useState(account), [newId] = useState(() => crypto.randomUUID());
-  const start = (from: OtherAccount | null) => ({name: from?.name ?? '', accountType: from?.accountType ?? 'bank' as Account['accountType'], currency: from?.currency ?? user.defaultCurrency});
+  const start = (from: Account | null) => ({name: from?.name ?? '', accountType: from?.accountType ?? 'bank' as Account['accountType'], currency: from?.currency ?? user.defaultCurrency});
   const [values, setValues] = useState(() => start(base));
   const saving = useSaving(), {problem} = saving;
   const settled = !saving.pending && problem?.code !== 'version_conflict', busy = saving.busy || sendingOpening;
@@ -88,7 +86,7 @@ export function AccountSheet({account, owner, hint, close, archived, opened}: Ac
     if (base && !changed) return close();
     const {accountType, currency} = values;
     void saving.save(base ? {operation: 'account.update', data: {accountId: base.accountId, name, accountType}, expectedVersion: base.version}
-      : {operation: 'account.create', data: {accountId: newId, name, accountType, currency, ...(owner && {ownerUserId: owner.userId})}}, () => {if (openingUnits && opened) void saveOpening(opened); else close()});
+      : {operation: 'account.create', data: {accountId: newId, name, accountType, currency}}, () => {if (openingUnits && opened) void saveOpening(opened); else close()});
   };
   /** The account is there. Whatever happens to its opening balance, that stays, so the sheet closes. */
   const saveOpening = async (tell: (opening: Opened) => void) => {
@@ -107,10 +105,10 @@ export function AccountSheet({account, owner, hint, close, archived, opened}: Ac
     setValues(start(now));
   };
   const archive = () => {if (base) void saving.save(archiving(base), record => {close(); archived(record as Account)})};
-  // An account that shows 0 is not asked about. Someone else's is asked about whatever its balance is, because the balance is not for a super user to know here.
-  const own = base && !owner ? accountOf(base.accountId) : undefined, held = own ? shownUnits(own.balance ?? 0, own.currency) : 0;
-  const question = base && (owner ? say('archiveTheirs', {name: owner.displayName, account: base.name}) : own && held ? say(isDebt(own) && held < 0 ? 'archiveWithDebt' : 'archiveWithBalance', {account: own.name, amount: balance(own).text}) : null);
-  return <><Sheet title={base ? t('Edit Account', 'แก้ไขบัญชี') : owner ? say('addAccountFor', {name: owner.displayName}) : t('Add Account', 'เพิ่มบัญชี')} action={t('Save', 'บันทึก')} ready={name !== '' && openingFits && settled || busy} busy={busy} changed={changed && !saving.pending} close={close} submit={submit}>
+  // An account that shows 0 is not asked about.
+  const own = base ? accountOf(base.accountId) : undefined, held = own ? shownUnits(own.balance ?? 0, own.currency) : 0;
+  const question = own && held ? say(isDebt(own) && held < 0 ? 'archiveWithDebt' : 'archiveWithBalance', {account: own.name, amount: balance(own).text}) : null;
+  return <><Sheet title={base ? t('Edit Account', 'แก้ไขบัญชี') : t('Add Account', 'เพิ่มบัญชี')} action={t('Save', 'บันทึก')} ready={name !== '' && openingFits && settled || busy} busy={busy} changed={changed && !saving.pending} close={close} submit={submit}>
     {!nameProblem && <Trouble saving={saving} loadLatest={latest}/>}
     {hint && <p className="note note-above">{hint}</p>}
     <Group note={base && say('currencyFixed')}>

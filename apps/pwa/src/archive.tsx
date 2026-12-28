@@ -1,11 +1,11 @@
 import type {ReactNode} from 'react';
-import type {Category, Change, OtherAccount} from './api.ts';
+import type {Account, Category, Change} from './api.ts';
 import {leaveControl, returnFocus} from './dialogs.tsx';
 import {Group, Trouble} from './fields.tsx';
 import {useLanguage} from './language.tsx';
 import {useFor, useSaving, useSession} from './session.tsx';
 
-type Stored = OtherAccount | Category;
+type Stored = Account | Category;
 const idOf = (item: Stored) => 'accountId' in item ? item.accountId : item.categoryId;
 const change = (item: Stored, action: 'archive' | 'restore'): Change => 'accountId' in item
   ? {operation: `account.${action}`, data: {accountId: item.accountId}, expectedVersion: item.version}

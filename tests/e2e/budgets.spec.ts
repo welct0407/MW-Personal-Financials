@@ -78,6 +78,8 @@ test('a month from the first budget to the next one, with net worth and the icon
   await expect(title(page)).toHaveText('Food & dining');
   await expect(page).toHaveTitle('Budget · MW Wallet TEST');
   await expect(page.getByText(`No transactions in this category in ${monthName(next)}.`)).toBeVisible();
+  // The form of the last expense may still be moving out.
+  await expect(page.locator('.leaving')).toHaveCount(0);
   await expect(page.locator('.fact')).toContainText(`6,000 THB since ${monthName(now, true)}`);
   await page.getByRole('button', {name: 'Edit Budget'}).click();
   await expect(field(page, 'Budget per Month')).toBeFocused();
@@ -518,7 +520,7 @@ test.describe('on a device in another time zone', () => {
     await seed(person, async at => {
       const account = await at.account('Bank');
       await at.budget('2024-06', 600_000);
-      await at.spend(account, 100_000, '2024-12-31', {note: 'Last'}); await at.spend(account, 250_000, '2025-01-01', {note: 'First'});
+      await at.spend(account, 100_000, '2024-12-31', {merchant: 'Last'}); await at.spend(account, 250_000, '2025-01-01', {merchant: 'First'});
     });
     // Half a minute before midnight on this island. In Bangkok, and at the API, it is still the afternoon.
     await page.clock.install({time: new Date('2024-12-31T09:59:30Z')});
@@ -630,7 +632,7 @@ test('the month of the other person is for reading only', async ({page}) => {
   await seed(sam, async at => {
     const account = await at.account('Wallet', {opening: 1_000_000});
     await at.account('Foreign', {currency: code, opening: 500});
-    await at.budget(month(-1), 500_000); await at.spend(account, 480_000, `${month()}-01`, {note: 'Ramen'}); await at.spend(account, 150_000, `${month(-1)}-02`, {category: 'Family'});
+    await at.budget(month(-1), 500_000); await at.spend(account, 480_000, `${month()}-01`, {merchant: 'Ramen'}); await at.spend(account, 150_000, `${month(-1)}-02`, {category: 'Family'});
   });
   await open(page, alex, 'settings', [sam]);
   const commands = sent(page), asked: string[] = [];

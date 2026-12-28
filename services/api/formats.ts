@@ -8,6 +8,8 @@ export function isDate(value: unknown): value is string {
   // A day that does not exist, such as 31 February, either fails or becomes another day.
   return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(value);
 }
+/** A day that a rate can be of. One day ahead of UTC covers every place where that day has already begun, as for a transaction. */
+export const isRateDay = (value: unknown): value is string => isDate(value) && value <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 /** A month as YYYY-MM, from 2000 to a year ahead. One day ahead of UTC covers every place where that month has already begun. */
 export function isMonth(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-(?:0[1-9]|1[0-2])$/.test(value)) return false;

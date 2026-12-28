@@ -76,7 +76,7 @@ test('accounts, categories and settings are kept', async ({page, person}) => {
   await expect(page.locator('h1:focus, nav a[aria-current]:focus')).toHaveCount(1);
   await page.getByLabel('Default Currency').selectOption('EUR');
   await expect(page.getByLabel('Default Currency')).toBeEnabled();
-  await page.getByRole('link', {name: 'Categories'}).click();
+  await goTo(page, 'Categories');
   await page.getByRole('radio', {name: 'Income'}).click();
   await expect(row(page, 'Salary')).toBeVisible();
   await page.getByRole('button', {name: 'Add Category'}).click();
@@ -84,7 +84,7 @@ test('accounts, categories and settings are kept', async ({page, person}) => {
   await save(page);
   await expect(row(page, pets)).toBeVisible();
   await expect(page.getByRole('listitem').last()).toContainText('Other income');
-  await page.getByRole('link', {name: 'Back'}).click();
+  await goTo(page, 'Settings');
   // Thai applies at once and is there after opening the app again.
   await page.getByRole('radio', {name: 'ไทย'}).click();
   await expect(title(page)).toHaveText('การตั้งค่า');
@@ -385,7 +385,7 @@ for (const language of ['en', 'th'] as const) {
     for (const size of ['', '212.5%']) for (const [width, height] of [[320, 690], [375, 750], [390, 760], [402, 790], [440, 850], [820, 1106], [1180, 746], [1440, 900]]) {
       await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
       await page.setViewportSize({width, height});
-      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(width > 1050 ? 5 : 3);
+      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(width > 1050 ? 6 : 3);
       // With room to spare, because the font of a real iPhone has other widths.
       const tight = await page.locator('nav :is(a, button) > span, .adder > span').evaluateAll(labels => labels.map(label => {
         const range = document.createRange();

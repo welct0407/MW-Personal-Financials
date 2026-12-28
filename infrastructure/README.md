@@ -13,6 +13,8 @@ Whoever can act as `codex-cloud` can open this database: that login runs its mig
 
 The sign-in window opens on `clever-oasis-508610-n7.firebaseapp.com`. Should the app ever use the helper pages on its own address (`/__/auth/`), they need no rule of ours: Firebase Hosting answers [reserved `/__/` addresses before any rewrite](https://firebase.google.com/docs/hosting/full-config#hosting_priority_order).
 
+From B7 the API makes one outgoing call: `https://api.frankfurter.dev/v2/providers/bot/rates` (reference rates of the Bank of Thailand), with only a currency and a day, no key and no identifying header. The service allows outgoing internet traffic already, so no Terraform change is needed; if outgoing traffic is ever restricted, this host must be allowed. A failure only means the rate stays typed by hand.
+
 Shared parts stay in MW-Credit-App and are changed there: the server, the DNS zone and the sign-in settings. No step here restarts the server.
 
 ## First set-up, in order

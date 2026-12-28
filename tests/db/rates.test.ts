@@ -34,7 +34,7 @@ test('a rate is saved once, corrected, removed and brought back by either person
   assert.deepEqual([answers.map(answer => answer.status), answers.filter(answer => !answer.body.replayed).length], [Array(4).fill(200), 1]);
   const {createdAt, updatedAt, ...record} = answers[0].body.record;
   assert.ok(createdAt && updatedAt);
-  assert.deepEqual(record, {...data, removedAt: null, version: 1});
+  assert.deepEqual(record, {...data, source: null, removedAt: null, version: 1});
   assert.deepEqual((await ratesOf('JPY', pat)).map(without), [{...record, createdAt}]);
   // The other person corrects it. The first one, who has not seen that, is shown it and changes nothing.
   const again = randomUUID(), changed = await runAs(pat, 'rate.update', {rateId: data.rateId, currencyAmount: 10_000, bahtAmount: 236_000}, 1, again);
@@ -183,7 +183,10 @@ test('in the view of someone, the rates can be read and nothing is changed', asy
   const data = rate('CNY', day, 100, 50_000);
   await run('rate.create', data);
   const {body} = await call(`/api/rates?as=${nimId}`, {}, pat);
-  assert.deepEqual([body.viewing, body.rates], [{userId: nimId, displayName: 'Nim'}, (await call('/api/rates')).body.rates]);
+  // Of the currencies that only this file stores: between two reads another one may add a rate.
+  const own = (rates: typeof body.rates) => rates.filter(({currency}) => ['CNY', 'GBP'].includes(String(currency)));
+  assert.deepEqual([body.viewing, own(body.rates)], [{userId: nimId, displayName: 'Nim'}, own((await call('/api/rates')).body.rates)]);
+  assert.ok(own(body.rates).some(({rateId}) => rateId === data.rateId));
   assert.deepEqual(said(await call(`/api/rates?as=${patId}`)), [404, 'not_found']);
   for (const [operation, more, version] of [['rate.create', rate('CNY', '2026-03-11')], ['rate.update', {rateId: data.rateId, currencyAmount: 100, bahtAmount: 100}, 1], ['rate.remove', {rateId: data.rateId}, 1], ['rate.restore', {rateId: data.rateId}, 1]] as [string, object, number?][]) {
     const init = {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({requestId: randomUUID(), operation, data: more, expectedVersion: version})};
@@ -193,5 +196,5 @@ test('in the view of someone, the rates can be read and nothing is changed', asy
 });
 test('the log has no amounts or names, and nothing failed unexpectedly', () => {
   assert.ok(logged.length > 100);
-  assert.doesNotMatch(logged.join('\n'), /example\.test|Nim|Pat|28260|23500|236000|fx_rates|synthetic:|internal_error/);
+  assert.deepEqual(logged.filter(line => /example\.test|Nim|Pat|28260|23500|236000|fx_rates|synthetic:|internal_error/.test(line)), []);
 });

@@ -1,4 +1,4 @@
-import {goTo} from './ledger.ts';
+import {goTo, open, title} from './ledger.ts';
 import {addPerson, expect, signIn, test} from './people.ts';
 import {month, seed} from './seed.ts';
 
@@ -7,14 +7,14 @@ test('every screen opens from the main navigation, and what is not in it from Mo
   await page.goto('/');
   await signIn(page, person.email);
   await expect(heading).toHaveText('Overview');
-  for (const name of narrow ? ['Transactions', 'More', 'Overview'] : ['Transactions', 'Budgets', 'Accounts', 'Settings', 'Overview']) {
+  for (const name of narrow ? ['Transactions', 'More', 'Overview'] : ['Transactions', 'Budgets', 'Accounts', 'Categories', 'Settings', 'Overview']) {
     await nav.getByRole('link', {name}).click();
     await expect(heading).toHaveText(name);
     await expect(nav.getByRole('link', {name})).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveTitle(`${name} · MW Wallet TEST`);
   }
-  await expect(nav.getByRole('link')).toHaveText(narrow ? ['Overview', 'Transactions', 'More'] : ['Overview', 'Transactions', 'Budgets', 'Accounts', 'Settings']);
-  if (narrow) for (const name of ['Budgets', 'Accounts', 'Settings']) {
+  await expect(nav.getByRole('link')).toHaveText(narrow ? ['Overview', 'Transactions', 'More'] : ['Overview', 'Transactions', 'Budgets', 'Accounts', 'Categories', 'Settings']);
+  if (narrow) for (const name of ['Budgets', 'Accounts', 'Categories', 'Settings']) {
     await goTo(page, name as 'Budgets');
     await expect(heading).toHaveText(name);
     await expect(page).toHaveTitle(`${name} · MW Wallet TEST`);
@@ -139,7 +139,7 @@ for (const language of ['en', 'th'] as const) test(`the names of the tabs stay w
 
 test('budgets and estimates keep the tab they were opened from, accounts are always under More', async ({page, person}) => {
   let bank = '';
-  await seed(person, async at => {bank = await at.account('Bank', {opening: 1_000_000}); await at.spend(bank, 5_000, `${month()}-01`, {note: 'Guess', estimate: true}); await at.budget(month(), 50_000)});
+  await seed(person, async at => {bank = await at.account('Bank', {opening: 1_000_000}); await at.spend(bank, 5_000, `${month()}-01`, {merchant: 'Guess', estimate: true}); await at.budget(month(), 50_000)});
   await page.setViewportSize({width: 440, height: 850});
   await page.goto('/');
   await signIn(page, person.email);
@@ -154,4 +154,35 @@ test('budgets and estimates keep the tab they were opened from, accounts are alw
       await expect(tab, `${screen} from ${from}`).toHaveText(lit);
     }
   }
+});
+
+test('Categories are under More or in the sidebar, no longer in Settings, and an address that is gone leads there', async ({page, context, person}) => {
+  await seed(person, async at => {await at.account('Bank')});
+  const main = page.getByRole('main'), bar = page.getByRole('navigation'), back = page.getByRole('banner').getByRole('link', {name: 'Back'});
+  await page.setViewportSize({width: 440, height: 900});
+  await open(page, person, 'more');
+  await expect(main.locator('.rows').first().locator('.row')).toHaveText(['Budgets', 'Accounts', 'Categories', 'Transfer']);
+  await expect(main.locator('.row').filter({hasText: 'Categories'}).locator('.icon-categories')).toHaveCount(1);
+  await main.getByRole('link', {name: 'Categories'}).click();
+  await expect(title(page)).toHaveText('Categories');
+  await expect(bar.getByRole('link', {name: 'More'})).toHaveAttribute('aria-current', 'true');
+  await back.click();
+  await expect(title(page)).toHaveText('More');
+  await context.setOffline(true);
+  await expect(page.locator('.offline-pill')).toBeVisible();
+  await expect(main.locator('.row').filter({hasText: 'Categories'})).toBeVisible();
+  await expect(main.getByRole('link', {name: 'Categories'})).toHaveCount(0);
+  await expect(main.locator('.note').first()).toHaveText('Categories and transfers are available when you are online.');
+  await context.setOffline(false);
+  await expect(main.getByRole('link', {name: 'Categories'})).toBeVisible();
+  await page.setViewportSize({width: 1180, height: 820});
+  await expect(bar.locator('a, button')).toHaveText(['Overview', 'Transactions', 'Budgets', 'Accounts', 'Categories', 'Transfer', 'Settings']);
+  await bar.getByRole('link', {name: 'Categories'}).click();
+  await expect(bar.getByRole('link', {name: 'Categories'})).toHaveAttribute('aria-current', 'page');
+  await expect(back).toHaveCount(0);
+  await page.goto('/#manage');
+  await expect(page).toHaveURL(/#settings$/);
+  await expect(title(page)).toHaveText('Settings');
+  await expect(main.getByRole('link', {name: 'Exchange Rates'})).toBeVisible();
+  await expect(main).not.toContainText(/Categories|Manage/);
 });

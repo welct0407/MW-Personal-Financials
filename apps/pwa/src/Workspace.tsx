@@ -23,10 +23,10 @@ type Opened = {person: Person; control: boolean};
 export function Workspace({call, update}: {call: Call; update: ReactNode}) {
   const session = useSession(), {user, people, currencies, accounts, categories, order, rates: {list: rates}, refresh, offline, waiting: {entries}} = session, say = useSay(), wide = useWide();
   const [place, setPlace] = useState(() => placeFromHash(location.hash)), [message, setMessage] = useState<Message | null>(null);
-  // Whom the other app or the management of accounts is about. No address says so: after a reload the person is in their own app.
-  const [opened, setOpened] = useState<Opened | null>(null), [asking, setAsking] = useState<Person | null>(null), [managing, setManaging] = useState<Person | null>(null);
+  // Whom the other app is about. No address says so: after a reload the person is in their own app.
+  const [opened, setOpened] = useState<Opened | null>(null), [asking, setAsking] = useState<Person | null>(null);
   const [line, speak] = useLine(offline, entries.some(({state}) => state !== 'refused'), opened);
-  /** The row that opened one of the two, for the way back. */
+  /** The row that opened it, for the way back. */
   const cameFrom = useRef<string | null>(null);
   const currency = useSaving(), language = useSaving(), orders = useOrders();
   /** Where the row for the other app stands: on More or, beside a sidebar, in Settings. */
@@ -48,40 +48,31 @@ export function Workspace({call, update}: {call: Call; update: ReactNode}) {
       setPlace(({tab}) => placeFromHash(location.hash, tab));
       setMessage(known => known && (known.on === null || known.on === location.hash) ? known : null);
       if (!next.view) latest.current();
-      if (next.id !== 'manage') setManaging(null);
     };
     addEventListener('hashchange', follow);
     // The address can change after the first drawing began and before anything listened.
     if (drawn.current !== location.hash) setPlace(({tab}) => placeFromHash(location.hash, tab));
     return () => removeEventListener('hashchange', follow);
   }, []);
-  // With a sidebar there is no More: everything in it stands there.
-  const instead = place.view && !opened ? home : place.id === 'manage' && !managing ? '#settings' : wide && place.id === 'more' ? addressIn(place.view)('overview') : null;
+  // With a sidebar there is no More: everything in it stands there. An address of a screen that is gone leads to Settings.
+  const instead = place.view && !opened ? home : place.hash === '#manage' ? '#settings' : wide && place.id === 'more' ? addressIn(place.view)('overview') : null;
   useEffect(() => {if (instead && place.hash !== instead) mustGo(instead)}, [instead, place]);
 
   /** Takes everything of the other person away at once, says why, and looks at what is still allowed. */
-  const end = (word: 'walletEnded' | 'saveUnknown' | 'manageEnded', person: Person) => {
+  const end = (word: 'walletEnded' | 'saveUnknown', person: Person) => {
     cameFrom.current = null;
     setOpened(null);
-    setManaging(null);
-    const to = word === 'manageEnded' ? '#settings' : home;
-    setMessage({text: say(word, {name: person.displayName}), on: to});
-    mustGo(to);
+    setMessage({text: say(word, {name: person.displayName}), on: home});
+    mustGo(home);
     refresh();
   };
-  const lost = managing && !(user.isSuper && people.some(item => item.userId === managing.userId)) ? managing : null, latestEnd = useRef(end);
-  latestEnd.current = end;
-  useEffect(() => {if (lost) latestEnd.current('manageEnded', lost)}, [lost]);
-
   const open = (person: Person, control: boolean) => {
     setOpened({person, control});
     location.hash = '#view/overview';
   };
-  const go = (person: Person, to: 'view' | 'manage') => {
-    cameFrom.current = rowOf(to, person);
-    if (to === 'view') return setAsking(person);
-    setManaging(person);
-    location.hash = '#manage';
+  const go = (person: Person) => {
+    cameFrom.current = rowOf(person);
+    setAsking(person);
   };
   const names = Object.fromEntries([user, ...people].map(person => [person.userId, person.displayName])), shown = instead ? placeFromHash(instead) : place;
   if (shown.view && opened) return <OfflineContext value={offline}>{line}
@@ -89,7 +80,7 @@ export function Workspace({call, update}: {call: Call; update: ReactNode}) {
   </OfflineContext>;
   const name = {name: asking?.displayName ?? ''};
   return <OfflineContext value={offline}>{line}<LedgerContext value={{userId: user.userId, names, currencies, accounts, categories, order: {...order, ...orders.unsaved}, defaultAccountId: openDefault(user.defaultAccountId, accounts), rates}}>
-    <Screens place={shown} wide={wide} orders={orders} message={message} setMessage={setMessage} speak={speak} own={{update, currency, language, managing: lost ? null : managing, go, ended: person => end('manageEnded', person), cameFrom}}/>
+    <Screens place={shown} wide={wide} orders={orders} message={message} setMessage={setMessage} speak={speak} own={{update, currency, language, go, cameFrom}}/>
     {asking && <ChoiceSheet title={say('openWallet', name)} cancel={say('cancel')} close={() => setAsking(null)} choices={[
       {text: say('chooseRead'), note: say('chooseReadNote'), choose: () => open(asking, false)}, {text: say('chooseControl'), note: say('chooseControlNote', name), choose: () => open(asking, true)}]}/>}
   </LedgerContext></OfflineContext>;
