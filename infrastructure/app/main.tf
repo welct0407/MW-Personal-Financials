@@ -28,12 +28,12 @@ variable "api_image" {
 }
 
 variable "loan_read_origin" {
-  description = "Address of the loan app's reading service, for a person's own loan profit in net worth. Null switches that off."
+  description = "Address of the loan app's command service, which has its partner list, for a person's own loan profit in net worth. Null switches that off."
   type        = string
   default     = null
   validation {
-    condition     = var.loan_read_origin == null ? true : var.environment == "dev" && var.loan_read_origin == "https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app"
-    error_message = "Only the loan app's DEV reading service is allowed, and only in dev."
+    condition     = var.loan_read_origin == null ? true : var.environment == "dev" && var.loan_read_origin == "https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app"
+    error_message = "Only the loan app's DEV command service is allowed, and only in dev."
   }
 }
 

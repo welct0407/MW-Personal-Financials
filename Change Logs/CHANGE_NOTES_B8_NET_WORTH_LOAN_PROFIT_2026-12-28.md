@@ -13,7 +13,7 @@ Make net worth complete and plain: a page that shows every account, the default 
 3. **Net worth page** behind the Net Worth card: one row for each account (balance, rate and day, baht value; "No rate. Not included."; archived with a balance counted), one row for loan profit, and a total rounded once. Built from data the website already has.
 4. **Default account balance** as a second line on the Net Worth card, in the account's own currency.
 5. **Default account inside the account:** a "Default Account" switch on the account's screen, saved at once. The drop-down on Accounts is gone.
-6. **Loan profit** in net worth: new `GET /api/loan-profit`. The API reads the loan app's existing partner list on its DEV reading service with the person's own token, and keeps only that person's unsettled profit (earned minus completed settlements, rounded once to satang). In the other person's app (read only and full control) it shows that person's own figure, as for any user. Answers: `ok`, `none`, `off`, or 503 `loan_unavailable`; the website then says "Loan profit unavailable. Not included." and offers Try Again. When the loan app refuses the caller while they look at the other person's app, that is 503 too, because it says nothing about that person.
+6. **Loan profit** in net worth: new `GET /api/loan-profit`. The API reads the loan app's existing partner list on its DEV command service with the person's own token, and keeps only that person's unsettled profit (earned minus completed settlements, rounded once to satang). In the other person's app (read only and full control) it shows that person's own figure, as for any user. Answers: `ok`, `none`, `off`, or 503 `loan_unavailable`; the website then says "Loan profit unavailable. Not included." and offers Try Again. When the loan app refuses the caller while they look at the other person's app, that is 503 too, because it says nothing about that person.
 
 **Files changed (documents):** `docs/Solution_Design.md` (new B8 section, status, "Later", order of suggestions, Estimates and default account lines), `README.md`, `AGENTS.md` (the one link), `infrastructure/README.md` (the second outgoing call, switching it off, `terraform test`).
 
@@ -51,13 +51,23 @@ Source `9867e8cc0345e15ad1f3ba4435161ab634ceb629`, after its GitHub run was gree
 
 Not checked online: the new screens and the first answer of the loan app with a signed-in person.
 
+## Correction of the loan address, 28 December 2026
+
+**What happened:** the owner tried B8 on DEV and the card said "Loan profit unavailable". The log showed three reads refused with 404. The wallet asked the loan app's reading service (`mw-credit-app-read-dev`), which has no `/api/management` pages; they are on its command service (`mw-credit-app-command-dev`). No figure was wrong, and nothing was stored.
+
+**Why it was missed:** before the release the reading service was only asked without sign-in. It answers 401 for every address, also for ones it does not have. The tests use a loopback fake.
+
+**Change:** the one accepted address is now the command service's. The reading service is refused. The request, what is kept and what is logged are the same. That service also takes the loan app's changes; the wallet only ever sends it this one GET.
+
+**Proved before the change:** the wallet's own reading code, with the loan app's DEV test account, got 404 from the reading service and `ok` from the command service (0.3 to 1.5 seconds; one page, every figure readable). Only shapes were printed, no figures.
+
 ## CI change of 28 December 2026 (commit 33fff83)
 
 The browser tests now run as four parallel jobs (desktop Chromium, iPhone WebKit, upright iPad, sideways iPad), each with its own throwaway database and only the browser it needs. One machine had run them one after another, about 28 of 30 minutes. A full run now takes about 11 minutes. Run 52217188655 was green: 689 passed, 27 skipped.
 
 ## Not run
 
-- The real loan reading service with a signed-in person: tests use a loopback fake.
+- The new screens with a signed-in person.
 - A real iPhone: the logo and the net worth page.
 - The remaining browser projects locally; GitHub runs them.
 - Anything on PROD, which does not exist.

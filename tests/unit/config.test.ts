@@ -37,7 +37,7 @@ test('the settings of the deployed service are complete, and lead to the shared 
   assert.deepEqual([appEnv, authMode, origins.length], ['dev', 'firebase', 2]);
   assert.deepEqual(database, {database: deployed.DB_NAME, user: deployed.DB_USER, instance: deployed.DB_INSTANCE});
 });
-const LOAN_DEV = 'https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app';
+const LOAN_DEV = 'https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app';
 test('the loan app is asked at one address in DEV and on this machine in a test, and nowhere else', () => {
   const prod = {...deployed, APP_ENV: 'prod', DB_NAME: 'personal_financials_prod'};
   // It is what the infrastructure allows, too.
@@ -45,7 +45,7 @@ test('the loan app is asked at one address in DEV and on this machine in a test,
   for (const settings of [good, deployed, prod]) assert.equal(loadConfig(settings).loanReadOrigin, null);
   assert.equal(loadConfig({...deployed, LOAN_READ_ORIGIN: LOAN_DEV}).loanReadOrigin, LOAN_DEV);
   assert.equal(loadConfig({...good, LOAN_READ_ORIGIN: 'http://127.0.0.1:4999'}).loanReadOrigin, 'http://127.0.0.1:4999');
-  const wrong = ['', ' ', `${LOAN_DEV}/`, `${LOAN_DEV}/api`, `${LOAN_DEV}:443`, ` ${LOAN_DEV}`, LOAN_DEV.toUpperCase(), LOAN_DEV.replace('https', 'http'), LOAN_DEV.replace('dev', 'prod'), 'https://example.test'];
+  const wrong = ['', ' ', `${LOAN_DEV}/`, `${LOAN_DEV}/api`, `${LOAN_DEV}:443`, ` ${LOAN_DEV}`, LOAN_DEV.toUpperCase(), LOAN_DEV.replace('https', 'http'), LOAN_DEV.replace('dev', 'prod'), LOAN_DEV.replace('command', 'read'), 'https://example.test'];
   const cases: [Record<string, string>, string[]][] = [[prod, [...wrong, LOAN_DEV, 'http://127.0.0.1:4999']], [deployed, [...wrong, 'http://127.0.0.1:4999']],
     [good, [...wrong, LOAN_DEV, 'http://127.0.0.1', 'http://127.0.0.1:99999', 'http://127.0.0.1:4999/', 'http://127.0.0.1:4999@example.test', 'http://127.0.0.10:4999', 'https://127.0.0.1:4999']]];
   for (const [settings, values] of cases) for (const LOAN_READ_ORIGIN of values) {

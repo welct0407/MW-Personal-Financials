@@ -25,7 +25,7 @@ run "off_unless_given" {
 
 run "dev_address_reaches_the_api" {
   command = plan
-  variables { loan_read_origin = "https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app" }
+  variables { loan_read_origin = "https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app" }
   assert {
     condition     = length(google_cloud_run_v2_service.api[0].template[0].containers[0].env) == 7 && one([for env in google_cloud_run_v2_service.api[0].template[0].containers[0].env : env.value if env.name == "LOAN_READ_ORIGIN"]) == var.loan_read_origin
     error_message = "The API must get LOAN_READ_ORIGIN as given."
@@ -36,20 +36,27 @@ run "prod_refuses_the_dev_address" {
   command = plan
   variables {
     environment      = "prod"
-    loan_read_origin = "https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app"
+    loan_read_origin = "https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app"
   }
   expect_failures = [var.loan_read_origin]
 }
 
 run "the_prod_loan_address_is_refused" {
   command = plan
-  variables { loan_read_origin = "https://mw-credit-app-read-prod-pvrgvyg3oq-as.a.run.app" }
+  variables { loan_read_origin = "https://mw-credit-app-command-prod-pvrgvyg3oq-as.a.run.app" }
+  expect_failures = [var.loan_read_origin]
+}
+
+# It does not have the partner list.
+run "the_reading_service_is_refused" {
+  command = plan
+  variables { loan_read_origin = "https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app" }
   expect_failures = [var.loan_read_origin]
 }
 
 run "a_longer_address_is_refused" {
   command = plan
-  variables { loan_read_origin = "https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app/" }
+  variables { loan_read_origin = "https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app/" }
   expect_failures = [var.loan_read_origin]
 }
 

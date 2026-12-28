@@ -3,7 +3,7 @@ import {isAbsolute} from 'node:path';
 export type Config = {
   appEnv: 'test' | 'dev' | 'prod'; port: number; origins: string[]; projectId: string; authMode: 'firebase' | 'synthetic';
   database: DatabaseSettings;
-  /** The loan app's reading service, for a person's own loan profit. Null: the API never asks for it. */
+  /** The loan app's service that has its page of partners, for a person's own loan profit. Null: the API never asks for it. */
   loanReadOrigin: string | null;
 };
 /** Either the shared Cloud SQL server (project:region:instance), with this service's own account, or a server on this machine. */
@@ -20,8 +20,8 @@ export function parseOrigins(value = ''): string[] {
   return origins;
 }
 
-/** People's sign-in tokens go to this address, so each environment has a fixed one or none. In a test it is on this machine. */
-const LOAN_READ_DEV = 'https://mw-credit-app-read-dev-pvrgvyg3oq-as.a.run.app';
+/** The loan app's command service: its reading service does not have the page of partners. People's sign-in tokens go to this address, so each environment has a fixed one or none. In a test it is on this machine. */
+const LOAN_READ_DEV = 'https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app';
 function isLoanOrigin(value: string, appEnv: Config['appEnv']): boolean {
   if (appEnv !== 'test') return appEnv === 'dev' && value === LOAN_READ_DEV;
   return /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(value) && URL.canParse(value);
