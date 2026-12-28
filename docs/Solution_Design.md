@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B6 are complete; B7 (rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website) is built and not online, and its V6 is approved for DEV (B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B6 since 28 December 2026 (database V5), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B7 are complete (B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B7 since 28 December 2026 (database V6), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
-Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, and B6 with V5, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
+Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
 ## Decisions by the owner (26 December 2026)
 
@@ -665,7 +665,7 @@ Database as the API role: writes for the target and refusals for a normal, inact
 
 ## B7 build design
 
-Batch B7 (28 December 2026). Built, not online yet. DEV holds B6 with V5; the owner approved V6 and its column for DEV on 28 December 2026, once the GitHub run has passed. Source: the batch design; where it differs from the code, the code is described.
+Batch B7 (28 December 2026). Online on DEV since 28 December 2026 (V6, API and website); the owner approved V6 and its column the same day. Source: the batch design; where it differs from the code, the code is described.
 
 ### Owner decisions, 28 December 2026
 

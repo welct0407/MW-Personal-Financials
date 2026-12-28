@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Stop typing exchange rates: the app finds the Bank of Thailand rate for the transaction's day. Along with it, the owner's list of smaller changes: a closing animation for windows, Categories directly under More, the merchant first in the transaction list, no note in lists, a question before every deletion, and no "Manage <name>'s Accounts" in the website. Built on top of B6; not online yet. DEV still holds B6 with V5. The owner approved V6 and its column for DEV on 28 December 2026, once the GitHub run has passed.
+Stop typing exchange rates: the app finds the Bank of Thailand rate for the transaction's day. Along with it, the owner's list of smaller changes: a closing animation for windows, Categories directly under More, the merchant first in the transaction list, no note in lists, a question before every deletion, and no "Manage <name>'s Accounts" in the website. Released to DEV on 28 December 2026 (below); the owner approved V6 and its column the same day.
 
 ## Changes
 
@@ -24,7 +24,6 @@ Stop typing exchange rates: the app finds the Bank of Thailand rate for the tran
 - `V6__online_rates.sql`: `fx_rates.source` (empty or `bot`). Same guard and 5 second lock limit as V5.
 - `POST /api/rates/find` `{currencies, on}` answers `{rates, failed}`. The API makes one outgoing call to `api.frankfurter.dev` with only a currency and a day. The source is passed in at start; tests use synthetic rates.
 - `rate.update` by a person clears `source`. Rates carry `source`.
-- Nothing is applied to any database but temporary ones.
 
 **Documents**
 
@@ -46,8 +45,7 @@ Stop typing exchange rates: the app finds the Bank of Thailand rate for the tran
 | Browser tests | The changed specs passed in Chromium and iPhone WebKit; iPads and the rest are left to GitHub |
 | Independent review (Chase) | No High or Medium in the server; one Low fixed (size limit on the answer of the rate source) |
 | Design review (Echo) | Nothing that blocks; five small points, all settled |
-| GitHub run | To be filled in |
-| DEV release (V6, API, website) | To be filled in |
+| GitHub run 52213052176 on fc41bec, the released code | Passed: 689 browser tests, 27 skipped by design, none repeated; 140 unit and 133 database tests |
 
 ## Not run
 
@@ -67,6 +65,15 @@ Stop typing exchange rates: the app finds the Bank of Thailand rate for the tran
 
 - Whether to add KRW, TWD and VND later from another source; for now optional.
 
-## Remaining work
+## Release to DEV, 28 December 2026
 
-- Fill in the GitHub run and the DEV release; then move the online version lines in `README.md`, `docs/Solution_Design.md` and `database/README.md`.
+Source `fc41bec76f057df66ba8d00d6de33c41ec9dd5b5`, after its GitHub run was green.
+
+| Step | Result |
+| --- | --- |
+| Database | `personal_financials_dev` from V5 to V6. All stored rows, grants and triggers are unchanged |
+| API | Revision `mw-pf-api-dev-00005-wck`, image `sha256:9461a806b08f5ed13f745421e1e7571eaf00f3a5da46b56207bf5d3efaa9c1bc`. The plan changed the image only; a plan afterwards shows no changes. No sign-in: 401, also for `/api/rates/find`; another origin: 403 |
+| Website | Hosting version `d88e11c14aebf121`, build `44f47ce40ed78d4177766618`; replaced `9532a92b9ab99804` |
+| Checked online | Start screen, Google sign-in window opens, start without a connection, licences. The loan app's two addresses answer. No service warnings besides these refusals |
+
+Not checked online: the new screens with a signed-in person, and the first call of the live server to the rate service.
