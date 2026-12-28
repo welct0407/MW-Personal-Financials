@@ -35,7 +35,6 @@ test('a month from the first budget to the next one, with net worth and the icon
   await expect(page.getByText('Add an account to start.')).toBeVisible();
   await addAccount(page, bank, {opening: '1000.50'});
   await expect(page.locator('.summary').first()).toContainText('1,001 THB');
-  await expect(page.locator('.summary').first()).toContainText('Accounts minus debts.');
   await expect(card(page)).toContainText('No budget for this month');
   await expect(card(page)).toContainText('0 THB');
 
@@ -131,11 +130,14 @@ test('a month from the first budget to the next one, with net worth and the icon
   const worth = page.locator('.summary').first();
   // 1,000.50 − 4,600.50 … in full: 1,000.50 − 6,500 + 300 − 250 + 10,645.50.
   await expect(worth).toContainText('5,196 THB');
-  await expect(worth).toContainText(/Accounts minus debts\. Oldest rate: 1 \w+( \d+)?(, \d+ days ago)?\./);
-  await expect(worth).toContainText(`Not included: ${stash}.`);
+  await expect(worth).toContainText('Incomplete');
   await expect(page.getByRole('heading', {name: 'Over or Close to Budget'})).toBeVisible();
   await expect(link(page, 'Food')).toHaveAccessibleName('Food & dining, 6,200 of 6,000 Thai baht spent, 200 Thai baht over budget');
   await expect(page.getByRole('link', {name: new RegExp(`^Budgets for ${monthName(now)}`)})).toHaveAccessibleName(/200 Thai baht Over 6,200 Thai baht of 6,000 Thai baht spent 250 Thai baht more without a budget$/);
+  await worth.getByRole('link').click();
+  await expect(title(page)).toHaveText('Net Worth');
+  await expect(worth).toContainText(/Accounts minus debts\. Oldest rate: 1 \w+( \d+)?(, \d+ days ago)?\./);
+  await expect(worth).toContainText(`Not included: ${stash}.`);
   await page.getByRole('button', {name: `Add ${dollars} Rate`}).click();
   await expect(sheet(page).getByRole('combobox', {name: 'Currency'})).toHaveValue(dollars);
   await sheet(page).getByLabel(`Amount in ${dollars}`).fill('100');
@@ -144,7 +146,9 @@ test('a month from the first budget to the next one, with net worth and the icon
   await done(page);
   await expect(worth).toContainText('9,516 THB');
   await expect(worth).not.toContainText('Not included');
-  await expect(worth.getByRole('button')).toHaveCount(0);
+  await page.getByRole('link', {name: 'Back'}).click();
+  await expect(worth).toContainText('9,516 THB');
+  await expect(worth).not.toContainText('Incomplete');
 });
 
 test('several budgets: what is wrong is said at its field, and only what was changed is sent', async ({page, person}) => {
@@ -645,7 +649,7 @@ test('the month of the other person is for reading only', async ({page}) => {
     await expect(page.locator('body')).not.toContainText(/Edit Budget|Set Budget|Add \w+ Rate|777|1,234|456/);
   };
   await expect(worth).toContainText('3,700 THB');
-  await expect(worth).toContainText('Not included: Foreign.');
+  await expect(worth).toContainText('Incomplete');
   await expect(link(page, 'Food')).toHaveAccessibleName('Food & dining, 4,800 of 5,000 Thai baht spent, 200 Thai baht left');
   await nothing();
   await card(page).click();
@@ -689,9 +693,14 @@ test('what net worth cannot say, it says in words, never as nothing', async ({pa
   await open(page, person, 'overview');
   const worth = page.locator('.summary').first();
   await expect(worth).toContainText('No account has a rate yet.');
+  await expect(worth).not.toContainText(/\d THB/);
+  await worth.getByRole('link').click();
+  await expect(title(page)).toHaveText('Net Worth');
+  await expect(worth).toContainText('No account has a rate yet.');
   await expect(worth).toContainText(/Not included: \S+ \S+, \S+ \S+ and 1 more\./);
   await expect(worth).not.toContainText(/\d THB/);
-  await expect(worth.getByRole('button')).toHaveText([`Add ${code} Rate`]);
+  await expect(page.getByRole('button', {name: `Add ${code} Rate`})).toHaveCount(3);
+  await page.getByRole('link', {name: 'Back'}).click();
   await page.route('**/api/accounts', async route => {const response = await route.fetch(), body = await response.json(); await route.fulfill({response, json: {...body, netWorth: {total: null, rateOn: null, withoutRate: []}}})});
   await page.reload();
   await expect(worth).toContainText('Too large to show.');

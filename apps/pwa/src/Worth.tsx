@@ -13,7 +13,7 @@ import {OfflineContext} from './offline.tsx';
 import {RateText, useRateDay} from './Rates.tsx';
 import {daysBetween, isOld, isOnline, rateOfDay} from './rates.ts';
 import {useSay, useSayParts} from './wording.ts';
-import {type Part, partsOf, roundedApart, totalOf} from './worth.ts';
+import {type LoanProfit, type Part, partsOf, roundedApart, totalOf} from './worth.ts';
 
 /* What a person has and owes: the card on Overview, and the page behind it. */
 
@@ -27,15 +27,20 @@ const NAMED = 2;
 /** The link on the card, for the way back. */
 export const NET_WORTH = 'net-worth-card';
 
-/** What everything comes to, by which rates, and what is missing from it. Never "0 THB" for want of a rate. */
-function Total({worth, loan: {profit}, today, loanId}: Pick<WorthProps, 'worth' | 'loan' | 'today'> & {/** For the line about the loan profit. */ loanId?: string}) {
-  const {language} = useLanguage(), {accounts, accountOf, baht} = useLedger(), say = useSay(), sayParts = useSayParts(), offline = useContext(OfflineContext), {rateOn, withoutRate} = worth, old = rateOn !== null && isOld(rateOn, today), total = totalOf(worth, profit);
-  const missing = withoutRate.map(accountOf).filter(account => account !== undefined), names = missing.slice(0, NAMED).map(({name}) => name).join(', '), more = missing.length - NAMED;
+/** The sum, or the words for why there is none. Never "0 THB" for want of a rate. */
+function useSum({withoutRate, ...worth}: NetWorth, profit: LoanProfit): number | string {
+  const {accounts} = useLedger(), say = useSay();
   const known = profit.status === 'ok' || accounts.some(({accountId, currency, balance}) => currency === BAHT || (balance && !withoutRate.includes(accountId)));
+  return withoutRate.length > 0 && !known ? say('netWorthNone') : totalOf({withoutRate, ...worth}, profit) ?? say('netWorthTooLarge');
+}
+/** The sum, by which rates, and what is missing from it. */
+function Total({worth, loan: {profit}, today}: Pick<WorthProps, 'worth' | 'loan' | 'today'>) {
+  const {language} = useLanguage(), {accountOf, baht} = useLedger(), say = useSay(), sayParts = useSayParts(), offline = useContext(OfflineContext), {rateOn, withoutRate} = worth, old = rateOn !== null && isOld(rateOn, today), sum = useSum(worth, profit);
+  const missing = withoutRate.map(accountOf).filter(account => account !== undefined), names = missing.slice(0, NAMED).map(({name}) => name).join(', '), more = missing.length - NAMED;
   const date: Record<string, string> = rateOn === null ? {} : {date: dayText(rateOn, language), days: String(daysBetween(rateOn, today))};
   return <>
-    {withoutRate.length > 0 && !known ? <p>{say('netWorthNone')}</p> : total === null ? <p>{say('netWorthTooLarge')}</p> : <><Main units={total}/><small className={old ? 'old' : undefined}>{say(rateOn === null ? 'netWorthNote' : old ? 'netWorthOld' : 'netWorthRate', date)}</small></>}
-    {profit.status === 'ok' ? <small>{sayParts('loanIncluded', {amount: <Spoken key="amount" text={baht(profit.unsettled).text} spoken={baht(profit.unsettled).spoken}/>})}</small> : profit.status !== 'none' && (profit.status === 'loading' && !offline ? <small>{say('loanLoading')}</small> : <small className="old" id={loanId}>{say('loanMissing')}</small>)}
+    {typeof sum === 'string' ? <p>{sum}</p> : <><Main units={sum}/><small className={old ? 'old' : undefined}>{say(rateOn === null ? 'netWorthNote' : old ? 'netWorthOld' : 'netWorthRate', date)}</small></>}
+    {profit.status === 'ok' ? <small>{sayParts('loanIncluded', {amount: <Spoken key="amount" text={baht(profit.unsettled).text} spoken={baht(profit.unsettled).spoken}/>})}</small> : profit.status !== 'none' && (profit.status === 'loading' && !offline ? <small>{say('loanLoading')}</small> : <small className="old">{say('loanMissing')}</small>)}
     {missing.length > 0 && <small className="old">{say(more > 0 ? 'notIncludedMore' : 'notIncluded', {accounts: names, count: String(more)})}</small>}
   </>;
 }
@@ -54,23 +59,25 @@ function AskAgain({loan: {profit, busy, retry}, describedBy, speak}: Pick<WorthP
   return profit.status === 'missing' && !offline && <button className="secondary-button" type="button" aria-busy={busy} aria-describedby={describedBy} onClick={() => {if (!busy) void ask()}}>{t('Try Again', 'ลองอีกครั้ง')}</button>;
 }
 
-/** The whole card leads to `address`. What can be done on it stands above that link. */
-export function NetWorthCard({address, addRate, finding, ...figures}: WorthProps & {address: string}) {
-  const {accounts, accountOf, defaultAccountId} = useLedger(), say = useSay(), {worth: {withoutRate}, loan, speak} = figures, loanId = useId(), chosen = accountOf(defaultAccountId ?? '');
-  const lacking = [...new Set(withoutRate.map(id => accountOf(id)?.currency))].filter(currency => currency !== undefined).filter(currency => !(finding && isOnline(currency)));
+/**
+ * Two figures and their names: the default account, and smaller the net worth. The whole card leads to `address`, where the
+ * net worth is explained. Here one word says that something is missing from it, or is still on its way.
+ */
+export function NetWorthCard({address, worth, loan: {profit}}: Pick<WorthProps, 'worth' | 'loan'> & {address: string}) {
+  const {accounts, accountOf, defaultAccountId} = useLedger(), {t} = useLanguage(), say = useSay(), offline = useContext(OfflineContext), sum = useSum(worth, profit), chosen = accountOf(defaultAccountId ?? '');
   // As in the list of accounts: with one account there is no default to speak of.
-  const first = chosen && accounts.filter(({archivedAt}) => !archivedAt).length > 1 ? chosen : null;
+  const first = chosen && accounts.filter(({archivedAt}) => !archivedAt).length > 1 ? chosen : null, waits = profit.status === 'loading' && !offline;
+  const incomplete = worth.withoutRate.length > 0 || profit.status === 'missing' || (profit.status === 'loading' && offline);
   return <div className={first ? 'card summary leads leads-second' : 'card summary leads'}>{first && <DefaultBalance account={first}/>}
     <h2><a id={NET_WORTH} href={address}>{say('netWorth')}<Icon name="next"/></a></h2>
-    <Total {...figures} loanId={loanId}/>
-    {(loan.profit.status === 'missing' || (addRate && lacking.length > 0)) && <div className="summary-actions"><AskAgain loan={loan} describedBy={loanId} speak={speak}/>
-      {addRate && lacking.map(currency => <button key={currency} className="secondary-button" type="button" onClick={() => addRate(currency)}>{say('addRateOf', {currency})}</button>)}</div>}
+    {typeof sum === 'string' ? <p>{sum}</p> : <Main units={sum} word={waits ? t('Loading', 'กำลังโหลด') : undefined}/>}
+    {incomplete && <small className="old">{say('incomplete')}</small>}
   </div>;
 }
-/** What is in the account that new entries start with: the first figure of the card, before the net worth. */
+/** What is in the account that new entries start with. The colour repeats what the sign or the word beside it says. */
 function DefaultBalance({account}: {account: Account}) {
-  const say = useSay(), {balance, about} = useLedger(), {currency, bahtValue, name} = account, baht = currency !== BAHT && account.balance && typeof bahtValue === 'number' ? about(bahtValue, account) : null;
-  return <><h2>{say('defaultLine', {name})}</h2><Figure {...balance(account)}/>{baht && <small><Spoken text={baht.text} spoken={baht.spoken}/></small>}</>;
+  const say = useSay(), {balance} = useLedger(), {name, balance: held = 0} = account;
+  return <><h2>{say('defaultLine', {name})}</h2><Figure {...balance(account)} over={held < 0} good={held > 0}/></>;
 }
 
 /** The accounts one by one, and the loan profit, with what each comes to in baht. */

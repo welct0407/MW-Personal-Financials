@@ -761,13 +761,13 @@ test.describe('rates of the Bank of Thailand', () => {
     });
     const {asked, now} = await bank(page, {SGD: [daysAgo(1), 100_000, 2_620_000]}), slow = Promise.withResolvers<void>();
     now.wait = slow.promise;
-    await page.goto('/#overview');
+    await page.goto('/#net-worth');
     await signIn(page, person.email);
     const worth = page.locator('.summary').first();
     // The app does not wait for them, and offers no rate to type that may still come.
     await expect(worth).toContainText('1,000 THB');
     await expect(worth).toContainText('Not included: Trip');
-    await expect(worth.getByRole('button')).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
     slow.resolve();
     await expect(worth).toContainText('3,620 THB');
     await expect(worth).not.toContainText('Not included');
@@ -779,7 +779,7 @@ test.describe('rates of the Bank of Thailand', () => {
     now.rates = {};
     accounts = -5;
     await page.reload();
-    await expect(worth.getByRole('button', {name: 'Add SGD Rate'})).toBeVisible();
+    await expect(page.getByRole('main').getByRole('button', {name: 'Add SGD Rate'})).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
     expect(asked).toHaveLength(2);
   });

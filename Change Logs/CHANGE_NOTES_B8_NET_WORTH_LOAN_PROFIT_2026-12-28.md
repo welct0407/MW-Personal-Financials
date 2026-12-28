@@ -11,7 +11,7 @@ Make net worth complete and plain: a page that shows every account, the default 
 1. **No more estimates in the website.** No switch, mark, count, filter or Estimates screen. The website always sends `isEstimate: false`. The API keeps every estimate part (`is_estimate`, `transaction.confirm`, `estimateCount`, `show=estimates`) so the B7 website keeps working. Saved estimates keep their amounts and flag. Suggested amounts now come from: the entry's own amounts when editing; the rate of the entry's day (online, or typed, which replaces the online one); the person's last pair only when no rate can be had. An amount is fixed when saved and never recalculated.
 2. **Logo** in the top bar (`/icons/icon-192.png`), as in the loan app. It is not a link.
 3. **Net worth page** behind the Net Worth card: one row for each account (balance, rate and day, baht value; "No rate. Not included."; archived with a balance counted), one row for loan profit, and a total rounded once. Built from data the website already has.
-4. **Default account balance** as a second line on the Net Worth card, in the account's own currency. Later the same day it became the large figure (below).
+4. **Default account balance** as a second line on the Net Worth card, in the account's own currency. Later the same day it became the large figure, in colour (below).
 5. **Default account inside the account:** a "Default Account" switch on the account's screen, saved at once. The drop-down on Accounts is gone.
 6. **Loan profit** in net worth: new `GET /api/loan-profit`. The API reads the loan app's existing partner list on its DEV command service with the person's own token, and keeps only that person's unsettled profit (earned minus completed settlements, rounded once to satang). In the other person's app (read only and full control) it shows that person's own figure, as for any user. Answers: `ok`, `none`, `off`, or 503 `loan_unavailable`; the website then says "Loan profit unavailable. Not included." and offers Try Again. When the loan app refuses the caller while they look at the other person's app, that is 503 too, because it says nothing about that person.
 
@@ -67,11 +67,13 @@ Not checked online: the new screens and the first answer of the loan app with a 
 
 The browser tests now run as four parallel jobs (desktop Chromium, iPhone WebKit, upright iPad, sideways iPad), each with its own throwaway database and only the browser it needs. One machine had run them one after another, about 28 of 30 minutes. A full run now takes about 11 minutes. Run 52217188655 was green: 689 passed, 27 skipped.
 
-## Default account first on the card, 28 December 2026
+## Two figures on the card, 28 December 2026
 
-At the owner's request the balance of the default account is now the large figure of the Net Worth card. The net worth stands below it, smaller, in the same colour, and larger than the default account's amount was before. Without a default account the net worth stays the large figure. The page behind the card is unchanged. Website only.
+At the owner's request, in two steps the same day, the card on Overview holds two figures: the default account's balance, large, green above zero and red below; and the net worth, smaller, in black. All notes left the card and stay on the page behind it. The word "Incomplete" stands under the net worth when an account has no rate or the loan profit cannot be loaded, so the figure never looks right when it is not. Website only.
 
-Checked locally: `npm run check` (148 unit tests); the net worth and budget tests and the two changed tests in Chromium, the net worth and layout tests in iPhone WebKit; pictures at 320, 390 and 1280 px in both languages. Two unsteady tests now wait for what they depend on: the default account test for the saving, the offline test for the entry to stand once.
+Chosen while building, told to the owner: zero is black; a default account in another currency shows no baht value; Try Again and Add Rate are only on the page; "Loading" stands beside the net worth until the loan app has answered; without a default account the net worth is the large figure, also without notes.
+
+Checked locally: `npm run check` (148 unit tests); net worth, budget and rate tests in Chromium; net worth, budget, layout and view tests and the changed rate test in iPhone WebKit; pictures in both languages. Two unsteady tests now wait for what they depend on: the default account test for the saving, the offline test for the entry to stand once.
 
 ## Browser tests only when they can tell something, 28 December 2026
 

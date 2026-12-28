@@ -385,22 +385,19 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .summary .main small { font-size: min(var(--type-body),7.2vw); font-weight: 600 }
 .summary small { color: var(--label-secondary); font-size: min(var(--type-subhead),7.2vw); font-variant-numeric: tabular-nums }
 .summary small.over,.summary .main.over { color: var(--negative) }
+.summary .main.good { color: var(--positive) }
 .summary .meter { margin-block: 4px }
-/* A rate that is missing: under the note, one button for each currency, side by side where there is room. */
-.summary-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px }
-.summary-actions>.secondary-button { margin-top: 0 }
 .summary .secondary-button { justify-self: end; margin-top: 4px }
 a.summary:active { background: var(--fill-pressed) }
 .summary small.old { color: var(--label) }
-/* A card that leads somewhere and has buttons, too: its link lies under them and over everything else. */
+/* A card that leads somewhere and is not one long link for a screen reader: its link lies over everything. */
 .leads { position: relative }
 .leads h2 a { flex: 1; display: flex; align-items: center; color: inherit; text-decoration: none }
 .leads h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 22px }
 .leads h2 a:focus-visible { outline: none }
 .leads h2 a:focus-visible::after { outline: 3px solid var(--tint); outline-offset: 2px }
 .leads:has(h2 a:active) { background: var(--fill-pressed) }
-.leads .summary-actions { position: relative }
-/* Behind the balance of the default account the net worth is the second figure: smaller, in the same colour. */
+/* Behind the balance of the default account the net worth is the second figure, and smaller. */
 .leads-second h2:first-child { overflow-wrap: anywhere }
 .leads-second .main~h2 { margin-top: 4px; padding-top: 8px; border-top: .5px solid var(--separator) }
 .leads-second h2~h2~.main { font-size: min(var(--type-title3),8vw,calc(118vw/max(1,var(--chars)))) }

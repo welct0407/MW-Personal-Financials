@@ -79,8 +79,8 @@ export function Main({units, ...rest}: {units: number; word?: string; over?: boo
   return <Figure {...useLedger().baht(units)} {...rest}/>;
 }
 /** The same for an amount in any currency, as `useLedger` writes it. */
-export function Figure({text, spoken, word, over}: {text: string; spoken: string; word?: string | null; over?: boolean}) {
-  return <p className={over ? 'main over' : 'main'} style={{'--chars': text.length + (word ? word.length + 1 : 0)} as CSSProperties}><span className="whole"><Spoken text={text} spoken={spoken}/></span>{word && <> <small className={over ? 'over' : undefined}>{word}</small></>}</p>;
+export function Figure({text, spoken, word, over, good}: {text: string; spoken: string; word?: string | null; over?: boolean; /** In green. */ good?: boolean}) {
+  return <p className={over ? 'main over' : good ? 'main good' : 'main'} style={{'--chars': text.length + (word ? word.length + 1 : 0)} as CSSProperties}><span className="whole"><Spoken text={text} spoken={spoken}/></span>{word && <> <small className={over ? 'over' : undefined}>{word}</small></>}</p>;
 }
 /** What is left of a budget, or by how much it is over. */
 function Left({plan}: {plan: Standing}) {

@@ -134,8 +134,10 @@ export const words = {
   watch: ['Over or Close to Budget', 'เกินหรือใกล้เต็มงบ'], // only when there are any
   watchMore: ['Show All in Budgets', 'ดูทั้งหมดในงบประมาณ'], // more than three
   startAccount: ['Add an account to start.', 'เพิ่มบัญชีเพื่อเริ่มต้น'], // no account at all, above the existing addAccount button
-  // On that card: the default account with its own balance, and what the loan app says. A total never lacks the loan profit without a word.
+  // On that card: the default account with its own balance, and the one word when an account or the loan profit is missing from the net worth
+  incomplete: ['Incomplete', 'ยังไม่ครบ'],
   defaultLine: ['Default Account · {name}', 'บัญชีเริ่มต้น · {name}'],
+  // On the page behind it: what the loan app says. A total never lacks the loan profit without a word.
   loanIncluded: ['Includes {amount} loan profit not yet settled.', 'รวมกำไรสินเชื่อที่ยังไม่ได้จัดสรร {amount}'],
   loanLoading: ['Loading loan profit. Not included yet.', 'กำลังโหลดกำไรสินเชื่อ ยังไม่ได้รวม'], loanMissing: ['Loan profit unavailable. Not included.', 'โหลดกำไรสินเชื่อไม่ได้ จึงไม่ได้รวม'],
   // The page behind the card: one row for each account, and one for the loan profit

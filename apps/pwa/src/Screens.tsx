@@ -220,5 +220,5 @@ function Worth({today, open, speak, page}: Pick<OwnOverviewProps, 'today' | 'ope
   const {t} = useLanguage(), say = useSay(), to = useTo(), {netWorth, loan, send, refresh, finding} = useSession();
   if (!netWorth) return <div className="card notice" role="alert"><p>{say('overviewFailed')}</p><button className="secondary-button" type="button" onClick={refresh}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>;
   const figures = {worth: netWorth, loan, today, finding, speak, addRate: send ? (currency: string) => open({sheet: 'rate', currency}) : undefined};
-  return page ? <WorthPage {...figures}/> : <NetWorthCard {...figures} address={to('net-worth')}/>;
+  return page ? <WorthPage {...figures}/> : <NetWorthCard worth={netWorth} loan={loan} address={to('net-worth')}/>;
 }
