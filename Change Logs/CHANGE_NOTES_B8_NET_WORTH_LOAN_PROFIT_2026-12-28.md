@@ -61,6 +61,8 @@ Not checked online: the new screens and the first answer of the loan app with a 
 
 **Proved before the change:** the wallet's own reading code, with the loan app's DEV test account, got 404 from the reading service and `ok` from the command service (0.3 to 1.5 seconds; one page, every figure readable). Only shapes were printed, no figures.
 
+**Released to DEV, 28 December 2026:** GitHub run 52236504482 on `39ce90d327e2350691d3f45bddead2e2a882ee93` passed (756 browser tests, one more on its second try, 27 skipped by design; 145 unit and 142 database tests). API revision `mw-pf-api-dev-00007-rzf`, image `sha256:56f4ef7b752153811d29f2a774845695fab3f2c4941a7930137447c385677a27`; the plan changed the image and `LOAN_READ_ORIGIN` only, and a plan afterwards shows no changes. The website is unchanged. Not checked online: the card with a signed-in person.
+
 ## CI change of 28 December 2026 (commit 33fff83)
 
 The browser tests now run as four parallel jobs (desktop Chromium, iPhone WebKit, upright iPad, sideways iPad), each with its own throwaway database and only the browser it needs. One machine had run them one after another, about 28 of 30 minutes. A full run now takes about 11 minutes. Run 52217188655 was green: 689 passed, 27 skipped.
@@ -91,5 +93,5 @@ The loan address moved from `services/lib/config.ts` to `services/lib/loan-addre
 
 ## Remaining work
 
-- Steady the two browser tests that needed a second try. One looked for "Getting the rate…" after the app's 5 second wait had passed; the other looked while an entry moved from waiting to saved. Neither is a fault of the app.
+- Steady the three browser tests that needed a second try. One looked for "Getting the rate…" after the app's 5 second wait had passed; the other looked while an entry moved from waiting to saved. The third (`forms.spec.ts`, default account) reloads the page while the switch is still being saved. None is a fault of the app.
 - Later: drop the estimate parts of the API once no B7 website is in use.
