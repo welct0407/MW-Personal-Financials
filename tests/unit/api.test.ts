@@ -32,7 +32,7 @@ test('health answers with the build and is never cached', async () => {
   assert.deepEqual(await response.json(), {status: 'ok', version: appVersion, commit: 'unknown'});
 });
 test('every API route refuses a request without a valid sign-in', async () => {
-  for (const path of ['session', 'accounts', 'categories', 'transactions', 'rate-hint', 'loan-profit', 'accounts?as=x', 'loan-profit?as=x', 'commands', 'rates/find', 'unknown']) for (const method of ['GET', 'POST', 'DELETE']) {
+  for (const path of ['session', 'accounts', 'categories', 'transactions', 'rate-hint', 'loan-profit', 'accounts?as=x', 'loan-profit?as=x', 'month', 'transactions/search', 'transactions/search?as=x', 'commands', 'rates/find', 'unknown']) for (const method of ['GET', 'POST', 'DELETE']) {
     for (const [authorization, status, code] of [[undefined, 401, 'sign_in_required'], ['Basic x', 401, 'sign_in_required'], ['Bearer anything', 401, 'session_invalid'], ['Bearer outage', 503, 'session_check_unavailable']] as const) {
       const response = await fetch(`${base}/api/${path}`, {method, headers: authorization ? {authorization} : {}});
       assert.equal(response.status, status);

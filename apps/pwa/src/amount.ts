@@ -52,6 +52,14 @@ function fits(text: string, decimal: string): boolean {
   return rest.length < 2 && /^\d*$/.test(rest[0] ?? '') && /^(?:\d*|\d{1,3}([.,\s'’])\d{3}(?:\1\d{3})*)$/u.test(front);
 }
 
+/** The number that a search is for, without its sign and written like 1890.50, or null when it is only text. A currency beside it makes it text. */
+export function searchNumber(input: string, {decimal}: Marks): string | null {
+  const text = latinDigits(input).trim().replace(/^[+\-\u2212]\s*/, '');
+  if (/[^\d.,\s'’]/.test(text) || !fits(text, decimal)) return null;
+  const [front, after] = text.split(decimal), before = front.replace(/\D/g, '').replace(/^0+(?=\d)/, '') || '0';
+  return before.length > 12 || (after ?? '').length > 4 ? null : after ? `${before}.${after}` : before;
+}
+
 /** An amount without its sign, with all of its currency's decimals. */
 export function writeAmount(units: number, exponent: number, {decimal, group}: Marks): string {
   const digits = String(Math.abs(units)).padStart(exponent + 1, '0'), end = digits.length - exponent;

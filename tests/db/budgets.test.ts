@@ -149,8 +149,24 @@ test('a month counts own expenses less refunds, estimates too, and nothing else'
     const {transactions} = await list(`categoryId=${categoryId}&month=${at}&limit=100`);
     assert.deepEqual([spent(transactions), transactions.length], [sum, size], at);
   }
-  // Income has a category and is no spending. A category that nobody knows has nothing in it.
-  for (const categoryId of [pay, randomUUID()]) assert.deepEqual((await list(`categoryId=${categoryId}&month=2025-12`)).transactions, []);
+  // The month in two parts, for the person and for who views them: the expenses are the spending of the budgets, and income is beside it.
+  type Parts = Record<'expenses' | 'income', {categoryId: string; amount: number; count: number}[]>;
+  const parts = async (at: string, email = wes, more = '') => {const {status, body} = await call(`/api/month?month=${at}${more}`, {}, email); assert.equal(status, 200); return body as object as Parts};
+  assert.deepEqual(await parts('2025-12'), {month: '2025-12', expenses: [{categoryId: food, amount: 430_075, count: 3}], income: [{categoryId: pay, amount: 800_000, count: 1}]});
+  assert.deepEqual(await parts('2025-12', vic, `&as=${wesId}`), {viewing: {userId: wesId, displayName: 'Wes'}, ...await parts('2025-12')});
+  assert.deepEqual(await parts('2026-01'), {month: '2026-01', expenses: [{categoryId: food, amount: -50_000, count: 1}, {categoryId: fun, amount: 22_200, count: 1}].sort((x, y) => x.categoryId < y.categoryId ? -1 : 1), income: []});
+  assert.deepEqual(await parts('2026-02'), {month: '2026-02', expenses: [], income: []});
+  for (const at of ['2025-11', '2025-12', '2026-01']) {
+    const {expenses, income} = await parts(at);
+    for (const {categoryId, amount, count: size} of [...expenses, ...income]) {
+      const {transactions} = await list(`categoryId=${categoryId}&month=${at}&limit=100`);
+      assert.deepEqual([spent(transactions), transactions.length], [amount, size], at);
+    }
+  }
+  for (const [query, field] of [['', 'month'], ['?month=2025-13', 'month'], ['?month=2025-12&show=deleted', 'query']]) assert.deepEqual(said(await call(`/api/month${query}`, {}, wes)), [400, 'invalid_request', field], query);
+  assert.deepEqual(said(await call(`/api/month?month=2025-12&as=${vicId}`, {}, wes)), [404, 'not_found']);
+  // A category that nobody knows has nothing in it.
+  assert.deepEqual((await list(`categoryId=${randomUUID()}&month=2025-12`)).transactions, []);
   for (const [query, field] of [[`categoryId=${food}`, 'month'], ['month=2025-12', 'categoryId'], [`categoryId=${food}&month=2025-13`, 'month'], ['categoryId=x&month=2025-12', 'categoryId'], [`categoryId=${food}&month=2025-12&show=estimates`, 'query'],
     [`categoryId=${food}&month=2025-12&show=deleted`, 'query'], [`categoryId=${food}&month=2025-12&accountId=${cash}`, 'query'], [`categoryId=${food}&month=2025-12&month=2025-11`, 'query']]) assert.deepEqual(said(await call(`/api/transactions?${query}`, {}, wes)), [400, 'invalid_request', field], query);
 

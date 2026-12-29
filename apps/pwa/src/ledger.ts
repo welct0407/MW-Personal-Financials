@@ -4,17 +4,17 @@ import type {Transaction, TransactionPage} from './records.ts';
 /* The list of transactions as it is known here: the pages that were loaded, with the changes made since. */
 
 /**
- * A category and a month go together. They are about spending, so they leave out what the budgets of that month leave out. `from`
- * and `to` are the first and the last day of any other list.
+ * A category and a month go together: what was spent or paid in it. `from` and `to` are the first and the last day of any other
+ * list. A search is not among them: only the API knows what one finds.
  */
 export type Filter = {accountId?: string; show?: 'deleted'; from?: string; to?: string; categoryId?: string; month?: string};
 /** `changed` are records saved or found changed after the pages were asked for, numbered in the order they came. */
 export type Loaded = {rows: Transaction[]; next: string | null; changed: {record: Transaction; at: number}[]};
 
 /** Whether a list that is narrowed down this way has it. */
-export const belongs = ({voidedAt, entries, kind, categoryId: category, occurredOn}: Transaction, {accountId, show, from, to, categoryId, month}: Filter): boolean =>
+export const belongs = ({voidedAt, entries, categoryId: category, occurredOn}: Transaction, {accountId, show, from, to, categoryId, month}: Filter): boolean =>
   (voidedAt !== null) === (show === 'deleted') && (!accountId || entries.some(entry => entry.accountId === accountId))
-  && (!categoryId || (category === categoryId && (kind === 'expense' || kind === 'refund'))) && (!month || monthOf(occurredOn) === month) && (!from || occurredOn >= from) && (!to || occurredOn <= to);
+  && (!categoryId || category === categoryId) && (!month || monthOf(occurredOn) === month) && (!from || occurredOn >= from) && (!to || occurredOn <= to);
 /** The order of the API: by day, then by when it was entered, the newest first. */
 function compare(a: Transaction, b: Transaction): number {
   for (const [one, other] of [[a.occurredOn, b.occurredOn], [a.createdAt, b.createdAt], [a.transactionId, b.transactionId]]) if (one !== other) return one < other ? 1 : -1;

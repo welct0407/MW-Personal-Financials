@@ -10,10 +10,12 @@ function api(answer: object = {viewing: {userId: 'sam'}}) {
   return {calls, call: async <T,>(path: string, sent?: object) => {calls.push(sent ? [path, sent] : [path]); return answer as T}};
 }
 test('looking at someone else is only reading, always about that person, and there is no way to send anything', async () => {
-  const {calls, call} = api(), {read, post} = actingAs(call, 'sam', false);
+  const {calls, call} = api(), {read, search, post} = actingAs(call, 'sam', false);
   await read('/api/session');
   await read('/api/transactions?categoryId=c1&month=2026-12');
-  assert.deepEqual(calls, [['/api/session?as=sam'], ['/api/transactions?as=sam&categoryId=c1&month=2026-12']]);
+  // What is searched for is not in the address, and what is sent can only ever be a search.
+  await search({search: 'Cafe', amount: '5'});
+  assert.deepEqual(calls, [['/api/session?as=sam'], ['/api/transactions?as=sam&categoryId=c1&month=2026-12'], ['/api/transactions/search?as=sam', {search: 'Cafe', amount: '5'}]]);
   assert.equal(post, null);
 });
 test('with full control every change says for whom, and that cannot be another one', async () => {
@@ -22,7 +24,11 @@ test('with full control every change says for whom, and that cannot be another o
   assert.deepEqual(calls, [['/api/commands?for=sam', command]]);
 });
 test('an answer about anyone else, or about nobody, is no answer', async () => {
-  for (const answer of [{viewing: {userId: 'alex'}, accounts: []}, {accounts: []}, null]) await assert.rejects(actingAs(api(answer as object).call, 'sam', true).read('/api/accounts'), {status: 0, code: 'no_answer'});
+  for (const answer of [{viewing: {userId: 'alex'}, accounts: []}, {accounts: []}, null]) {
+    const {read, search} = actingAs(api(answer as object).call, 'sam', true);
+    await assert.rejects(read('/api/accounts'), {status: 0, code: 'no_answer'});
+    await assert.rejects(search({search: 'a'}), {status: 0, code: 'no_answer'});
+  }
 });
 
 const user = {userId: 'sam', displayName: 'Sam', email: '', defaultCurrency: 'THB', defaultAccountId: 'a1', language: 'en' as const, isSuper: false, version: 4};

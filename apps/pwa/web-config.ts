@@ -20,3 +20,12 @@ export function readWebConfig(mode: string, env: Record<string, string | undefin
   if (authDomain !== `${projectId}.firebaseapp.com`) throw new Error('VITE_FIREBASE_AUTH_DOMAIN does not belong to VITE_FIREBASE_PROJECT_ID');
   return {apiOrigin, firebase: {apiKey, appId, projectId, authDomain}};
 }
+
+/**
+ * VITE_BUDGETS=on brings budgets back on the screens. Without it a build has none: people find the first release simpler that way.
+ * The table, the API and the code stay as they are (src/features.ts).
+ */
+export function hasBudgets({VITE_BUDGETS = 'off'}: Record<string, string | undefined>): boolean {
+  if (VITE_BUDGETS !== 'on' && VITE_BUDGETS !== 'off') throw new Error('VITE_BUDGETS is on or off');
+  return VITE_BUDGETS === 'on';
+}

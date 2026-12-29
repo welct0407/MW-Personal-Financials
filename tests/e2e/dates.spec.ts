@@ -22,7 +22,6 @@ test('money that came in is green, money that went out red, and everything else 
   await seed(person, async at => {
     const bank = await at.account('Bank', {opening: 100_000}); await at.account('Cash');
     await at.spend(bank, 12_300, `${month()}-01`, {merchant: 'Shop'}); await at.refund(bank, 4_500, {day: `${month()}-01`}); await at.work(bank, 70_000, on(3), {category: await at.category(`Work one ${person.userId.slice(0, 8)}`, {work: true}), paid: [70_000, 70_000]});
-    await at.budget(month(), 50_000);
   });
   await open(page, person, 'transactions');
   await begin(page);
@@ -33,12 +32,12 @@ test('money that came in is green, money that went out red, and everything else 
   const colours = async (names: string[]) => Promise.all(names.map(name => colour(page, name)));
   await expect(row(page, '−123 THB')).toBeVisible();
   expect(await colours(['−123 THB', '−20 THB', '+45 THB', '+700 THB', '+1,000 THB'])).toEqual([RED, RED, GREEN, GREEN, BLACK]);
-  // In an account and behind a budget they look the same.
+  // In an account and behind the figure of a category they look the same.
   await page.goto('/#accounts');
   await row(page, 'Bank').getByRole('link').click();
   await expect(row(page, '−123 THB')).toBeVisible();
   expect(await colours(['−123 THB', '+45 THB', '+1,000 THB'])).toEqual([RED, GREEN, BLACK]);
-  await page.goto('/#budgets');
+  await page.goto('/#overview');
   await row(page, 'Food & dining').getByRole('link').click();
   await expect(row(page, '−123 THB')).toBeVisible();
   expect(await colours(['−123 THB', '+45 THB'])).toEqual([RED, GREEN]);

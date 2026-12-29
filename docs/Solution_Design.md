@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B11 are complete; B11 (automatic updates, glass buttons, bigger day headings, a language row in the other person's app, a title on the net worth group) has been on DEV since 28 December 2026; it changed only the website. B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B10 since 28 December 2026 (database V7), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B11 are complete; B12 (budgets off the screens, Overview by month, search) is built and not online yet. B11 (automatic updates, glass buttons, bigger day headings, a language row in the other person's app, a title on the net worth group) has been on DEV since 28 December 2026; it changed only the website. B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B10 since 28 December 2026 (database V7), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -22,7 +22,7 @@ Approved (26 December 2026): creating `main`, building batch B1 including the ve
 - **Look and feel.** Follows the latest MW Credit App, iOS style (below).
 - **Login.** The same two user accounts as the loan app, as two separate apps (option A below). The owner accepted that login is not automatic between the two.
 - **Go-ahead.** Create `main`; build B1 including the version-one tables, tested only on a temporary database.
-- **Version one.** Accounts, income and expenses, transfers, categories, monthly budgets, net worth.
+- **Version one.** Accounts, income and expenses, transfers, categories, net worth, an Overview by month and a search. Monthly budgets are built and kept (table, API, code) but hidden from the screens for the first release (B12).
 - **Later.** Statement import, slip reading, investments, AI chat; the read-only link to the loan app is partly done in B8 (DEV only, two figures since B10; PROD later).
 
 ## Stack and reasons
@@ -43,7 +43,7 @@ PWA limits: no home-screen widgets and no automatic bank notifications. Entries 
 
 ## First-version scope
 
-In: accounts, income and expenses, transfers, categories, monthly budgets, net worth, English and Thai.
+In: accounts, income and expenses, transfers, categories, net worth, a monthly breakdown, search, English and Thai. Monthly budgets exist but are hidden for the first release (B12); `VITE_BUDGETS=on` brings them back.
 Later: statement import, slip reading, investments, AI chat; the read-only link to the loan app exists for DEV since B8 (loan profit in net worth), PROD later.
 
 ## Who sees what
@@ -496,7 +496,7 @@ Archie's design, built by Byte; Echo's spec has the wording, English and Thai. O
 
 ### Screens (words as on the screens)
 
-- **Overview** (first tab): "Net Worth" card with its note and the oldest rate date, naming accounts "Not included" with an "Add {currency} Rate" button each; the month's summary card, one link to Budgets ("Budgets for {month}"), or "Set Budgets" when none exist; "Over or Close to Budget" (at most three); the "Estimates to Confirm" row when there are any. Each card fails by itself with Try Again; with no account only "Add an account to start."
+- **Overview** (first tab; B12 replaced the budget cards below with the month breakdown, see the B12 section; the budget text that follows applies only to a build with budgets on): "Net Worth" card with its note and the oldest rate date, naming accounts "Not included" with an "Add {currency} Rate" button each; the month's summary card, one link to Budgets ("Budgets for {month}"), or "Set Budgets" when none exist; "Over or Close to Budget" (at most three); the "Estimates to Confirm" row when there are any. Each card fails by itself with Try Again; with no account only "Add an account to start."
 - **Budgets:** month switcher (device month first; 24 months back to 12 ahead), summary card with "Left" or "Over", a bar, "{spent} of {budget} spent" and "{amount} more without a budget"; groups "With a Budget" and "Without a Budget"; "Includes {count} estimates". A category row opens its own month screen: budget and its "from" and "until" months, "Set Budget" or "Edit Budget", "End Budget from {month}" with Undo, and the transactions behind the figure.
 - **Setting budgets:** one sheet for several categories ("Set Budgets" and "Edit Budgets"), "Applies from {month} until you change it. Earlier months stay the same.", "Leave empty for no budget.", whole baht only, one command per changed category, a partly saved sheet reports what went through. Budgets in a past month are allowed.
 - **Icons:** a tile (32 px, up to 44 with larger text) wherever a category is named: transaction rows, the entry form's choices, Categories, Budgets, Overview; neutral icons for transfer, opening balance and correction. The category form offers all 40 in five groups, one radio group; a chosen icon can be changed there but not cleared; one colour for all, so colour carries no meaning. The drawings are Lucide 1.96.0 (ISC licence) with some from Feather (MIT); both licence texts are published with the website (`apps/pwa/pwa/licences.txt`).
@@ -877,6 +877,46 @@ Website only, after GitHub's full check. Going back to B10 brings back the card 
 ### Tests
 
 Unit tests for the holds register; browser tests for updates (applied by itself; not while a form with text is open, and then after closing it; not while the other app is open; two tabs; once only; with waiting entries; signed out; a hidden page) and for the language row (no command sent). Results are in the change note.
+
+## B12 build design
+
+Batch B12 (29 December 2026). Website and API only: **no database change** and no loan app change. Built, not online yet. Public repository: only "work" is written.
+
+### Owner decisions, 29 December 2026
+
+Budgets are confusing for the first release: off the screens, table and code kept. Overview shows the month by category, expenses then income, in green and red. Search in Transactions.
+
+### Budgets hidden, not removed
+
+- One build setting, `VITE_BUDGETS` (`on` or `off`, default `off`; anything else stops the build), read in `apps/pwa/web-config.ts` and used through `src/features.ts`. DEV and PROD do not set it.
+- Off: no Budgets in More, the sidebar, Overview or a category screen, and no text about budgets. `#budgets` and `#budget/...` (also under `view/`) replace the address with Overview (`insteadOf`), also in the other person's app.
+- Kept: the table, saved budgets, `GET /api/budget`, the budget command, the components and their tests.
+- **Tests:** a third test website is built with the setting on (`dist-test-budgets`, `BUDGETS_APP` in `playwright.config.ts`) and the budget specs run against it; other specs run on the normal build, and a test checks that the normal build shows nothing of budgets and has no budget code in its files.
+
+### Overview by month
+
+- The Net Worth card stays on top. Under it the month with back and next buttons and the device's month list; not later than this month; the month is in the address (`#overview/<month>`, like Income) so that Back from a category returns to the same month.
+- "Expenses" then "Income", each with its total and a card with a row per category: icon, name, share, amount, chevron; largest first. Expenses red with a minus, income green with a plus; a category where refunds exceed spending is green with a plus and has no share; zero has no sign. Share is of the categories above zero in that part, whole numbers, "<1%" below one half and at most 99% when more than one row has a share. While another month loads, the old figures stay dimmed under its name. Categories without entries are left out; a part without entries shows its title with 0 THB and no card.
+- Counted: the person's own live expenses, refunds and income by the day of the entry (income by the day it was paid), in whole baht. Transfers, openings, adjustments and unpaid work are in neither part.
+- A row opens `#category/<id>/<month>`: the category, the month and amount, then the entries by day as in Transactions (work too), without repeating the category in each row. It works for income categories.
+- `GET /api/month?month=YYYY-MM` (also with `as`): `{month, expenses, income}`, each a list of `{categoryId, amount, count}`; refunds are taken off expenses, so an amount can be below zero. `GET /api/transactions` with `categoryId` and `month` now also answers for income categories and with the same counting rule. The website refreshes after any entry, including work paid, unpaid, changed or deleted. Net worth and the month load and fail separately.
+
+### Search in Transactions
+
+- A field above the Show and Dates rows searches all entries on the server, a page at a time, together with an account or Deleted and with Dates. It asks about 300 ms after the last key, the latest answer wins, and the old list stays dimmed until then. "No Results" when empty. Escape clears the field; Enter puts the keyboard of a phone or tablet away. Category names are not searched.
+- `POST /api/transactions/search` is a pure read: read-only database transaction, no command, no `for`, `as` allowed (read only and full control), same sign-in and origin checks. The body holds the narrowing fields (`accountId`, `show`, `from`, `to`, `limit`, `before`) plus `search` (1 to 60 characters, trimmed, spaces as one, no control characters) and, when the text is a number, `amount` (digits with an optional decimal part, written with a point). Any other field or query is 400.
+- **Privacy:** the text is never in an address, the request log, the page address or title, or on the device; it lives only in the page's memory and is lost like the Show and Dates choice. The body is not logged.
+- **What matches:** part of the merchant or the note (any case; `%`, `_` and `\` are plain characters; Thai digits count as digits). A number matches an amount as shown on the entry (the original amount, the account's amount, or the baht value; baht without a decimal point matches the whole baht shown, otherwise the exact amount), not a part of a number (18 does not find 1,890); a number is also looked for as text in merchant and note.
+- **What cannot match:** only what the person is shown in that entry. For a transfer between two people, the other side's amount, account or note are not matched, because the row policies give each side only its own line.
+- After an entry changes, the searched list is asked for again; there is no matching rule in the website. It holds an update up while a search is shown, like Show and Dates.
+
+### Release and way back
+
+API first, then the website. Way back: the website first, then the API. The B11 website works on the new API and the new website needs the new API (`/api/month`, search). Nothing stored changes.
+
+### Tests
+
+Database and API: the month read, income categories, search (text, wildcards, amounts in THB, JPY and USD, dates, account, Deleted, paging, transfers between two people, viewed person, read only, refused input); unit tests for the breakdown; browser tests for Overview, search, icons and the budget build. Results are in the change note.
 
 ## Login across the two apps
 

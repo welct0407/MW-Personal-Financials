@@ -304,8 +304,8 @@ test.describe('with a broken connection or a change elsewhere', () => {
       const asked = page.waitForRequest('**/api/commands');
       await currency.selectOption(code);
       await asked;
-      await goTo(page, 'Budgets');
-      await expect(title(page)).toHaveText('Budgets');
+      await goTo(page, 'Accounts');
+      await expect(title(page)).toHaveText('Accounts');
       await expect(notice).toHaveCount(0);
       gate.resolve();
       await expect(notice).toBeVisible();
@@ -385,7 +385,7 @@ for (const language of ['en', 'th'] as const) {
     for (const size of ['', '212.5%']) for (const [width, height] of [[320, 690], [375, 750], [390, 760], [402, 790], [440, 850], [820, 1106], [1180, 746], [1440, 900]]) {
       await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
       await page.setViewportSize({width, height});
-      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(width > 1050 ? 7 : 4);
+      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(width > 1050 ? 6 : 4);
       // With room to spare, because the font of a real iPhone has other widths.
       const tight = await page.locator('nav :is(a, button) > span, .adder > span').evaluateAll(labels => labels.map(label => {
         const range = document.createRange();
@@ -402,7 +402,7 @@ for (const language of ['en', 'th'] as const) {
     const name = unique('Size');
     await open(page, (await addPerson(language)).email, 'accounts');
     const small = async (where: string) => {
-      const found = await page.evaluate(() => [...document.querySelectorAll('button, a, select, input[type=text], label:has(input)')].filter(node => node.checkVisibility() && !node.closest('footer')).flatMap(node => {
+      const found = await page.evaluate(() => [...document.querySelectorAll('button, a, select, input[type=text], input[type=search], label:has(input)')].filter(node => node.checkVisibility() && !node.closest('footer')).flatMap(node => {
         const {width, height} = node.getBoundingClientRect();
         return width < 43.9 || height < 43.9 ? [`${node.tagName} ${node.textContent} ${width}x${height}`] : [];
       }));

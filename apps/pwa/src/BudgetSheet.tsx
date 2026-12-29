@@ -1,12 +1,13 @@
 import {type CSSProperties, type ReactNode, useEffect, useId, useRef, useState} from 'react';
 import {type Amount, BAHT, NO_AMOUNT, SATANG} from './amount.ts';
 import type {Budget, BudgetMonth, Category, Change, Problem} from './api.ts';
-import {readMonth, useInOrder, useWhole} from './Budgets.tsx';
+import {readMonth, useWhole} from './Budgets.tsx';
 import {leaveControl, Sheet} from './dialogs.tsx';
 import {AmountInput, Group, Trouble, useAmountProblem} from './fields.tsx';
 import {Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {categoryName, Spoken, useLedger} from './money.tsx';
+import {useInOrder} from './Month.tsx';
 import {FIRST_MONTH, monthLater, monthText} from './months.ts';
 import {type Saving, useFor, useSaving, useSession} from './session.tsx';
 import {Undo} from './Undo.tsx';

@@ -28,6 +28,9 @@ export const words = {
   refundTag: ['Refund', 'เงินคืน'], opening: ['Opening Balance', 'ยอดเริ่มต้น'], correction: ['Balance Correction', 'ปรับยอด'],
   transferNames: ['{from} → {to}', '{from} → {to}'], transferSpoken: ['Transfer from {from} to {to}', 'โอนจาก {from} ไปยัง {to}'],
   transferTo: ['Transfer to {account}', 'โอนไปยัง {account}'], transferFrom: ['Transfer from {account}', 'โอนจาก {account}'],
+  // The search above the list. How many were found is only spoken, once the typing stops.
+  search: ['Search', 'ค้นหา'], searchHint: ['Merchant, note or amount', 'ร้านค้า บันทึกช่วยจำ หรือจำนวนเงิน'], clearSearch: ['Clear Search', 'ล้างคำค้นหา'], noResults: ['No Results', 'ไม่พบรายการ'],
+  foundOne: ['1 result', 'พบ 1 รายการ'], found: ['{count} results', 'พบ {count} รายการ'], foundMore: ['More than {count} results', 'พบมากกว่า {count} รายการ'],
   showMore: ['Show More', 'แสดงเพิ่มเติม'], loading: ['Loading', 'กำลังโหลด'],
   none: ['No Transactions', 'ยังไม่มีรายการ'], noneHere: ['Nothing to Show', 'ไม่มีรายการที่จะแสดง'],
   loadFailed: ['Unable to load transactions.', 'โหลดรายการไม่ได้'],
@@ -151,7 +154,13 @@ export const words = {
   roundedApart: ['Amounts are rounded, so they may not add up exactly.', 'จำนวนเงินปัดเศษแล้ว ผลรวมจึงอาจไม่ตรงกับยอดรวมพอดี'],
   overviewFailed: ['Unable to load net worth.', 'โหลดมูลค่าทรัพย์สินสุทธิไม่ได้'],
 
-  // ---------- A month, on Overview and Budgets ----------
+  // ---------- A month by category, on Overview ----------
+  expenses: ['Expenses', 'รายจ่าย'], // the other part is `income`
+  underOne: ['Less than 1%', 'น้อยกว่า 1%'], // spoken for <1%
+  nothingIn: ['Nothing in {month}.', 'ไม่มีรายรับรายจ่ายในเดือน{month}'],
+  monthFailed: ['Unable to load this month.', 'โหลดข้อมูลเดือนนี้ไม่ได้'],
+
+  // ---------- A month, on Budgets ----------
   left: ['Left', 'คงเหลือ'], over: ['Over', 'เกินงบ'], spentWord: ['Spent', 'ใช้ไป'], // small words beside or below an amount
   ofBudget: ['{spent} of {budget} spent', 'ใช้ไป {spent} จาก {budget}'],
   outside: ['{amount} more without a budget', 'และอีก {amount} ที่ไม่มีงบ'],
@@ -187,7 +196,7 @@ export const words = {
   setBudget: ['Set Budget', 'ตั้งงบ'], editBudget: ['Edit Budget', 'แก้ไขงบ'],
   endBudget: ['End Budget from {month}', 'สิ้นสุดงบตั้งแต่ {month}'], budgetEnded: ['Budget ended from {month}', 'สิ้นสุดงบตั้งแต่ {month} แล้ว'], budgetRestored: ['Budget restored', 'กู้คืนงบแล้ว'],
   refundsMore: ['Refunds were {amount} more than spending.', 'เงินคืนมากกว่ารายจ่าย {amount}'],
-  noneInMonth: ['No transactions in this category in {month}.', 'ไม่มีรายการในหมวดหมู่นี้ในเดือน {month}'],
+  noneInMonth: ['No transactions in this category in {month}.', 'ไม่มีรายการในหมวดหมู่นี้ในเดือน{month}'],
 
   // ---------- Category icon ----------
   icon: ['Icon', 'ไอคอน'], noIcon: ['Not Chosen', 'ยังไม่ได้เลือก'],
@@ -200,7 +209,8 @@ export const words = {
   offlineSpoken: ['Offline. You can still add expenses and income.', 'ออฟไลน์ ยังเพิ่มรายจ่ายและรายรับได้'], // announced once when it appears; also the pill's spoken text
   onlineSpoken: ['Online again', 'กลับมาออนไลน์แล้ว'], // announced only, nothing to see. Not when `sentOne` or `sentMany` follows.
   offlineTitle: ['You’re Offline', 'คุณออฟไลน์อยู่'], // one card for each tab that has nothing to show
-  offlineOverview: ['Net worth and budgets appear when you are online. You can add expenses and income now.', 'มูลค่าทรัพย์สินสุทธิและงบประมาณจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและรายรับได้'],
+  offlineOverview: ['Overview appears when you are online. You can add expenses and work now.', 'ภาพรวมจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและงานได้'],
+  offlineOverviewBudgets: ['Net worth and budgets appear when you are online. You can add expenses and income now.', 'มูลค่าทรัพย์สินสุทธิและงบประมาณจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและรายรับได้'],
   offlineTransactions: ['Earlier transactions appear when you are online. You can add expenses and income now.', 'รายการก่อนหน้าจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มรายจ่ายและรายรับได้'],
   offlineBudgets: ['Budgets appear when you are online.', 'งบประมาณจะแสดงเมื่อออนไลน์'],
   offlineIncome: ['Income appears when you are online. You can add work and income now.', 'รายรับจะแสดงเมื่อออนไลน์ ตอนนี้เพิ่มงานและรายรับได้'],

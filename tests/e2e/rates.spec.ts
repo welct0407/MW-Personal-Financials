@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, onlyCancel, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
+import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, onlyCancel, open, openWallet, other, press, row, satang, sheet, status, tap, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, signIn, test, unique} from './people.ts';
 import {month, seed} from './seed.ts';
 
@@ -421,20 +421,10 @@ for (const language of ['en', 'th'] as const) {
     test.setTimeout(90_000);
     const code = await addCurrency(2), alex = await addPerson(language, {called: 'Alex', isSuper: true}), sam = await addPerson(language, {called: 'Sam'}), main = page.getByRole('main');
     const checked: string[] = [];
-    /** All text with what only a screen reader hears, names of controls, and what stands in fields. */
     const whole = async (where: string, allowed: string[] = []) => {
-      // A form that has just closed shows for a moment what was typed in it.
-      await expect(page.locator('.leaving')).toHaveCount(0);
-      const texts = await page.evaluate(() => {
-        const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), found: string[] = [];
-        for (let node = texts.nextNode(); node; node = texts.nextNode()) found.push(node.nodeValue ?? '');
-        for (const node of document.querySelectorAll('[aria-label], [placeholder], [title], input')) found.push(node.getAttribute('aria-label') ?? '', node.getAttribute('placeholder') ?? '', node.getAttribute('title') ?? '', node instanceof HTMLInputElement ? node.value : '');
-        return [...found, document.title];
-      });
-      const baht = texts.filter(text => /\d\s?(THB|Thai baht|บาท)/.test(text));
-      if (baht.length) checked.push(where);
-      // In a field the currency stands beside the digits; no other amount in these screens has decimals when nothing foreign is typed.
-      expect(texts.filter(text => /\d[.,]\d{1,2}(?!\d)\s?(THB|Thai baht|บาท|$)/.test(text) && !allowed.includes(text) && !/^\d+\.\d+\.\d+$/.test(text)), where).toEqual([]);
+      const {baht, wrong} = await satang(page, allowed);
+      if (baht) checked.push(where);
+      expect(wrong, where).toEqual([]);
     };
     const account = async (on: Page, name: string, type: string, currency: string, opening: string) => {
       await on.locator('.topbar-actions .round-button').click();
@@ -484,41 +474,18 @@ for (const language of ['en', 'th'] as const) {
       await sheet(page).locator('.rows select').last().selectOption({label: 'Bank · THB'});
       await whole('foreign expense', ['50.33', `Save 50.33 ${code}`]);
     });
-    for (const hash of ['overview', 'transactions', 'budgets', 'accounts', 'settings', 'categories', 'rates', 'net-worth']) {
+    for (const hash of ['overview', 'transactions', 'accounts', 'settings', 'categories', 'rates', 'net-worth']) {
       await page.goto(`/#${hash}`);
       await page.waitForTimeout(200);
       await whole(hash);
     }
-    // Budgets with satang spent: the figures, the sheets, and what they say.
-    await page.goto('/#budgets');
-    await main.locator('.primary-button').click();
-    await sheet(page).locator('.budget-field input').first().fill('200');
-    await sheet(page).locator('.budget-field input').nth(2).fill('90');
-    await whole('several budgets');
-    await tap(sheet(page).locator('[type=submit]'));
-    await done(page);
-    await expect(main.locator('.budget-row').first()).toContainText('200 THB');
-    await whole('budgets with figures');
-    const summary = main.locator('.summary'), thisMonth = await summary.textContent() ?? '';
-    await page.locator('.months button').last().click();
-    await expect(summary).toContainText('290 THB');
-    await expect(summary).not.toHaveText(thisMonth);
-    await whole('next month');
-    await page.locator('.months button').first().click();
-    // The rows of the other month look the same, and lead to that month, where nothing was spent.
-    await expect(summary).toHaveText(thisMonth);
-    await main.locator('.budget-row').first().click();
-    // The figures and the list are two answers, and only this screen has the row with the budget.
-    await expect(main.locator('.fact')).toBeVisible();
-    await expect(main.locator('.money').first()).toBeVisible();
-    await whole('one category');
-    await main.locator('.row-action').click();
-    await whole('one budget');
-    await tap(sheet(page).locator('.sheet-cancel'));
     await page.goto('/#overview');
-    await expect(main.locator('.summary')).toHaveCount(2);
-    await expect(main.locator('.summary').last()).toContainText('290 THB');
+    await expect(main.locator('.part .row')).not.toHaveCount(0);
     await whole('overview with figures');
+    await main.locator('.part .row').first().click();
+    await expect(main.locator('.summary .main')).toContainText('−');
+    await expect(main.locator('li button.money').first()).toBeVisible();
+    await whole('one category');
     await page.goto('/#transactions');
     await main.locator('select').selectOption('deleted');
     await whole('deleted');
@@ -549,16 +516,11 @@ for (const language of ['en', 'th'] as const) {
     await tap(sheet(page).locator('.row-action'));
     await done(page);
     await expect(title(page)).toHaveText(/^(Accounts|บัญชี)$/);
-    await seed(sam, async at => {const jar = await at.account('Tin'); await at.budget(month(-1), 12_300); await at.spend(jar, 4_567, `${month()}-01`)});
+    await seed(sam, async at => {const jar = await at.account('Tin'); await at.spend(jar, 4_567, `${month()}-01`)});
     await openWallet(page, sam);
-    await expect(main.locator('.summary')).toHaveCount(2);
-    await expect(main.locator('.summary').first()).toContainText('53 THB');
-    await expect(main.locator('.summary').last()).toContainText('46 THB');
+    await expect(main.locator('.summary')).toContainText('53 THB');
+    await expect(main.locator('.part').first()).toContainText('46 THB');
     await whole('overview in the view');
-    await main.locator('a.summary').click();
-    await expect(main.locator('.months')).toBeVisible();
-    await expect(main.locator('.summary')).toBeVisible();
-    await whole('budgets in the view');
     await page.goto('/#view/accounts');
     await expect(main.getByRole('listitem').first()).toBeVisible();
     await expect(main).toContainText('98 THB');
@@ -577,7 +539,7 @@ for (const language of ['en', 'th'] as const) {
       await expect(sheet(samsPage)).toContainText('21 THB');
       await expect(sheet(samsPage)).not.toContainText('20.55');
     });
-    expect(checked).toEqual(expect.arrayContaining(['saved opening balance', 'rates', 'transactions', 'accounts', 'net-worth', 'account Bank', 'account Trip', 'several budgets', 'budgets with figures', 'next month', 'one category', 'one budget', 'overview with figures', 'overview in the view', 'budgets in the view', 'view', 'account in the view', 'transactions in the view']));
+    expect(checked).toEqual(expect.arrayContaining(['saved opening balance', 'rates', 'transactions', 'accounts', 'net-worth', 'account Bank', 'account Trip', 'one category', 'overview with figures', 'overview in the view', 'view', 'account in the view', 'transactions in the view']));
   });
 
   test(`the largest rate and value fit at any text size, also in a wide font (${language})`, async ({page}) => {

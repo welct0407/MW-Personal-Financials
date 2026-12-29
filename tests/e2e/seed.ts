@@ -43,6 +43,8 @@ async function steps(owner: Awaited<ReturnType<typeof connectOwner>>, person: Pe
     /** An expense in baht or, below zero, a refund. */
     spend: async (account: string, amount: number, day: string, {category = FOOD, merchant, note, estimate}: {category?: string; merchant?: string; note?: string; estimate?: boolean} = {}) =>
       record(amount < 0 ? 'refund' : 'expense', day, account, -amount, {categoryId: await idOf(category), currency: estimate ? 'JPY' : 'THB', original: Math.abs(amount), baht: Math.abs(amount), estimate, merchant, note}),
+    /** Income in baht that is not from work. */
+    earn: async (account: string, amount: number, day: string, {category = 'Salary', merchant}: {category?: string; merchant?: string} = {}) => record('income', day, account, amount, {categoryId: await idOf(category), currency: 'THB', original: amount, baht: amount, merchant}),
     /** Work that was done, entered at the API. It is paid on the same day, unless `paid` is left out. */
     work: async (account: string, amount: number, day: string, {category, currency = 'THB', paid, note = null}: {/** Its id. */ category: string; currency?: string; /** In the account, and in baht. */ paid?: [account: number, baht: number]; note?: string | null}) => {
       const workId = randomUUID();

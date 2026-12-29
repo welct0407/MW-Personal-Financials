@@ -62,7 +62,7 @@ export function MerchantWindow({value, category, change, close}: {value: string;
   </ChoiceWindow>;
 }
 /** Says what it was given last, once nothing new has come for a while. */
-function Said({children}: {children: string}) {
+export function Said({children}: {children: string}) {
   const [said, setSaid] = useState<ReactNode>('');
   useEffect(() => {const timer = setTimeout(() => setSaid(children), SAID_AFTER_MS); return () => clearTimeout(timer)}, [children]);
   return <p className="visually-hidden" role="status">{said}</p>;

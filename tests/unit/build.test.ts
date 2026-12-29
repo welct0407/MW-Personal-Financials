@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {build, type PluginOption} from 'vite';
-import {readWebConfig} from '../../apps/pwa/web-config.ts';
+import {hasBudgets, readWebConfig} from '../../apps/pwa/web-config.ts';
 import {appVersion} from '../../services/lib/build-info.ts';
 
 /** Builds the app in memory and returns each output file as text. */
@@ -79,4 +79,21 @@ test('a build takes all web settings or none, and only its own API', () => {
     ['test', {VITE_API_ORIGIN: apiOf('dev')}, /test environment/],
     ['test', {}, /Missing build settings/],
   ] as const) assert.throws(() => readWebConfig(mode, env), message, mode);
+});
+test('budgets are only in a build that asks for them', async () => {
+  const has = async (mode: string) => [...await output(mode)].some(([, text]) => /\/api\/budget\b|budget\.create/.test(text)), before = process.env.VITE_BUDGETS;
+  try {
+    for (const mode of ['dev', 'prod']) {
+      Object.assign(process.env, google, {VITE_API_ORIGIN: apiOf(mode)});
+      delete process.env.VITE_BUDGETS;
+      assert.equal(await has(mode), false, mode);
+      process.env.VITE_BUDGETS = 'on';
+      assert.equal(await has(mode), true, mode);
+    }
+  } finally {
+    for (const name of ['VITE_API_ORIGIN', 'VITE_BUDGETS', ...Object.keys(google)]) delete process.env[name];
+    if (before !== undefined) process.env.VITE_BUDGETS = before;
+  }
+  assert.deepEqual([hasBudgets({}), hasBudgets({VITE_BUDGETS: 'off'}), hasBudgets({VITE_BUDGETS: 'on'})], [false, false, true]);
+  assert.throws(() => hasBudgets({VITE_BUDGETS: 'yes'}), /on or off/);
 });

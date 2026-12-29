@@ -1,5 +1,7 @@
 import {type ReactNode, useEffect, useRef, useState} from 'react';
+import type {Search} from './acting.ts';
 import {type Changed, isWork, type Transaction, type TransactionPage} from './api.ts';
+import {Said} from './Choosing.tsx';
 import {Group} from './fields.tsx';
 import {Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
@@ -12,22 +14,47 @@ import {useSay} from './wording.ts';
 const PAGE = 50;
 /** Hears of each saved transaction, or of null when anything may have changed. */
 export type Watch = (listener: (record: Changed | null) => void) => () => void;
-type Asked = {ask: (query: string) => Promise<TransactionPage>; filter: Filter; watch: Watch};
+type Page = {limit: string; before?: string};
+/** `search` is apart from the filter, which goes in an address. */
+type Asked = {ask: (filter: Filter, page: Page, search: Search | null) => Promise<TransactionPage>; filter: Filter; search?: Search | null; watch: Watch};
+/** How long the typing rests before the API is asked. */
+const ASK_AFTER_MS = 300;
+const keyOf = (search: Search | null) => search ? `${search.search}\n${search.amount ?? ''}` : '';
 
-/** Transactions a page at a time. Use it in a component with a key that names the filter: another filter is another list. */
-function useTransactions({ask, filter, watch}: Asked) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null), [{failed, failures}, setFailed] = useState<{failed: 'first' | 'more' | null; failures: number}>({failed: null, failures: 0}), [busy, setBusy] = useState(false), away = useAway(failures);
+/**
+ * Transactions a page at a time. Use it in a component with a key that names the filter: another filter is another list. Another
+ * search is not: what was found last stays until there is an answer.
+ */
+function useTransactions({ask, filter, search = null, watch}: Asked) {
+  const [{loaded, of}, setList] = useState<{loaded: Loaded | null; /** The search that it answers. */ of: string}>({loaded: null, of: ''}), [{failed, failures}, setFailed] = useState<{failed: 'first' | 'more' | null; failures: number}>({failed: null, failures: 0}), [busy, setBusy] = useState(false), away = useAway(failures);
+  const key = keyOf(search), /** The search that was asked for last. Null while the typing has not come to a rest. */ asked = useRef<string | null>(key);
   // Only the answer to the latest question counts.
   const turn = useRef(0), changes = useRef(0);
   const load = async (part: 'first' | 'more', cursor?: string | null) => {
-    const mine = ++turn.current, since = changes.current, query = new URLSearchParams({limit: String(PAGE), ...filter, ...(cursor && {before: cursor})});
+    const mine = ++turn.current, since = changes.current, get = (before?: string | null) => ask(filter, {limit: String(PAGE), ...(before && {before})}, search);
     setBusy(true);
     try {
-      const page = await ask(query.toString());
+      let page = await get(cursor);
+      // Whether a changed record is still found only the API knows, so all that was there is asked for again.
+      for (const all = key && of === key && part === 'first' ? loaded?.rows.length ?? 0 : 0; mine === turn.current && page.nextCursor && page.transactions.length < all;) {
+        const next = await get(page.nextCursor);
+        page = {transactions: [...page.transactions, ...next.transactions], nextCursor: next.nextCursor};
+      }
       if (mine !== turn.current) return;
-      setLoaded(known => part === 'more' && known ? extended(known, page) : refreshed(known, page, since, filter));
+      setList(known => {
+        const list = known.loaded;
+        if (part === 'more' && list) return {loaded: extended(list, page), of: key};
+        // Only of the same list, and of one without a search, is there anything to keep.
+        return {loaded: refreshed(!list || (known.of === key && !key) ? list : {rows: [], next: null, changed: list.changed.filter(({at}) => at > since)}, page, since, filter), of: key};
+      });
       setFailed({failed: null, failures: 0});
-    } catch { if (mine === turn.current) setFailed(({failures}) => ({failed: part, failures: failures + 1})); }
+    } catch {
+      if (mine === turn.current) {
+        setFailed(({failures}) => ({failed: part, failures: failures + 1}));
+        // What another search found says nothing about this one.
+        setList(known => known.of === key ? known : {loaded: null, of: key});
+      }
+    }
     if (mine === turn.current) setBusy(false);
   };
   const latest = useRef({load, watch});
@@ -36,23 +63,39 @@ function useTransactions({ask, filter, watch}: Asked) {
     void latest.current.load('first');
     const stop = latest.current.watch(record => {
       const saved = record && isWork(record) ? record.transaction : record;
+      // It is asked for in a moment anyway.
+      const again = () => {if (asked.current !== null) void latest.current.load('first')};
       // Work that is not paid is no transaction any more. Whether it is a deleted one now, the list says.
       if (!saved) {
-        if (record && isWork(record)) setLoaded(known => known && without(known, record.workId));
-        void latest.current.load('first');
+        if (record && isWork(record)) setList(({loaded, of}) => ({loaded: loaded && without(loaded, record.workId), of}));
+        again();
       } else if ('transactionId' in saved) {
         const at = ++changes.current;
-        setLoaded(known => known && {...known, changed: [...known.changed, {record: saved, at}]});
+        setList(({loaded, of}) => ({loaded: loaded && {...loaded, changed: [...loaded.changed, {record: saved, at}]}, of}));
+        if (asked.current) again();
       }
     });
     return () => {turn.current++; stop()};
   }, []);
-  return {items: loaded && shown(loaded, filter), more: loaded?.next ? () => void load('more', loaded.next) : null, failed, away, busy, retry: () => void load(failed ?? 'first', failed === 'more' ? loaded?.next : null)};
+  useEffect(() => {
+    if (asked.current === key) return;
+    // From now on an answer to what stood here before comes too late.
+    turn.current++;
+    asked.current = null;
+    const timer = setTimeout(() => {asked.current = key; void latest.current.load('first')}, key ? ASK_AFTER_MS : 0);
+    return () => clearTimeout(timer);
+  }, [key]);
+  const waiting = loaded !== null && of !== key, ready = !busy && !waiting;
+  return {
+    items: loaded && shown(of ? {...loaded, changed: []} : loaded, filter), searched: of !== '', stale: waiting, waiting: waiting || (busy && key !== ''), more: loaded?.next ? () => {if (ready) void load('more', loaded.next)} : null, failed, away, busy, retry: () => {if (ready) void load(failed ?? 'first', failed === 'more' ? loaded?.next : null)},
+  };
 }
 
 type ListProps = Asked & {
   /** The list stands on the screen of this account. */
   inAccount?: string;
+  /** The list is that of one category, which is the title of the screen. */
+  inCategory?: boolean;
   /** What a tap on a row does. Without it the row is for reading only. */
   open?: (transaction: Transaction) => (() => void) | null;
   /** A control at the end of a row. */
@@ -60,28 +103,31 @@ type ListProps = Asked & {
   empty: ReactNode;
 };
 /** Transactions by day, the newest first, and below them what is still to come. */
-export function TransactionList({inAccount, open, control, empty, ...asked}: ListProps) {
-  const {items, more, failed, away, busy, retry} = useTransactions(asked), {language} = useLanguage(), say = useSay(), days = new Map<string, Transaction[]>();
+export function TransactionList({inAccount, inCategory, open, control, empty, ...asked}: ListProps) {
+  const {items, searched, stale, waiting, more, failed, away, busy, retry} = useTransactions(asked), {language} = useLanguage(), say = useSay(), days = new Map<string, Transaction[]>();
   for (const item of items ?? []) days.set(item.occurredOn, [...days.get(item.occurredOn) ?? [], item]);
   const heading = (day: string) => day === localDay() ? say('today') : day === localDay(new Date(), -1) ? say('yesterday') : dayText(day, language);
   return <>
-    {items && !items.length && !more && !failed && empty}
+    <div className={stale ? 'stale' : undefined} aria-busy={waiting || undefined}>
+    {items && !items.length && !more && !failed && (searched ? <div className="card empty-state"><h2>{say('noResults')}</h2></div> : empty)}
     {[...days].map(([day, inDay]) => <Group key={day} title={heading(day)} day list>
-      {inDay.map(item => <Item key={item.transactionId} transaction={item} inAccount={inAccount} tap={open?.(item) ?? null} control={control?.(item)}/>)}
+      {inDay.map(item => <Item key={item.transactionId} transaction={item} inAccount={inAccount} inCategory={inCategory} tap={open?.(item) ?? null} control={control?.(item)}/>)}
     </Group>)}
+    </div>
     {away && <OfflineHere/>}
-    {failed && !away && <div className="card notice" role="alert"><p>{say('loadFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={() => {if (!busy) retry()}}>{language === 'th' ? 'ลองอีกครั้ง' : 'Try Again'}</button></div>}
+    {failed && !away && <div className="card notice" role="alert"><p>{say('loadFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={retry}>{language === 'th' ? 'ลองอีกครั้ง' : 'Try Again'}</button></div>}
     {!items && !failed && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
-    {more && !failed && <button className="secondary-button show-more" type="button" aria-busy={busy} onClick={() => {if (!busy) more()}}>{busy && <span className="spinner" aria-hidden="true"/>}{say('showMore')}</button>}
+    {more && !failed && <button className={stale ? 'secondary-button show-more stale' : 'secondary-button show-more'} type="button" aria-busy={busy} onClick={more}>{busy && <span className="spinner" aria-hidden="true"/>}{say('showMore')}</button>}
+    {asked.search !== undefined && <Said>{!searched || !items || waiting || failed ? '' : more ? say('foundMore', {count: String(items.length)}) : items.length === 1 ? say('foundOne') : items.length ? say('found', {count: String(items.length)}) : say('noResults')}</Said>}
   </>;
 }
-function Item({transaction, inAccount, tap, control}: {transaction: Transaction; inAccount?: string; tap: (() => void) | null; control: ReactNode}) {
-  const row = <Row transaction={transaction} inAccount={inAccount}/>;
+function Item({transaction, inAccount, inCategory, tap, control}: {transaction: Transaction; inAccount?: string; inCategory?: boolean; tap: (() => void) | null; control: ReactNode}) {
+  const row = <Row transaction={transaction} inAccount={inAccount} inCategory={inCategory}/>;
   return tap ? <li><button className="row money" type="button" onClick={tap}>{row}<Icon name="next"/></button></li> : <li className="row money money-plain">{row}{control}</li>;
 }
 /** `first` starts the small line. `state` stands where the second amount does. The sign says what the colour does, which only money that has moved has: not what was deleted, or is unpaid. */
-export function Row({transaction, inAccount, first: start, state, unpaid = false}: {transaction: Transaction; inAccount?: string; first?: string; state?: ReactNode; unpaid?: boolean}) {
-  const ledger = useLedger(), say = useSay(), {icon, title, spokenTitle, details: about, lines: [first, second], flow} = ledger.describe(transaction, inAccount);
+export function Row({transaction, inAccount, inCategory, first: start, state, unpaid = false}: {transaction: Transaction; inAccount?: string; inCategory?: boolean; first?: string; state?: ReactNode; unpaid?: boolean}) {
+  const ledger = useLedger(), say = useSay(), {icon, title, spokenTitle, details: about, lines: [first, second], flow} = ledger.describe(transaction, inAccount, inCategory);
   // In the list of deleted ones this is the only place that can say who else did it.
   const deletedBy = transaction.voidedAt && transaction.changedBy ? [say('deletedBy', {name: ledger.nameOf(transaction.changedBy)})] : [];
   const details = [...start ? [start] : [], ...about, ...deletedBy];

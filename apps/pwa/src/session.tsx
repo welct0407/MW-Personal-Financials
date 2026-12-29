@@ -1,5 +1,5 @@
 import {createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState} from 'react';
-import type {Call} from './acting.ts';
+import {type Call, SEARCH, type Search} from './acting.ts';
 import {type Account, type Change, type Changed, type Command, callApi, type Kind, type Merchant, type OtherAccount, type Person, Problem, type Rate, type RateHint, type Transaction, tokenOf, type Work} from './api.ts';
 import {type Listener, useBook} from './book.ts';
 import {NO_ORDER, withTyped} from './choices.ts';
@@ -24,6 +24,8 @@ export type Session = Data & {
   /** `within`: how long to wait for an answer, in milliseconds. Null where nothing can be changed. */
   send: ((command: Command, within?: number) => Promise<Changed>) | null;
   read: <T>(path: string) => Promise<T>;
+  /** A read whose question does not stand in the address. `wanted` can say more than the text: how the list is narrowed down, and which page. */
+  search: <T>(wanted: Search) => Promise<T>;
   /**
    * Everybody's rates, null until they are there. They come apart from everything else, because without them the app only
    * suggests less. `failures` is how often in a row that has failed.
@@ -285,7 +287,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     restore: async entry => {await waiting.restore(entry); soon()},
   };
   const targets = async (userId: string) => (await call<{accounts: OtherAccount[]}>(`/api/other-accounts?${new URLSearchParams({userId})}`)).accounts.filter(({archivedAt}) => !archivedAt);
-  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (stored || !rates.failures) ? kept.rates : null), load: loadRates}, find: offline || stored ? null : find, finding, merchants: written, loan, send, read: path => call(path), refresh: () => void refresh(), outdated, offline: offline || stored, stored, loadedAt: answeredAt, hint, waiting: list, watch: book.watch}};
+  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (stored || !rates.failures) ? kept.rates : null), load: loadRates}, find: offline || stored ? null : find, finding, merchants: written, loan, send, read: path => call(path), search: wanted => call(SEARCH, wanted), refresh: () => void refresh(), outdated, offline: offline || stored, stored, loadedAt: answeredAt, hint, waiting: list, watch: book.watch}};
 }
 
 /** For a change that can also wait on the device: how long an answer may take, and what to do without one. `sent` is whether any try left the device. Once it is kept, nothing is asked of the person any more. */

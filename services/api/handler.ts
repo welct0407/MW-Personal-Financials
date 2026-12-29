@@ -10,7 +10,7 @@ import {isUuid} from './formats.ts';
 import type {LoanReader} from './loan-profit.ts';
 import {createRateFinder, parseWanted, type RateSource} from './online-rates.ts';
 import {signedInUser, type User} from './people.ts';
-import {otherPerson, type Read, readAccounts, readBudget, readCategories, readIncome, readMerchants, readOtherAccounts, readRateHint, readRates, readSession, readTransactions, readViewedSession} from './reads.ts';
+import {otherPerson, parseSearch, type Read, readAccounts, readBudget, readCategories, readIncome, readMerchants, readMonth, readOtherAccounts, readRateHint, readRates, readSession, readTransactions, readViewedSession} from './reads.ts';
 
 const METHODS = ['GET', 'POST'];
 const HEADERS = ['authorization', 'content-type'];
@@ -21,11 +21,11 @@ export type ApiOptions = {origins: readonly string[]; verify: Verify; database: 
 type Services = ApiOptions & {findRates: ReturnType<typeof createRateFinder>};
 
 const READS = new Map<string, Read>(Object.entries({
-  '/api/session': readSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/income': readIncome, '/api/budget': readBudget, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants, '/api/other-accounts': readOtherAccounts,
+  '/api/session': readSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/income': readIncome, '/api/budget': readBudget, '/api/month': readMonth, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants, '/api/other-accounts': readOtherAccounts,
 }));
 /** What a super user may open for another person, with ?as=<their id>. */
 const VIEWS = new Map<string, Read>(Object.entries({
-  '/api/session': readViewedSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/income': readIncome, '/api/budget': readBudget, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants,
+  '/api/session': readViewedSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/income': readIncome, '/api/budget': readBudget, '/api/month': readMonth, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants,
 }));
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
@@ -50,12 +50,19 @@ async function answer(req: IncomingMessage, {verify, database, findRates, readLo
   const [pathname, ...rest] = (req.url ?? '/').split('?');
   if (pathname === '/health' && req.method === 'GET') return {status: 'ok', ...buildInfo()};
   if (!pathname.startsWith('/api/')) throw new Refusal(404, 'not_found');
-  const user = await signedInUser(database, verify, req.headers.authorization, req.method !== 'GET');
+  // A search only reads, although it is sent: what is searched for must not be in the address.
+  const searches = req.method === 'POST' && pathname === '/api/transactions/search';
+  const user = await signedInUser(database, verify, req.headers.authorization, req.method !== 'GET' && !searches);
   const query = new URLSearchParams(rest.join('?')), read = req.method === 'GET' ? READS.get(pathname) : undefined;
   if (read) {
     const viewed = query.has('as') ? VIEWS.get(pathname) : undefined;
     if (viewed) return view(database, user, viewed, query, note);
     return database.read(user, client => read(client, user, query));
+  }
+  if (searches) {
+    if ([...query.keys()].some(name => name !== 'as')) throw invalid('query');
+    const found = parseSearch(await readJson(req));
+    return query.size ? view(database, user, found, query, note) : database.read(user, client => found(client, user, query));
   }
   if (req.method === 'GET' && pathname === '/api/loan-profit') {
     // One's own email or, while viewing, the listed one of that person: never one from the request.

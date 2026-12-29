@@ -39,7 +39,7 @@ for (const [width, height] of [[1280, 720], [900, 720], [390, 720]] as const) te
     await settled(page);
     const first = await places(page);
     expect(Object.keys(first).length).toBeGreaterThan(5);
-    for (const screen of ['Transactions', 'Income', 'Budgets', 'Accounts', 'Categories', 'Settings', 'Overview'] as const) {
+    for (const screen of ['Transactions', 'Income', 'Accounts', 'Categories', 'Settings', 'Overview'] as const) {
       await goTo(page, screen);
       await look(screen, first);
     }

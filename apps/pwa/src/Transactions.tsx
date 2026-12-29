@@ -1,17 +1,20 @@
-import {Fragment, type ReactNode} from 'react';
+import {Fragment, type KeyboardEvent, type ReactNode, useRef} from 'react';
 import {flushSync} from 'react-dom';
+import type {Search} from './acting.ts';
 import type {Account, BudgetMonth, Transaction, TransactionPage, Work} from './api.ts';
-import {BAHT} from './amount.ts';
+import {BAHT, searchNumber} from './amount.ts';
 import type {Period} from './calendar.ts';
 import {DATES, DatesRow} from './Dates.tsx';
 import {InfoSheet} from './dialogs.tsx';
 import type {EntryKind} from './EntrySheet.tsx';
 import {Group, SelectField, Trouble} from './fields.tsx';
+import {Icon} from './Icon.tsx';
 import {asIncome, workOf} from './income.ts';
 import type {Filter} from './ledger.ts';
-import {categoryName, dayText, useLedger} from './money.tsx';
+import {categoryName, dayText, marks, useLedger} from './money.tsx';
 import {useSaving, useSession} from './session.tsx';
 import {TransactionList} from './TransactionList.tsx';
+import {cleanMerchant, fitted} from './typed.ts';
 import type {Waiting} from './waiting.ts';
 import {useLanguage} from './language.tsx';
 import {useSay, type Word} from './wording.ts';
@@ -22,8 +25,8 @@ export type Sheets = {sheet: 'entry'; kind?: EntryKind; transaction?: Transactio
 export type Open = (sheet: Sheets) => void;
 
 /** The transactions of the person whose app this is. Whatever someone else recorded opens for reading only, and so does everything where nothing can be changed. */
-export function OwnTransactions({filter, inAccount, open, empty}: {filter: Filter; inAccount?: string; open: Open; empty: ReactNode}) {
-  const {read, watch, user, send} = useSession(), {accountOf} = useLedger();
+export function OwnTransactions({filter, search, inAccount, inCategory, open, empty}: {filter: Filter; /** Null where there could be one. */ search?: Search | null; inAccount?: string; inCategory?: boolean; open: Open; empty: ReactNode}) {
+  const {read, search: find, watch, user, send} = useSession(), {accountOf} = useLedger();
   const received = (transaction: Transaction) => transaction.ownerUserId !== user.userId;
   const tap = (transaction: Transaction) => {
     if (received(transaction)) return () => open({sheet: 'received', transaction});
@@ -36,7 +39,7 @@ export function OwnTransactions({filter, inAccount, open, empty}: {filter: Filte
     if (kind !== 'opening' && kind !== 'adjustment') return () => open({sheet: 'entry', transaction});
     return account ? () => open({sheet: 'balance', mode: kind === 'opening' ? 'opening' : 'correction', account, transaction}) : null;
   };
-  return <TransactionList ask={query => read<TransactionPage>(`/api/transactions?${query}`)} watch={watch} filter={filter} inAccount={inAccount} open={tap} empty={empty}
+  return <TransactionList ask={(filter, page, search) => search ? find<TransactionPage>({...filter, ...page, ...search}) : read<TransactionPage>(`/api/transactions?${new URLSearchParams({...filter, ...page})}`)} watch={watch} filter={filter} search={search} inAccount={inAccount} inCategory={inCategory} open={tap} empty={empty}
     control={transaction => send && transaction.voidedAt && !received(transaction) ? <Restore transaction={transaction}/> : null}/>;
 }
 export const restoring = ({transactionId, version}: Transaction) => ({operation: 'transaction.restore', data: {transactionId}, expectedVersion: version});
@@ -48,9 +51,15 @@ function Restore({transaction}: {transaction: Transaction}) {
   </>;
 }
 
-/** What the list is narrowed down to: an account or `deleted`, or else everything, and a period. */
-export type Shown = {show: string; period: Period | null};
-export const EVERYTHING: Shown = {show: '', period: null};
+/** What the list is narrowed down to: an account or `deleted`, or else everything, and a period. `text` is what stands in the search. */
+export type Shown = {show: string; period: Period | null; text: string};
+export const EVERYTHING: Shown = {show: '', period: null, text: ''};
+/** As long as the longest merchant. */
+const MAX_SEARCH = 60;
+export function searchOf({text}: Pick<Shown, 'text'>): Search | null {
+  const search = cleanMerchant(text), amount = searchNumber(search, marks);
+  return search ? {search, ...(amount !== null && {amount})} : null;
+}
 /** An account can be gone by now. Then it is everything. */
 export const showOf = ({show}: Shown, accounts: Account[]): string => show === 'deleted' || accounts.some(({accountId}) => accountId === show) ? show : '';
 export function filterOf(shown: Shown, accounts: Account[]): Filter {
@@ -61,16 +70,31 @@ type TransactionsProps = {
   open: Open; add: () => void; /** It stays while the app is open, whatever screen is. */ shown: Shown; change: (shown: Shown) => void;
   /** What waits to be sent stands before what is shown, whatever that is: nobody should miss it. */ children: ReactNode;
 };
+/** It asks by itself, so the Search key of a keyboard on the screen only puts that away. Escape clears it, which browsers do or do not by themselves. */
+function SearchField({text, change}: {text: string; change: (text: string) => void}) {
+  const say = useSay(), input = useRef<HTMLInputElement>(null);
+  const pressed = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Enter' && matchMedia('(pointer: coarse)').matches) event.currentTarget.blur();
+    if (event.key === 'Escape' && text) {event.preventDefault(); change('')}
+  };
+  return <div className="search">
+    <Icon name="search"/>
+    <input ref={input} type="search" value={text} aria-label={say('search')} placeholder={say('searchHint')} enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false} onChange={event => change(fitted(text, event.target.value, MAX_SEARCH))} onKeyDown={pressed}/>
+    {text && <button className="clear-button" type="button" aria-label={say('clearSearch')} onClick={() => {change(''); input.current?.focus()}}><Icon name="clear"/></button>}
+  </div>;
+}
 /** All transactions, or those of one account, or the deleted ones, of any time or of a period. */
 export function Transactions({open, add, shown, change, children}: TransactionsProps) {
-  const say = useSay(), {accounts} = useLedger(), {send, other} = useSession(), {language, t} = useLanguage(), {period} = shown, show = showOf(shown, accounts);
+  const say = useSay(), {accounts} = useLedger(), {send, other} = useSession(), {language, t} = useLanguage(), {period, text} = shown, show = showOf(shown, accounts);
   const sorted = [...accounts].sort((a, b) => Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)) || a.name.localeCompare(b.name, language));
-  const setPeriod = (period: Period | null) => change({show, period});
+  const setPeriod = (period: Period | null) => change({show, period, text});
   return <>
     {children}
-    <Group><SelectField label={say('show')} value={show} narrowed={show !== ''} change={show => change({show, period})}
+    <SearchField text={text} change={text => change({show, period, text})}/>
+    <Group><SelectField label={say('show')} value={show} narrowed={show !== ''} change={show => change({show, period, text})}
       options={[['', say('allAccounts')], ...sorted.map(account => [account.accountId, account.archivedAt ? `${account.name} · ${t('Archived', 'เก็บถาวร')}` : account.name] as const), ['deleted', say('deletedItems')]]}/><DatesRow period={period} change={setPeriod}/></Group>
-    <OwnTransactions key={[show, period?.from, period?.to].join(' ')} filter={filterOf(shown, accounts)} open={open} empty={period ? <div className="card empty-state"><h2>{say('noneHere')}</h2><button className="secondary-button" type="button" onClick={() => {flushSync(() => setPeriod(null)); document.getElementById(DATES)?.focus()}}>{say('allDates')}</button></div> : <div className="card empty-state">{other && !show ? <p>{say('viewNoTransactions', {name: other.person.displayName})}</p> : <h2>{say(show ? 'noneHere' : 'none')}</h2>}{send && !show && <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>}</div>}/>
+    <OwnTransactions key={[show, period?.from, period?.to].join(' ')} filter={filterOf(shown, accounts)} search={searchOf(shown)} open={open} empty={period ? <div className="card empty-state"><h2>{say('noneHere')}</h2><button className="secondary-button" type="button" onClick={() => {flushSync(() => setPeriod(null)); document.getElementById(DATES)?.focus()}}>{say('allDates')}</button></div> : <div className="card empty-state">{other && !show ? <p>{say('viewNoTransactions', {name: other.person.displayName})}</p> : <h2>{say(show ? 'noneHere' : 'none')}</h2>}{send && !show && <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>}</div>}/>
   </>;
 }
 

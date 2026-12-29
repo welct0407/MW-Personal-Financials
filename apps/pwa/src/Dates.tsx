@@ -1,10 +1,10 @@
 import {type KeyboardEvent, useLayoutEffect, useRef, useState} from 'react';
-import {Months} from './Budgets.tsx';
 import {before, byKey, type Draft, inMonth, longDay, type Period, periodText, tapped, weekdays, weeksOf, within} from './calendar.ts';
 import {Sheet} from './dialogs.tsx';
 import {Group} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
+import {Months} from './Month.tsx';
 import {dayText, Spoken} from './money.tsx';
 import {lastWorkDay, localDay, monthOf, monthText} from './months.ts';
 import {useSay} from './wording.ts';

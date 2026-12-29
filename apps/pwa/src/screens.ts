@@ -1,8 +1,9 @@
+import {BUDGETS} from './features.ts';
 import type {Label} from './language.tsx';
 import {words} from './wording.ts';
 
 export type TabId = 'overview' | 'transactions' | 'income' | 'more';
-export type ScreenId = TabId | 'budgets' | 'budget' | 'accounts' | 'account' | 'net-worth' | 'settings' | 'categories' | 'rates';
+export type ScreenId = TabId | 'category' | 'budgets' | 'budget' | 'accounts' | 'account' | 'net-worth' | 'settings' | 'categories' | 'rates';
 /**
  * Every screen. `back` is where Back leads; without one it is the tab the screen was opened from. `section` is the row of
  * the sidebar it belongs to; without one it is that tab.
@@ -10,6 +11,7 @@ export type ScreenId = TabId | 'budgets' | 'budget' | 'accounts' | 'account' | '
 export const screens: Record<ScreenId, {label: Label; back?: ScreenId; section?: ScreenId}> = {
   overview: {label: ['Overview', 'ภาพรวม']},
   'net-worth': {label: words.netWorth, back: 'overview'},
+  category: {label: words.category, back: 'overview'},
   transactions: {label: ['Transactions', 'รายการ']},
   income: {label: words.income},
   more: {label: words.more},
@@ -34,7 +36,9 @@ export const solid: Partial<Record<ScreenId, string>> = {
 };
 export const tabs: readonly TabId[] = ['overview', 'transactions', 'income', 'more'];
 /** Beside a wide screen there is room for what is under More on a phone. */
-export const sidebar: readonly ScreenId[] = ['overview', 'transactions', 'income', 'budgets', 'accounts', 'categories', 'settings'];
+export const sidebar: readonly ScreenId[] = ['overview', 'transactions', 'income', ...(BUDGETS ? ['budgets'] as const : []), 'accounts', 'categories', 'settings'];
+/** Where the tabs end in the sidebar. */
+export const APART = sidebar[tabs.length - 1];
 
 /** `view`: of the other person. `month` is YYYY-MM as it stands in the address, so it can be anything. */
 export type Place = {hash: string; view: boolean; id: ScreenId; tab: TabId; accountId?: string; categoryId?: string; month?: string};
@@ -44,9 +48,9 @@ const isTab = (id: ScreenId): id is TabId => (tabs as readonly string[]).include
 /** Where an address leads. Budgets also open from Overview, and then keep that tab. No address says whose the view is. */
 export function placeFromHash(hash: string, from?: TabId): Place {
   const parts = hash.slice(1).split('/'), view = parts[0] === 'view', [name, item, last] = view ? parts.slice(1) : parts;
-  const found: ScreenId = Object.hasOwn(screens, name ?? '') ? name as ScreenId : 'overview', id = item ? found : found === 'account' ? 'accounts' : found === 'budget' ? 'budgets' : found;
-  const {section} = screens[id], tab = isTab(id) ? id : id === 'net-worth' ? 'overview' : section === 'budgets' && from === 'overview' ? from : 'more';
-  return {hash, view, id, tab, ...(id === 'account' && {accountId: item}), ...(id === 'budget' && {categoryId: item, month: last}), ...((id === 'budgets' || id === 'income') && item && {month: item})};
+  const found: ScreenId = Object.hasOwn(screens, name ?? '') ? name as ScreenId : 'overview', id = item ? found : found === 'account' ? 'accounts' : found === 'budget' ? 'budgets' : found === 'category' ? 'overview' : found;
+  const {section} = screens[id], tab = isTab(id) ? id : id === 'net-worth' || id === 'category' ? 'overview' : section === 'budgets' && from === 'overview' ? from : 'more';
+  return {hash, view, id, tab, ...(id === 'account' && {accountId: item}), ...((id === 'budget' || id === 'category') && {categoryId: item, month: last}), ...((id === 'overview' || id === 'budgets' || id === 'income') && item && {month: item})};
 }
-/** Where the address of a screen that is gone leads: the list of estimates was part of the transactions, and Manage of the settings. */
-export const insteadOf = ({hash, view}: Place): string | null => /^#(?:view\/)?estimates(?:\/|$)/.test(hash) ? addressIn(view)('transactions') : hash === '#manage' ? '#settings' : null;
+/** Where the address of a screen that is gone leads: the list of estimates was part of the transactions, and Manage of the settings. Without budgets a month and its categories are on Overview. */
+export const insteadOf = ({hash, view, id}: Place): string | null => !BUDGETS && (id === 'budgets' || id === 'budget') ? addressIn(view)('overview') : /^#(?:view\/)?estimates(?:\/|$)/.test(hash) ? addressIn(view)('transactions') : hash === '#manage' ? '#settings' : null;

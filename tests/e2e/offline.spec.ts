@@ -114,7 +114,7 @@ test('opened without an answer: every screen says so, without a figure and witho
   line.mode = 'down';
   await page.reload();
   const main = page.getByRole('main');
-  for (const [name, text] of [['Overview', 'Net worth and budgets appear'], ['Transactions', 'Earlier transactions appear'], ['Income', 'Income appears'], ['Budgets', 'Budgets appear'], ['Accounts', 'Accounts and balances appear']] as const) {
+  for (const [name, text] of [['Overview', 'Overview appears when you are online. You can add expenses and work now.'], ['Transactions', 'Earlier transactions appear'], ['Income', 'Income appears'], ['Accounts', 'Accounts and balances appear']] as const) {
     await goTo(page, name);
     await expect(title(page)).toHaveText(name);
     await expect(main.getByRole('heading', {name: 'You’re Offline'})).toBeVisible();
@@ -128,9 +128,9 @@ test('opened without an answer: every screen says so, without a figure and witho
   await expect(main.getByRole('combobox')).toHaveCount(0);
   await expect(main.getByRole('link')).toHaveCount(0);
   await expect(main.getByRole('button')).toHaveText(['Sign Out']);
-  for (const address of ['rates', 'categories', 'account/00000000-0000-4000-8000-000000000000', `budgets/${month(-1)}`]) {
+  for (const address of ['rates', 'categories', 'account/00000000-0000-4000-8000-000000000000', `overview/${month(-1)}`]) {
     await page.evaluate(to => {location.hash = to}, address);
-    await expect(main.getByText(address.startsWith('budgets') ? 'Budgets appear when you are online.' : 'This appears when you are online.')).toHaveCount(1);
+    await expect(main.getByText(address.startsWith('overview') ? 'Overview appears when you are online.' : 'This appears when you are online.')).toHaveCount(1);
     await expect(main).not.toContainText(/\d THB|Unable|could not/i);
   }
   // It goes on by itself, on the screen where the person is.
@@ -388,7 +388,7 @@ for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: one is not a
   const link = page.getByRole('link', {name: /^Waiting to send, 1/});
   await expect(link).toContainText('1 entry was not accepted');
   // It stays wherever the person goes, and leads to the row.
-  await goTo(page, 'Budgets');
+  await goTo(page, 'Accounts');
   await notice.getByRole('button', {name: 'Check'}).click();
   await expect(title(page)).toHaveText('Transactions');
   await expect(notice).toHaveCount(0);
@@ -631,15 +631,14 @@ test('the date is the day where it was typed, whatever the clock says where it i
 });
 
 test('the connection goes while forms are open: figures stay with their time, nothing typed is lost, and a transfer cannot be kept', async ({page, person}) => {
-  await seed(person, async at => {await at.budget(month(), 500_000); await at.account('Cash')});
-  const line = await start(page, person, 'budgets'), from = page.getByText(/^Figures from \d\d:\d\d\.$/), main = page.getByRole('main');
-  await expect(main).toContainText('5,000 THB');
-  await page.getByRole('button', {name: 'Edit Budgets'}).click();
-  const budget = sheet(page).getByLabel('Food & dining');
-  await budget.fill('6000');
+  await seed(person, at => at.account('Cash'));
+  const line = await start(page, person, 'accounts'), from = page.getByText(/^Figures from \d\d:\d\d\.$/), main = page.getByRole('main');
+  await page.getByRole('button', {name: 'Add Account', exact: true}).first().click();
+  const name = sheet(page).getByLabel('Name', {exact: true});
+  await name.fill('Purse');
   await line.lose();
   await expect(sheet(page)).toContainText('You’re offline. Keep this open and save when you are online.');
-  await expect(budget).toHaveValue('6,000');
+  await expect(name).toHaveValue('Purse');
   // The try does no harm.
   await tap(sheet(page).getByRole('button', {name: 'Save', exact: true}));
   await expect(sheet(page).getByRole('alert')).toContainText('No reply');
@@ -647,7 +646,7 @@ test('the connection goes while forms are open: figures stay with their time, no
   await expect(sheet(page)).not.toContainText('You’re offline.');
   await press(page, 'Try Again');
   await done(page);
-  await expect(main).toContainText('6,000 THB');
+  await expect(row(page, 'Purse')).toBeVisible();
   await expect(from).toHaveCount(0);
 
   await addTransfer(page);
@@ -671,7 +670,8 @@ test('the connection goes while forms are open: figures stay with their time, no
   }
   await expect(sheet(page)).toHaveCount(0);
   await line.back();
-  await goTo(page, 'Budgets');
+  await goTo(page, 'Overview');
+  await expect(main).toContainText('10,000 THB');
   await add(page).click();
   await page.keyboard.type('30');
   await line.lose();
@@ -681,14 +681,12 @@ test('the connection goes while forms are open: figures stay with their time, no
   await press(page, 'Save 30 THB');
   await expect(status(page, `30 THB ${SAVED_HERE}`)).toBeVisible();
   await expect(from).toHaveCount(1);
-  await expect(main).toContainText('6,000 THB');
+  await expect(main).toContainText('10,000 THB');
   await expect(main.getByText('1 entry waiting to send is not included.')).toBeVisible();
   // Another month was never loaded.
-  await page.evaluate(to => {location.hash = to}, `budgets/${month(-1)}`);
+  await main.getByRole('button', {name: 'Previous Month'}).click();
   await expect(main.getByText('This appears when you are online.')).toHaveCount(1);
-  // Nothing is said about figures that are not there.
-  await expect(from).toHaveCount(0);
-  await expect(main.getByText('waiting to send')).toHaveCount(0);
+  await expect(main.locator('.part')).toHaveCount(0);
   await goTo(page, 'Accounts');
   await expect(row(page, 'Bank')).toContainText('10,000 THB');
   await expect(from).toHaveCount(1);
@@ -704,7 +702,8 @@ test('the connection goes while forms are open: figures stay with their time, no
 const refuse = (note: string): Wire['command'] => (route, {data}) => data.note === note
   ? route.fulfill({status: 400, headers: {'access-control-allow-origin': '*'}, json: {code: 'invalid_request', field: 'occurredOn', requestId: 'synthetic'}}) : route.fallback();
 /** What only a screen reader hears. */
-const spoken = (page: Page) => page.locator('p.visually-hidden[role=status]');
+/** What the app says, wherever the person is. A screen can have a line of its own. */
+const spoken = (page: Page) => page.locator('p.visually-hidden[role=status]:not(main *)');
 
 test('what came of sending waits until the form in front of it has closed', async ({page, person}) => {
   const line = await start(page, person), saved = status(page, 'Saved 30 THB'), sent = page.getByText(/(entry|entries) sent/);
@@ -832,13 +831,11 @@ test('online again, what could not be loaded is no failure until a try of its ow
     await expect(main).toContainText(there);
     await expect(problem).toHaveCount(0);
   };
-  const HERE = 'This appears when you are online.', tab = (name: Parameters<typeof goTo>[1]) => async () => {await line.lose(); await goTo(page, name)};
+  const HERE = 'This appears when you are online.', tab = (name: Parameters<typeof goTo>[1]) => async () => {await line.lose(); await goTo(page, name); await expect(title(page)).toHaveText(name)};
   // This cannot be opened offline, so the connection goes as it opens. The app may find that out before the browser says so.
   const theirs = (openIt: () => Promise<unknown>) => async () => {line.mode = 'down'; await openIt(); await expect(problem.first().or(main.getByText(HERE)).first()).toBeVisible(); await line.lose()};
   await part('**/api/transactions?*', HERE, 'Unable to load', 'Lunch', tab('Transactions'));
-  await part('**/api/budget?*', HERE, 'Unable to load budgets.', '180 THB', tab('Budgets'));
-  await goTo(page, 'Accounts');
-  await part('**/api/budget?*', 'Budgets appear when you are online.', 'Unable to load budgets.', '180 THB', tab('Overview'));
+  await part('**/api/month?*', HERE, 'Unable to load this month.', '180 THB', tab('Overview'));
   await goTo(page, 'Settings');
   await part('**/api/accounts?as=*', HERE, 'Unable to load', '9,820', theirs(() => openWallet(page, sam)));
   await part('**/api/transactions?*', HERE, 'Unable to load', 'Lunch', tab('Transactions'));
@@ -847,7 +844,7 @@ test('online again, what could not be loaded is no failure until a try of its ow
 test('Back asks before it closes a changed form, whatever form it is, and just goes when nothing was changed', async ({page, person}) => {
   test.slow();
   const name = unique('Errand');
-  await seed(person, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Empty'); await at.spend(bank, 4_000, today(), {merchant: 'Tea'}); await at.budget(month(), 500_000); await at.category(name)});
+  await seed(person, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Empty'); await at.spend(bank, 4_000, today(), {merchant: 'Tea'}); await at.category(name)});
   await open(page, person, 'overview');
   const line = await wire(page), box = (label: string) => sheet(page).getByRole('textbox', {name: label, exact: true}), here = async () => page.evaluate(() => location.hash), discard = page.getByRole('button', {name: 'Discard Changes'});
   await expect.poll(async () => (await kept(page)).form?.accounts.length).toBe(2);
@@ -857,7 +854,6 @@ test('Back asks before it closes a changed form, whatever form it is, and just g
     ['a transaction', async () => {await link('Transactions'); await row(page, 'Tea').getByRole('button').click()}, 'Note', 'x'],
     ['an account', async () => {await link('Accounts'); await row(page, 'Empty').getByRole('link').click(); await page.getByRole('button', {name: 'Edit'}).click()}, 'Name', 'x'],
     ['a balance', async () => {await link('Accounts'); await row(page, 'Bank').getByRole('link').click(); await main.getByRole('button', {name: 'Correct Balance'}).click()}, 'Note', 'x'],
-    ['budgets', async () => {await link('Budgets'); await page.getByRole('button', {name: 'Edit Budgets'}).click()}, 'Food & dining', '7'],
     ['a category', async () => {await link('Overview'); await link('Categories'); await page.getByRole('button', {name: 'Add Category'}).click()}, 'English Name', 'x'],
     ['a rate', async () => {await link('Overview'); await link('Settings'); await page.getByRole('link', {name: 'Exchange Rates'}).click(); await page.getByRole('button', {name: 'Add Rate'}).first().click()}, 'Equals in Baht', '7'],
     ['one that waits', async () => {await line.lose(); await link('Transactions'); await spend(page, '30', 'Later'); await done(page); await waits(page, '30 THB').getByRole('button').click()}, 'Note', 'x'],
@@ -879,14 +875,15 @@ test('Back asks before it closes a changed form, whatever form it is, and just g
     expect(await here()).toBe(address);
   });
   // Unchanged, and without a connection, which is no change.
-  await goTo(page, 'Budgets');
+  await goTo(page, 'Accounts');
+  await goTo(page, 'Overview');
   await add(page).click();
   await expect(sheet(page)).toBeVisible();
   await page.evaluate(() => {history.back()});
   await done(page);
   await expect(discard).toHaveCount(0);
-  // The screen before Budgets: on a phone that is More.
-  await expect(title(page)).toHaveText((page.viewportSize()?.width ?? 0) > 1050 ? 'Transactions' : 'More');
+  // The screen before.
+  await expect(title(page)).toHaveText('Accounts');
 });
 
 test('a form that has just been saved does not hold up the next step, however soon it comes', async ({page, person}) => {
@@ -947,7 +944,7 @@ for (const [language, scheme] of [['en', 'light'], ['th', 'dark']] as const) tes
   await expect(group(page).locator('.row-error')).toBeVisible();
   await check('the group');
   await line.lose();
-  for (const screen of ['overview', 'more', 'budgets', 'accounts', 'settings']) {
+  for (const screen of ['overview', 'more', 'accounts', 'settings']) {
     await page.evaluate(to => {location.hash = to}, screen);
     await expect(main).toBeVisible();
     await check(screen);
@@ -957,7 +954,7 @@ for (const [language, scheme] of [['en', 'light'], ['th', 'dark']] as const) tes
   await check('signing out');
   await press(page, say('Cancel', 'ยกเลิก'));
   await page.reload();
-  for (const screen of ['overview', 'transactions', 'more', 'budgets', 'accounts', 'settings', 'rates']) {
+  for (const screen of ['overview', 'transactions', 'more', 'accounts', 'settings', 'rates']) {
     await page.evaluate(to => {location.hash = to}, screen);
     await expect(pill(page)).toBeVisible();
     await check(`${screen}, from the device`);

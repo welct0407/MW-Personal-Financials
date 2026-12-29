@@ -90,8 +90,9 @@ export function netWorthOf(accounts: readonly Worth[]) {
     withoutRate: foreign.filter(({bahtValue}) => bahtValue === null).map(({accountId}) => accountId),
   };
 }
-/** The person's own expenses and refunds. What counts in a month is decided here only, for the sum and for the list. */
-const SPENDING = "owner_user_id = app.person() AND voided_at IS NULL AND kind IN ('expense', 'refund')";
+/** What counts in a month is decided here only, for the sums and for the lists: the person's own, without what only moves money. */
+const COUNTED = "owner_user_id = app.person() AND voided_at IS NULL AND kind IN ('expense', 'refund', 'income')";
+const SPENDING = `${COUNTED} AND kind <> 'income'`;
 const inMonth = (first: string) => `occurred_on >= ${first}::date AND occurred_on < (${first}::date + interval '1 month')::date`;
 /**
  * A month of the person's own budgets and spending, by the date and the value in baht of each entry. Refunds take off, and
@@ -117,6 +118,19 @@ export const readBudget: Read = async (client, _user, query) => {
     WHERE count > 0 OR b.amount IS NOT NULL OR starts_on = $1::date OR next IS NOT NULL ORDER BY category_id`, [`${month}-01`]);
   const sum = (field: string) => rows.reduce((total, row) => total + (row[field] ?? 0), 0);
   return {month, categories: rows.map(({estimates, ...category}) => category), totals: {budget: sum('budget'), spent: sum('spent')}, estimateCount: sum('estimates')};
+};
+/**
+ * What a month came to in each category with something in it, by the date and the value in baht of each entry. Refunds take off
+ * from the expenses, so one can be below zero. Income is there by the day it was paid. The app sorts.
+ */
+export const readMonth: Read = async (client, _user, query) => {
+  const {month} = only(query, 'month');
+  if (!isMonth(month)) throw invalid('month');
+  const {rows} = await client.query(`
+    SELECT category_id AS "categoryId", kind = 'income' AS "isIncome", sum(CASE kind WHEN 'refund' THEN -baht_amount ELSE baht_amount END)::bigint AS amount, count(*)::int AS count
+    FROM app.transactions WHERE ${COUNTED} AND ${inMonth('$1')} GROUP BY 1, 2 ORDER BY 1`, [`${month}-01`]);
+  const part = (income: boolean) => rows.filter(({isIncome}) => isIncome === income).map(({isIncome, ...line}) => line);
+  return {month, expenses: part(false), income: part(true)};
 };
 /** The rates of single days, the newest first for each currency. `source` is null for one that a person typed. */
 export const readRates: Read = async (client, _user, query) => {
@@ -184,36 +198,73 @@ function fromCursor(cursor: string): Place {
 // be corrected, so only for the person who entered them. The income of work that is there but no longer paid was not deleted.
 const NOT_PAID = `EXISTS (SELECT 1 ${FOR_WORK} AND w.voided_at IS DISTINCT FROM transactions.voided_at)`;
 const SHOW = new Map([[undefined, 'voided_at IS NULL'], ['deleted', `voided_at IS NOT NULL AND NOT ${NOT_PAID}`], ['estimates', 'voided_at IS NULL AND is_estimate AND owner_user_id = app.person()']]);
+/** How a list is narrowed down, as it was asked for. */
+type Wanted = Partial<Record<'accountId' | 'show' | 'categoryId' | 'month' | 'from' | 'to' | 'limit' | 'before' | 'search' | 'amount', string>>;
+const NARROWED = ['accountId', 'show', 'from', 'to', 'limit', 'before'] as const;
+/** Every character that looks like a space, for JavaScript and for the database. */
+const SPACES = '[\\s\\u00a0\\u2000-\\u200a\\u202f\\u205f\\u3000]+';
+/** Text as it is compared: any case, a run of spaces or a new line as one space, and Thai digits like the others. */
+const plain = (text: string) => `translate(lower(regexp_replace(${text}, '${SPACES}', ' ', 'g')), '๐๑๒๓๔๕๖๗๘๙', '0123456789')`;
+/**
+ * Only what the answer has of an entry can be found, or a search would tell what is left out of it: the row policies give
+ * whoever received a transfer their own line and not the other one. $8 is a part of a text, without any wildcards. $9 is an
+ * amount without its sign. Without decimals it is one that looks like that: baht is shown whole (shownUnits in the app).
+ */
+const FOUND = `(strpos(${plain('merchant')}, ${plain('$8::text')}) > 0 OR strpos(${plain('note')}, ${plain('$8::text')}) > 0 OR ($9::text IS NOT NULL AND EXISTS (
+  SELECT 1 FROM (SELECT original_amount AS amount, original_currency AS currency UNION ALL SELECT baht_amount, 'THB'
+    UNION ALL SELECT e.amount, a.currency FROM app.entries e JOIN app.accounts a USING (account_id) WHERE e.transaction_id = transactions.transaction_id) seen JOIN app.currencies c ON c.code = seen.currency
+  WHERE CASE WHEN seen.currency = 'THB' AND strpos($9, '.') = 0 THEN (abs(seen.amount) + 50) / 100 = $9::numeric ELSE abs(seen.amount) = $9::numeric * power(10::numeric, c.exponent) END)))`;
 /**
  * Newest first, a page at a time. Each page starts after a row, not at a count, so rows added meanwhile shift nothing.
- * With a category and a month, the list is what readBudget adds up there. No screen narrows that down any further. `from` and
- * `to` are the first and the last day of the others.
+ * With a category and a month, the list is what readBudget and readMonth add up there. No screen narrows that down any further.
+ * `from` and `to` are the first and the last day of the others.
  */
-export const readTransactions: Read = async (client, _user, query) => {
-  const {accountId, show, categoryId, month, from, to, limit = '50', before} = only(query, 'accountId', 'show', 'categoryId', 'month', 'from', 'to', 'limit', 'before');
+async function transactions(client: Client, {accountId, show, categoryId, month, from, to, limit = '50', before, search, amount}: Wanted): Promise<object> {
   if (accountId !== undefined && !isUuid(accountId)) throw invalid('accountId');
   const shown = SHOW.get(show);
   if (!shown) throw invalid('show');
-  const spending = categoryId !== undefined || month !== undefined;
-  if (spending && !isUuid(categoryId)) throw invalid('categoryId');
-  if (spending && !isMonth(month)) throw invalid('month');
-  if (spending && (accountId ?? show ?? from ?? to) !== undefined) throw invalid('query');
+  const counted = categoryId !== undefined || month !== undefined;
+  if (counted && !isUuid(categoryId)) throw invalid('categoryId');
+  if (counted && !isMonth(month)) throw invalid('month');
+  if (counted && (accountId ?? show ?? from ?? to) !== undefined) throw invalid('query');
   if (from !== undefined && !isDate(from)) throw invalid('from');
   if (to !== undefined && (!isDate(to) || (from !== undefined && from > to))) throw invalid('to');
   if (!/^(?:[1-9]\d?|100)$/.test(limit)) throw invalid('limit');
   const size = Number(limit), [day, time, id] = before === undefined ? [null, null, null] : fromCursor(before);
   const {rows} = await client.query(`
     SELECT ${TRANSACTION_COLUMNS}, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS place FROM app.transactions
-    WHERE ${spending ? `${SPENDING} AND category_id = $6 AND ${inMonth('$7')}` : `${shown} AND ($6::date IS NULL OR occurred_on >= $6) AND ($7::date IS NULL OR occurred_on <= $7)`}
+    WHERE ${counted ? `${COUNTED} AND category_id = $6 AND ${inMonth('$7')}` : `${shown} AND ($6::date IS NULL OR occurred_on >= $6) AND ($7::date IS NULL OR occurred_on <= $7)`}
       AND ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM app.entries e WHERE e.transaction_id = transactions.transaction_id AND e.account_id = $1 AND e.owner_user_id = app.person()))
-      AND ($2::date IS NULL OR (occurred_on, created_at, transaction_id) < ($2, $3::timestamptz, $4::uuid))
-    ORDER BY occurred_on DESC, created_at DESC, transaction_id DESC LIMIT $5`, [accountId, day, time, id, size + 1, ...(spending ? [categoryId, `${month}-01`] : [from, to])]);
+      AND ($2::date IS NULL OR (occurred_on, created_at, transaction_id) < ($2, $3::timestamptz, $4::uuid)) ${search === undefined ? '' : `AND ${FOUND}`}
+    ORDER BY occurred_on DESC, created_at DESC, transaction_id DESC LIMIT $5`, [accountId, day, time, id, size + 1, ...(counted ? [categoryId, `${month}-01`] : [from, to]), ...(search === undefined ? [] : [search, amount])]);
   const page = rows.slice(0, size), last = page.at(-1);
   return {
     transactions: page.map(({place, ...transaction}) => transaction),
     nextCursor: rows.length > size ? toCursor([last.occurredOn, last.place, last.transactionId]) : null,
   };
-};
+}
+export const readTransactions: Read = (client, _user, query) => transactions(client, only(query, ...NARROWED, 'categoryId', 'month'));
+
+/** The longest merchant fits. */
+const MAX_SEARCH = 60;
+/**
+ * The same list, of what holds a text. That can be a merchant or a note, and addresses are written down in the log of the
+ * server, so it comes in the body of the request. `amount` is the same text where it is a number, written like 1890.50: only the
+ * device knows whether its comma is a decimal point.
+ */
+export function parseSearch(body: unknown): Read {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw invalid('body');
+  const wanted = body as Wanted, names: string[] = [...NARROWED, 'search', 'amount'];
+  for (const [name, value] of Object.entries(wanted)) {
+    // The name of a wrong field comes from the request, so it is not repeated.
+    if (!names.includes(name)) throw invalid('body');
+    if (typeof value !== 'string') throw invalid(name);
+  }
+  const {search: typed = '', amount} = wanted, search = typed.isWellFormed() ? typed.normalize('NFC').replace(new RegExp(SPACES, 'gu'), ' ').trim() : '';
+  if (!search || [...search].length > MAX_SEARCH || /\p{Cc}/u.test(search)) throw invalid('search');
+  if (amount !== undefined && !/^\d{1,12}(?:\.\d{1,4})?$/.test(amount)) throw invalid('amount');
+  return client => transactions(client, {...wanted, search});
+}
 
 /** The most unpaid work that is listed. */
 const MOST_UNPAID = 500;

@@ -1,71 +1,20 @@
-import {type CSSProperties, type ReactNode, type RefObject, useEffect, useRef, useState} from 'react';
+import type {CSSProperties, ReactNode} from 'react';
 import {BAHT, shownUnits} from './amount.ts';
-import type {BudgetMonth, Changed, MonthCategory} from './api.ts';
-import {hasBudget, type Standing, standing, summaryOf} from './budgets.ts';
-import {returnFocus} from './dialogs.tsx';
+import type {BudgetMonth, MonthCategory} from './api.ts';
+import {hasBudget, type Standing, standing, summaryOf, toWatch} from './budgets.ts';
 import {Group} from './fields.tsx';
 import {Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {categoryName, Spoken, useCategories, useLedger} from './money.tsx';
-import {OfflineHere, useAway} from './offline.tsx';
-import {AHEAD, FIRST_MONTH, monthChoices, monthLater, monthText} from './months.ts';
-import type {Watch} from './TransactionList.tsx';
+import {type Figures, type LastOpen, Main, Months, NoFigures, type Reading, rowId, useBackAtRow, useInOrder, useMonth} from './Month.tsx';
+import {categoryName, Spoken, useLedger} from './money.tsx';
+import {monthText} from './months.ts';
 import {useSay, useSayParts, type Word} from './wording.ts';
 
-/* A month's budgets and spending. Nothing here changes anything: what can be done about it is handed in. */
+/* A month's budgets and spending. Nothing here changes anything: what can be done about it is handed in.
+   These screens are only in a build that has budgets (features.ts). */
 
 /** A month of the person whose app this is. */
 export const readMonth = (read: <T>(path: string) => Promise<T>) => (month: string) => read<BudgetMonth>(`/api/budget?${new URLSearchParams({month})}`);
-export type Reading = {ask: (month: string) => Promise<BudgetMonth>; watch: Watch};
-/** `figures` are of the month before while the next ones load, and are gone when that fails. `away`: it failed for want of a connection. */
-export type Figures = {figures: BudgetMonth | null; failed: boolean; away: boolean; busy: boolean; retry: () => void};
-export function useMonth(month: string, reading: Reading): Figures {
-  const [state, setState] = useState<{figures: BudgetMonth | null; failures: number; busy: boolean}>({figures: null, failures: 0, busy: true}), away = useAway(state.failures);
-  // Try Again goes away with the notice, once there are figures again. Then the focus moves on.
-  const again = useRef(false), {figures} = state;
-  useEffect(() => {if (figures && again.current) {again.current = false; returnFocus()}}, [figures]);
-  // Only the answer to the latest question counts.
-  const turn = useRef(0), load = async () => {
-    const mine = ++turn.current;
-    setState(known => ({...known, busy: true}));
-    try {
-      const figures = await reading.ask(month);
-      if (mine === turn.current) setState({figures, failures: 0, busy: false});
-    } catch { if (mine === turn.current) setState(({failures}) => ({figures: null, failures: failures + 1, busy: false})); }
-  };
-  const latest = useRef({load, watch: reading.watch});
-  latest.current = {load, watch: reading.watch};
-  // biome-ignore lint/correctness/useExhaustiveDependencies: asks again for another month
-  useEffect(() => {
-    void latest.current.load();
-    const stop = latest.current.watch((record: Changed | null) => {if (!record || 'transactionId' in record || 'budgetId' in record) void latest.current.load()});
-    return () => {turn.current++; stop()};
-  }, [month]);
-  return {figures, failed: state.failures > 0, away, busy: state.busy, retry: () => {again.current = true; void load()}};
-}
-/** The category that was open last, with its month, until the person is back at its row. */
-export type LastOpen = RefObject<{categoryId: string; month: string} | null>;
-const rowId = (categoryId: string) => `category-${categoryId}`;
-/** Back from a category the person is at its row again. The rows come with the figures, so it waits for the first ones. */
-export function useBackAtRow(figures: BudgetMonth | null, last: LastOpen) {
-  useEffect(() => {
-    if (!figures || !last.current) return;
-    const {categoryId, month} = last.current, row = month === figures.month ? document.getElementById(rowId(categoryId)) : null, {activeElement} = document;
-    last.current = null;
-    // Unless the person has gone on to something else meanwhile.
-    if (!row || (activeElement && activeElement !== document.body && !activeElement.matches('h1'))) return;
-    row.scrollIntoView({block: 'center'});
-    row.focus({preventScroll: true});
-  }, [figures, last]);
-}
-/** What stands where the figures would be. `text` is for a screen that has something else as well. */
-export function NoFigures({figures, failed, away, busy, retry, text}: Figures & {text?: Word}) {
-  const {t} = useLanguage(), say = useSay();
-  if (away) return <OfflineHere text={text}/>;
-  if (failed) return <div className="card notice" role="alert"><p>{say('budgetsFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={() => {if (!busy) retry()}}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>;
-  return figures ? null : <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>;
-}
-
 /** A text with amounts in it that breaks between them, never inside one. */
 export function useWhole(): (word: Word, values: Record<string, string>) => ReactNode {
   const sayParts = useSayParts();
@@ -73,14 +22,6 @@ export function useWhole(): (word: Word, values: Record<string, string>) => Reac
 }
 function Meter({part, left}: Standing) {
   return <span className={left < 0 ? 'meter meter-over' : 'meter'} style={{'--part': part} as CSSProperties} aria-hidden="true"/>;
-}
-/** The amount that a card is about, with a small word after it. */
-export function Main({units, ...rest}: {units: number; word?: string; over?: boolean}) {
-  return <Figure {...useLedger().baht(units)} {...rest}/>;
-}
-/** The same for an amount in any currency, as `useLedger` writes it. */
-export function Figure({text, spoken, word, over, good}: {text: string; spoken: string; word?: string | null; over?: boolean; /** In green. */ good?: boolean}) {
-  return <p className={over ? 'main over' : good ? 'main good' : 'main'} style={{'--chars': text.length + (word ? word.length + 1 : 0)} as CSSProperties}><span className="whole"><Spoken text={text} spoken={spoken}/></span>{word && <> <small className={over ? 'over' : undefined}>{word}</small></>}</p>;
 }
 /** What is left of a budget, or by how much it is over. */
 function Left({plan}: {plan: Standing}) {
@@ -103,11 +44,6 @@ export function MonthCard({figures, title, address, action}: {figures: BudgetMon
   return address ? <a className="card summary" href={address}>{content}</a> : <div className="card summary">{content}</div>;
 }
 
-/** Categories in the person's own order, so that each keeps its place whatever is spent. */
-export function useInOrder(): <T extends {categoryId: string}>(items: readonly T[]) => T[] {
-  const places = new Map(useCategories().map(({categoryId}, index) => [categoryId, index]));
-  return items => [...items].sort((a, b) => (places.get(a.categoryId) ?? places.size) - (places.get(b.categoryId) ?? places.size));
-}
 /** `address` is where a category opens, before its id and the month. */
 export function CategoryRows({items, month, address, more}: {items: readonly MonthCategory[]; month: string; address: string; more?: ReactNode}) {
   return <>{items.map(item => <li key={item.categoryId}><CategoryRow item={item} address={`${address}/${item.categoryId}/${month}`}/></li>)}{more && <li>{more}</li>}</>;
@@ -115,10 +51,10 @@ export function CategoryRows({items, month, address, more}: {items: readonly Mon
 function CategoryRow({item, address}: {item: MonthCategory; address: string}) {
   const {language} = useLanguage(), {baht, categories} = useLedger(), say = useSay(), whole = useWhole(), category = categories.find(({categoryId}) => categoryId === item.categoryId);
   const name = category ? categoryName(category, language) : '', archived = category?.archivedAt ? say('archivedTag') : null, plan = hasBudget(item) ? standing(item.budget, item.spent) : null;
-  if (!plan) return <a className="row money budget-row" id={rowId(item.categoryId)} href={address}><Tile category={category?.icon}/><span className="row-text"><span>{name}</span>{archived && <small>{archived}</small>}</span><span className="row-value"><Spoken text={baht(item.spent).text} spoken={baht(item.spent).spoken}/></span><Icon name="next"/></a>;
+  if (!plan) return <a className="row money budget-row" id={rowId('budget', item.categoryId)} href={address}><Tile category={category?.icon}/><span className="row-text"><span>{name}</span>{archived && <small>{archived}</small>}</span><span className="row-value"><Spoken text={baht(item.spent).text} spoken={baht(item.spent).spoken}/></span><Icon name="next"/></a>;
   const over = plan.left < 0, spent = baht(plan.spent), budget = baht(plan.budget), left = baht(Math.abs(plan.left));
   // Spoken in one piece, because the parts stand in another order than they are read.
-  return <a className="row money budget-row" id={rowId(item.categoryId)} href={address}>
+  return <a className="row money budget-row" id={rowId('budget', item.categoryId)} href={address}>
     <Tile category={category?.icon}/>
     <span className="row-text"><span><Spoken text={name} spoken={`${name}, ${say(over ? 'budgetSpokenOver' : 'budgetSpoken', {spent: spent.bareSpoken, budget: budget.spoken, left: left.spoken, over: left.spoken})}`}/></span>
       <small><span aria-hidden="true">{whole('spentOf', {spent: spent.bare, budget: budget.text})}</span>{archived && <> · {archived}</>}</small></span>
@@ -127,35 +63,34 @@ function CategoryRow({item, address}: {item: MonthCategory; address: string}) {
   </a>;
 }
 
-type MonthsProps = {month: string; now: string; /** How many months after this one there are. */ ahead?: number; choose: (month: string) => void; /** Read out once the figures of a chosen month are there. */ announced: string};
-/** One month back or on, or the device's own list behind the name. */
-export function Months({month, now, ahead = AHEAD, choose, announced}: MonthsProps) {
-  const {language} = useLanguage(), say = useSay(), [moved, setMoved] = useState(false);
-  const go = (next: string) => {setMoved(true); choose(next)};
-  // One that cannot go any further keeps the focus, so it is not really disabled.
-  const step = (by: 1 | -1, off: boolean) => <button className="round-button" type="button" aria-label={say(by < 0 ? 'previousMonth' : 'nextMonth')} aria-disabled={off || undefined} onClick={() => {if (!off) go(monthLater(month, by))}}><Icon name={by < 0 ? 'back' : 'next'}/></button>;
-  return <div className="months">
-    {step(-1, month <= FIRST_MONTH)}
-    <span className="chooses"><span aria-hidden="true">{monthText(month, language)}</span><Icon name="choose"/>
-      <select aria-label={say('chooseMonth')} value={month} onChange={event => go(event.target.value)}>{monthChoices(month, now, ahead).map(item => <option key={item} value={item}>{monthText(item, language)}</option>)}</select></span>
-    {step(1, month >= monthLater(now, ahead))}
-    <span className="visually-hidden" role="status">{moved && announced}</span>
-  </div>;
+const WATCHED = 3;
+type BudgetCardsProps = {month: string; state: Figures<BudgetMonth>; last: LastOpen; /** Where the budgets are, and where one category opens, before the month. */ budgets: string; category: string; /** Offered while there is no budget. */ setBudgets?: () => void};
+/** The present month's budgets on Overview, and those to look at. */
+export function BudgetCards({month, state, last, budgets, category, setBudgets}: BudgetCardsProps) {
+  const say = useSay(), {figures, busy} = state, watched = figures ? toWatch(figures) : [], some = figures?.categories.some(({budget}) => budget !== null), address = `${budgets}/${month}`;
+  useBackAtRow(figures, last, 'budget');
+  return <>
+    <NoFigures {...state} text="offlineBudgets" problem="budgetsFailed"/>
+    {figures && <div aria-busy={busy || undefined}>
+      <MonthCard figures={figures} title address={some || !setBudgets ? address : undefined} action={!some && setBudgets && <button className="secondary-button" type="button" disabled={figures.month !== month} onClick={setBudgets}>{say('setBudgets')}</button>}/>
+      {watched.length > 0 && <Group title={say('watch')} list><CategoryRows items={watched.slice(0, WATCHED)} month={figures.month} address={category} more={watched.length > WATCHED && <a className="row" href={address}><span className="row-text">{say('watchMore')}</span><Icon name="next"/></a>}/></Group>}
+    </div>}
+  </>;
 }
 
 export type Edit = (figures: BudgetMonth, categoryId?: string) => void;
-type BudgetsProps = {/** Said about the figures, so not where they could not be loaded. */ about?: ReactNode; month: string; now: string; reading: Reading; last: LastOpen; choose: (month: string) => void; address: string; /** Without it the budgets are for reading only. */ edit?: Edit; /** Said when there are none and none can be set. */ none?: string};
+type BudgetsProps = {/** Said about the figures, so not where they could not be loaded. */ about?: ReactNode; month: string; now: string; reading: Reading<BudgetMonth>; last: LastOpen; choose: (month: string) => void; address: string; /** Without it the budgets are for reading only. */ edit?: Edit; /** Said when there are none and none can be set. */ none?: string};
 export function Budgets({month, now, reading, last, choose, address, edit, none, about}: BudgetsProps) {
   const {language} = useLanguage(), {baht} = useLedger(), say = useSay(), inOrder = useInOrder(), state = useMonth(month, reading), {figures, busy} = state;
   const name = monthText(month, language), plan = figures && summaryOf(figures).plan, spent = figures?.categories.filter(({count, budget}) => count && budget === null) ?? [];
   const figure = figures && (plan ? `${baht(Math.abs(plan.left)).spoken} ${say(plan.left < 0 ? 'over' : 'left')}` : `${baht(figures.totals.spent).spoken} ${say('spentWord')}`);
-  useBackAtRow(figures, last);
+  useBackAtRow(figures, last, 'budget');
   /** Old figures under the name of the next month are to look at only. */
   const waiting = figures?.month !== month, set = () => {if (figures && !waiting) edit?.(figures)};
   return <>
     {!state.failed && about}
     <Months month={month} now={now} choose={choose} announced={waiting ? '' : `${name}, ${figure}`}/>
-    <NoFigures {...state}/>
+    <NoFigures {...state} problem="budgetsFailed"/>
     {figures && <div aria-busy={busy || undefined}>
       {plan && <MonthCard figures={figures}/>}
       {plan && edit && <Group><button className="row row-action" type="button" disabled={waiting} onClick={set}>{say('editBudgets')}</button></Group>}
@@ -171,12 +106,12 @@ export function Budgets({month, now, reading, last, choose, address, edit, none,
 }
 
 /** One category in one month. What it is about stands in the title; `children` are the transactions behind the figure. */
-export function CategoryMonth({categoryId, month, reading, edit, children}: {categoryId: string; month: string; reading: Reading; edit?: Edit; children: ReactNode}) {
+export function CategoryMonth({categoryId, month, reading, edit, children}: {categoryId: string; month: string; reading: Reading<BudgetMonth>; edit?: Edit; children: ReactNode}) {
   const {language} = useLanguage(), {baht, categories, history} = useLedger(), say = useSay(), state = useMonth(month, reading), {figures} = state;
   const found = figures?.categories.find(item => item.categoryId === categoryId), {budget = null, from = null, until = null, spent = 0} = found ?? {}, plan = budget === null ? null : standing(budget, spent);
   const archived = Boolean(categories.find(item => item.categoryId === categoryId)?.archivedAt), short = (item: string) => monthText(item, language, 'short'), shown = shownUnits(spent, BAHT), back = baht(-spent), changes = found && history(found);
   return <>
-    <NoFigures {...state}/>
+    <NoFigures {...state} problem="budgetsFailed"/>
     {figures && <>
       <div className="card summary"><h2>{monthText(month, language)}</h2>
         {plan ? <><Left plan={plan}/><Meter {...plan}/><Used plan={plan}/></> : <Main units={spent} word={say('spentWord')}/>}

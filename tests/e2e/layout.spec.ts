@@ -1,4 +1,4 @@
-import {goTo, misfits, open, openWallet, title} from './ledger.ts';
+import {atEnd, goTo, misfits, open, openWallet, title} from './ledger.ts';
 import {addPerson, expect, signIn, test} from './people.ts';
 import {month, seed} from './seed.ts';
 
@@ -7,15 +7,15 @@ test('every screen opens from the main navigation, and what is not in it from Mo
   await page.goto('/');
   await signIn(page, person.email);
   await expect(heading).toHaveText('Overview');
-  for (const name of narrow ? ['Transactions', 'Income', 'More', 'Overview'] : ['Transactions', 'Income', 'Budgets', 'Accounts', 'Categories', 'Settings', 'Overview']) {
+  for (const name of narrow ? ['Transactions', 'Income', 'More', 'Overview'] : ['Transactions', 'Income', 'Accounts', 'Categories', 'Settings', 'Overview']) {
     await nav.getByRole('link', {name}).click();
     await expect(heading).toHaveText(name);
     await expect(nav.getByRole('link', {name})).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveTitle(`${name} · MW Wallet TEST`);
   }
-  await expect(nav.getByRole('link')).toHaveText(narrow ? ['Overview', 'Transactions', 'Income', 'More'] : ['Overview', 'Transactions', 'Income', 'Budgets', 'Accounts', 'Categories', 'Settings']);
-  if (narrow) for (const name of ['Budgets', 'Accounts', 'Categories', 'Settings']) {
-    await goTo(page, name as 'Budgets');
+  await expect(nav.getByRole('link')).toHaveText(narrow ? ['Overview', 'Transactions', 'Income', 'More'] : ['Overview', 'Transactions', 'Income', 'Accounts', 'Categories', 'Settings']);
+  if (narrow) for (const name of ['Accounts', 'Categories', 'Settings'] as const) {
+    await goTo(page, name);
     await expect(heading).toHaveText(name);
     await expect(page).toHaveTitle(`${name} · MW Wallet TEST`);
     // They are under More, and Back leads there.
@@ -89,28 +89,20 @@ test('the bar title appears when the large title scrolls under the bar', async (
 for (const language of ['en', 'th'] as const) test(`at the end of every screen nothing is behind the buttons and tabs, and no title in the bar is cut (${language})`, async ({page}) => {
   test.slow();
   const person = await addPerson(language), main = page.getByRole('main');
-  await seed(person, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Cash'); for (let turn = 0; turn < 12; turn++) await at.spend(bank, 10_000, `${month()}-01`); await at.budget(month(), 50_000)});
+  await seed(person, async at => {const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Cash'); for (let turn = 0; turn < 12; turn++) await at.spend(bank, 10_000, `${month()}-01`)});
   await page.goto('/');
   await signIn(page, person.email);
-  await expect(main.locator('.summary')).toHaveCount(2);
+  await expect(main.locator('.part')).toHaveCount(2);
   for (const [width, height, size] of [[320, 568, '212.5%'], [375, 667, ''], [844, 390, ''], [820, 1106, '212.5%'], [1180, 746, '212.5%']] as const) {
     await page.setViewportSize({width, height});
     await page.evaluate(value => {document.documentElement.style.fontSize = value}, size);
-    for (const screen of ['overview', 'transactions', 'income', 'more', 'budgets', 'accounts', 'settings', 'categories', 'rates', 'net-worth']) {
+    for (const screen of ['overview', 'transactions', 'income', 'more', 'accounts', 'settings', 'categories', 'rates', 'net-worth']) {
       if (screen === 'more' && width > 1050) continue;
       await page.evaluate(to => {location.hash = to}, screen);
       await expect(page.locator('.connecting, [aria-busy=true]')).toHaveCount(0);
       await expect(main.locator('.content > :not(.large-title, [role=status])').first()).toBeVisible();
-      const look = () => page.evaluate(async () => {
-        const main = document.querySelector('main') as HTMLElement;
-        for (const node of [document.documentElement, main]) node.scrollTop = node.scrollHeight;
-        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-        const last = [...main.querySelectorAll('.content > *')].filter(node => node.checkVisibility() && node.getBoundingClientRect().height > 1).at(-1)?.getBoundingClientRect().bottom ?? 0;
-        const bars = getComputedStyle(main).overflowY === 'auto' ? [] : [...document.querySelectorAll('nav, .adders')].map(bar => bar.getBoundingClientRect().top), name = document.querySelector('.topbar h1') as HTMLElement;
-        return {behind: last > Math.min(innerHeight, ...bars), cut: name.scrollWidth > name.clientWidth + 1};
-      });
       // What is still loading makes a screen longer.
-      await expect.poll(look, `${screen}, ${width} px, text ${size || '100%'}`).toEqual({behind: false, cut: false});
+      await expect.poll(() => atEnd(page), `${screen}, ${width} px, text ${size || '100%'}`).toEqual({behind: false, cut: false});
     }
   }
 });
@@ -140,16 +132,16 @@ for (const language of ['en', 'th'] as const) test(`the names of the tabs stay w
   }
 });
 
-test('budgets keep the tab they were opened from, net worth is always under Overview, accounts are always under More', async ({page, person}) => {
+test('a category and net worth are always under Overview, accounts are always under More', async ({page, person}) => {
   let bank = '';
-  await seed(person, async at => {bank = await at.account('Bank', {opening: 1_000_000}); await at.spend(bank, 5_000, `${month()}-01`); await at.budget(month(), 50_000)});
+  await seed(person, async at => {bank = await at.account('Bank', {opening: 1_000_000}); await at.spend(bank, 5_000, `${month()}-01`)});
   await page.setViewportSize({width: 440, height: 850});
   await page.goto('/');
   await signIn(page, person.email);
-  await expect(page.locator('.summary')).toHaveCount(2);
+  await expect(page.locator('.part')).toHaveCount(2);
   const tab = page.locator('nav a[aria-current]'), to = (hash: string) => page.evaluate(next => {location.hash = next}, hash), category = await seed(person, at => at.idOf('Food & dining'));
-  for (const [screen, fromOverview, otherwise] of [['budgets', 'Overview', 'More'], [`budget/${category}/${month()}`, 'Overview', 'More'], ['net-worth', 'Overview', 'Overview'], ['accounts', 'More', 'More'], [`account/${bank}`, 'More', 'More'], ['settings', 'More', 'More']]) {
-    for (const [from, lit] of [['overview', fromOverview], ['transactions', otherwise], ['more', otherwise]]) {
+  for (const [screen, lit] of [[`category/${category}/${month()}`, 'Overview'], ['net-worth', 'Overview'], ['accounts', 'More'], [`account/${bank}`, 'More'], ['settings', 'More']]) {
+    for (const from of ['overview', 'transactions', 'more']) {
       await to(from);
       await expect(tab).toHaveText(from === 'overview' ? 'Overview' : from === 'more' ? 'More' : 'Transactions');
       await to(screen);
@@ -164,7 +156,7 @@ test('Categories are under More or in the sidebar, no longer in Settings, and an
   const main = page.getByRole('main'), bar = page.getByRole('navigation'), back = page.getByRole('banner').getByRole('link', {name: 'Back'});
   await page.setViewportSize({width: 440, height: 900});
   await open(page, person, 'more');
-  await expect(main.locator('.rows').first().locator('.row')).toHaveText(['Budgets', 'Accounts', 'Categories', 'Transfer']);
+  await expect(main.locator('.rows').first().locator('.row')).toHaveText(['Accounts', 'Categories', 'Transfer']);
   await expect(main.locator('.row').filter({hasText: 'Categories'}).locator('.icon-categories')).toHaveCount(1);
   await main.getByRole('link', {name: 'Categories'}).click();
   await expect(title(page)).toHaveText('Categories');
@@ -179,7 +171,7 @@ test('Categories are under More or in the sidebar, no longer in Settings, and an
   await context.setOffline(false);
   await expect(main.getByRole('link', {name: 'Categories'})).toBeVisible();
   await page.setViewportSize({width: 1180, height: 820});
-  await expect(bar.locator('a, button')).toHaveText(['Overview', 'Transactions', 'Income', 'Budgets', 'Accounts', 'Categories', 'Transfer', 'Settings']);
+  await expect(bar.locator('a, button')).toHaveText(['Overview', 'Transactions', 'Income', 'Accounts', 'Categories', 'Transfer', 'Settings']);
   await bar.getByRole('link', {name: 'Categories'}).click();
   await expect(bar.getByRole('link', {name: 'Categories'})).toHaveAttribute('aria-current', 'page');
   await expect(back).toHaveCount(0);

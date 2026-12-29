@@ -517,17 +517,21 @@ test('no amount, note or name is kept on the device, in an address or in the con
   await sheet(page).getByLabel('Note').fill('Quiet lunch');
   await press(page, 'Save 43.21 THB');
   await expect(row(page, '43 THB')).toBeVisible();
-  await page.goto('/#budgets');
-  await page.getByRole('button', {name: 'Set Budgets'}).click();
-  await page.keyboard.type('56789');
-  await press(page, 'Save');
+  // Overview, a category in it, and what is searched for.
+  await page.goto('/#overview');
   await row(page, 'Food & dining').getByRole('link').click();
   await expect(row(page, '43 THB')).toBeVisible();
-  await expect(page.locator('.summary')).toContainText('56,789 THB');
-  await page.goto('/#overview');
-  await expect(page.locator('.summary').last()).toContainText('56,789 THB');
+  await page.goto('/#transactions');
+  for (const text of ['quiet LUNCH', '43.21']) {
+    await page.getByRole('searchbox', {name: 'Search'}).fill(text);
+    await expect(page.getByText('1 result', {exact: true})).toBeAttached();
+    await expect(row(page, '43 THB')).toBeVisible();
+    await page.getByRole('button', {name: 'Clear Search'}).click();
+    await expect(page.getByText('1 result', {exact: true})).toHaveCount(0);
+  }
+  await expect(row(page, name)).toHaveCount(2);
   const kept = JSON.stringify([said, addresses, await page.evaluate(async () => [{...localStorage}, {...sessionStorage}, await caches.keys(), (await indexedDB.databases()).length, document.title, history.state])]);
-  for (const secret of [name, '98765', '98,765', '4321', '43.21', 'Quiet', '56789', '56,789', '5678900', 'dining', encodeURIComponent(name)]) expect(kept).not.toContain(secret);
+  for (const secret of [name, '98765', '98,765', '4321', '43.21', 'Quiet', 'quiet', 'LUNCH', 'dining', encodeURIComponent(name)]) expect(kept).not.toContain(secret);
 });
 
 for (const language of ['en', 'th'] as const) test(`the days head the list in large, wherever transactions are, and fit (${language})`, async ({page}) => {
@@ -559,7 +563,7 @@ for (const language of ['en', 'th'] as const) test(`the days head the list in la
 for (const language of ['en', 'th'] as const) {
   test(`at 375 px and twice the text size nothing is cut off or too wide (${language})`, async ({page}) => {
     test.slow();
-    const alex = await addPerson(language, {called: 'Alex', isSuper: true}), sam = await addPerson(language, {called: 'Sam'}), name = 'Household savings account';
+    const alex = await addPerson(language, {called: 'Alex', isSuper: true}), sam = await addPerson(language, {called: 'Sam'}), name = 'Household savings account', food = await seed(sam, at => at.idOf('Food & dining'));
     await page.setViewportSize({width: 375, height: 750});
     await open(page, alex, 'accounts', [sam]);
     await page.evaluate(() => {document.documentElement.style.fontSize = '212.5%'});
@@ -598,7 +602,7 @@ for (const language of ['en', 'th'] as const) {
     await fits('more');
     for (const control of [false, true]) {
       await openWallet(page, sam, control);
-      for (const screen of ['overview', 'transactions', 'accounts', 'more', 'settings', 'categories', 'budgets']) {
+      for (const screen of ['overview', 'transactions', 'accounts', 'more', 'settings', 'categories', `category/${food}/${month()}`]) {
         await page.evaluate(to => {location.hash = to}, `view/${screen}`);
         await expect(page.locator('main .connecting')).toHaveCount(0);
         await expect(page.locator('.view-strip')).toBeVisible();
@@ -707,7 +711,7 @@ test('a merchant is the title of its row, the category comes before the account,
   await expect(row(page, '−70 THB').locator('.row-text')).toHaveText('Food & diningBank');
   await expect(row(page, '+10 THB').locator('.row-text')).toHaveText('Food & diningRefund · Bank');
   await expect(row(page, 'Cafe').locator('.tile:not(.tile-plain)')).toHaveCount(1);
-  for (const [screen, line] of [['transactions', 'AirlineFood & dining · Bank'], [`budget/${food}/${month()}`, 'AirlineFood & dining · Bank'], [`account/${account}`, 'AirlineFood & dining']]) {
+  for (const [screen, line] of [['transactions', 'AirlineFood & dining · Bank'], [`category/${food}/${month()}`, 'AirlineBank'], [`account/${account}`, 'AirlineFood & dining']]) {
     await page.goto(`/#${screen}`);
     await expect(text('Airline'), screen).toHaveText(line);
     await expect(page.getByRole('main'), screen).not.toContainText('Secret');

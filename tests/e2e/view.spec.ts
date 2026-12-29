@@ -23,7 +23,6 @@ async function two() {
     // The other account was used last, so only as the default does the jar come first.
     await at.spend(jar, 3_000, today(), {merchant: 'Guess', estimate: true});
     await at.spend(purse, 5_000, today(), {merchant: 'Noodles'});
-    await at.budget(month(), 60_000);
     await at.prefer(jar);
     await command(sam, 'categoryOrder.set', {kind: 'expense', categoryIds: [await at.idOf('Travel'), await at.idOf('Food & dining')]});
   });
@@ -56,14 +55,15 @@ test('read only: every screen of the other person is there, nothing can be chang
   const nothing = async (screen: string) => {
     await expect(page.locator('.connecting')).toHaveCount(0);
     await expect(page.getByRole('button', {name: /Add|Edit|Save|Delete|Archive|Restore|Confirm|Correct|Set|Undo|Move|Manage|Try Again/}), screen).toHaveCount(0);
-    await expect(page.locator('form, input:not([type=radio]):not([role=switch]), .handle'), screen).toHaveCount(0);
+    await expect(page.locator('form, input:not([type=radio]):not([role=switch]):not([type=search]), .handle'), screen).toHaveCount(0);
     // A button on a screen opens a record to read it, leads to another month, shows more of a list, or narrows it to a period. None does anything else.
     await expect(page.locator('main button:not(.row.money, .months button, #dates)').filter({hasNotText: /^Show (More|All \d+)/}), screen).toHaveCount(0);
     await expect(page.locator('body'), screen).not.toContainText('Own bank');
     await expect(page.locator('.view-exit'), screen).toHaveText('Exit');
   };
   await nothing('overview');
-  for (const [screen, text] of [['transactions', 'Noodles'], ['budgets', '600 THB'], ['accounts', '700 THB'], ['categories', 'Travel'], ['rates', ''], ['settings', 'Default Currency'], ['net-worth', 'Purse']] as const) {
+  const food = await seed(sam, at => at.idOf('Food & dining'));
+  for (const [screen, text] of [['transactions', 'Noodles'], [`category/${food}/${month()}`, 'Noodles'], ['accounts', '700 THB'], ['categories', 'Travel'], ['rates', ''], ['settings', 'Default Currency'], ['net-worth', 'Purse']] as const) {
     await page.goto(`/#view/${screen}`);
     await expect(main).toContainText(text);
     await expect(strip(page)).toBeVisible();
@@ -404,7 +404,7 @@ test('full control: what is added, changed and deleted is the other person’s, 
   });
 });
 
-test('full control: a transfer leaves their account, also to one’s own, and their settings, budgets, accounts and order are changed for them', async ({page}) => {
+test('full control: a transfer leaves their account, also to one’s own, and their settings, accounts and order are changed for them', async ({page}) => {
   test.slow();
   const {alex, sam} = await two(), main = page.getByRole('main');
   await open(page, alex, 'overview', [sam]);
@@ -432,12 +432,6 @@ test('full control: a transfer leaves their account, also to one’s own, and th
   await press(page, `Save for ${sam.name}`);
   await done(page);
   await expect(row(page, 'Tin')).toBeVisible();
-  await page.goto('/#view/budgets');
-  await page.getByRole('button', {name: 'Edit Budgets'}).click();
-  await sheet(page).getByLabel('Groceries').fill('900');
-  await press(page, `Save for ${sam.name}`);
-  await done(page);
-  await expect(status(page, `For ${sam.name}: Budgets saved`)).toBeVisible();
   await page.goto('/#view/settings');
   await main.getByRole('combobox', {name: 'Default Currency'}).selectOption('EUR');
   await expect(main.getByRole('combobox', {name: 'Default Currency'})).toHaveValue('EUR');
@@ -448,9 +442,9 @@ test('full control: a transfer leaves their account, also to one’s own, and th
   await home(page);
   const owner = await connectOwner();
   try {
-    const {rows} = await owner.query(`SELECT split_part(u.display_name, ' ', 1) AS who, u.default_currency AS currency, u.language, a.name AS chosen, (SELECT count(*)::int FROM app.budgets b WHERE b.owner_user_id = u.user_id) AS budgets, (SELECT string_agg(name, ' ' ORDER BY name) FROM app.accounts c WHERE c.owner_user_id = u.user_id) AS accounts
+    const {rows} = await owner.query(`SELECT split_part(u.display_name, ' ', 1) AS who, u.default_currency AS currency, u.language, a.name AS chosen, (SELECT string_agg(name, ' ' ORDER BY name) FROM app.accounts c WHERE c.owner_user_id = u.user_id) AS accounts
       FROM app.users u LEFT JOIN app.accounts a ON a.account_id = u.default_account_id WHERE u.user_id = ANY($1) ORDER BY 1`, [[alex.userId, sam.userId]]);
-    expect(rows).toEqual([{who: 'Alex', currency: 'THB', language: 'en', chosen: null, budgets: 0, accounts: 'Own bank Own cash'}, {who: 'Sam', currency: 'EUR', language: 'en', chosen: 'Purse', budgets: 2, accounts: 'Jar Purse Tin'}]);
+    expect(rows).toEqual([{who: 'Alex', currency: 'THB', language: 'en', chosen: null, accounts: 'Own bank Own cash'}, {who: 'Sam', currency: 'EUR', language: 'en', chosen: 'Purse', accounts: 'Jar Purse Tin'}]);
   } finally { await owner.end(); }
   await goTo(page, 'Accounts');
   await expect(row(page, 'Own cash')).toContainText('40 THB');

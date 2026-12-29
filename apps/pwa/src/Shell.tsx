@@ -3,7 +3,7 @@ import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {OfflinePill} from './offline.tsx';
 import type {Other} from './session.tsx';
-import {addressIn, type Place, type ScreenId, screens, sidebar, solid, tabs} from './screens.ts';
+import {addressIn, APART, type Place, type ScreenId, screens, sidebar, solid, tabs} from './screens.ts';
 import {useTitleCollapsed} from './title.ts';
 import {useSay} from './wording.ts';
 
@@ -58,7 +58,7 @@ export function Shell({place: {id, tab}, wide, at, opener, title: name, named, o
     {buttons}
     <nav aria-label={t('Main', 'หลัก')} style={{'--i': items.indexOf(current), '--n': items.length} as CSSProperties}>
       {items.flatMap(item => {
-        const link = <a key={item} className={item === 'budgets' ? 'apart' : undefined} href={to(item)} aria-current={item !== current ? undefined : inside ? 'true' : 'page'}>
+        const link = <a key={item} className={item === APART ? 'apart' : undefined} href={to(item)} aria-current={item !== current ? undefined : inside ? 'true' : 'page'}>
           {solid[item] ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d={solid[item]}/></svg> : <Icon name="settings"/>}<span>{t(...screens[item].label)}</span></a>;
         return item === 'settings' && transfer ? [<button key="transfer" type="button" onClick={transfer}><Icon name="transfer"/><span>{say('transfer')}</span></button>, link] : [link];
       })}

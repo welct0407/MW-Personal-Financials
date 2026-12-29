@@ -1,0 +1,47 @@
+# Change notes — batch B12, budgets hidden, Overview by month and search, 29 December 2026
+
+## Purpose
+
+Three owner points (29 December 2026): for the first release budgets are confusing, so they leave the screens while the table and code stay; Overview shows the month by category, expenses then income, in green and red; Transactions gets a search. Built in the working tree on top of B11 (62c3548). **No database change and no loan app change.** The repository is public, so only "work" is written.
+
+## Changes
+
+1. **Budgets off the screens.** Build setting `VITE_BUDGETS` (`on` or `off`, default `off`; anything else stops the build; not set for DEV or PROD). Off: no Budgets in More, the sidebar, Overview or a category screen, no text about them, and `#budgets` and `#budget/...` lead to Overview, also in the other person's app. Table, saved budgets, `/api/budget`, the command, components and tests stay.
+2. **Overview by month.** Under the Net Worth card: the month (with back, next and the month list, not later than this month, kept in the address `#overview/<month>`), then Expenses and Income, each with a total and a row per category (icon, name, share, amount), largest first, red with a minus and green with a plus. A row opens `#category/<id>/<month>` with the entries by day. Transfers, openings, adjustments and unpaid work are in neither part.
+3. **Search in Transactions.** A field above Show and Dates; it searches merchant, note and amounts on the server together with the account, Deleted and Dates. The text goes in the body of `POST /api/transactions/search` and never in an address, log, page address or on the device.
+
+**Decided on the way:** the search is a POST that only reads, so the text stays out of the request log; a number must match an amount as shown, not part of one; for a transfer between two people only the person's own line can match; the budget browser tests run against a third test website built with the setting on.
+
+**After the reviews:** old figures and lists are dimmed while new ones load; the month stands closer to its categories than to Net Worth; category screens do not repeat the category in each row or explain refunds; shares stop at 99% when there are several; Escape and Enter in the search field; the offline text of Overview and two Thai texts.
+
+**API:** new `GET /api/month?month=` (also with `as`); `GET /api/transactions` with `categoryId` and `month` also answers for income categories; new `POST /api/transactions/search` (body fields `accountId`, `show`, `from`, `to`, `limit`, `before`, `search`, `amount`). Every older request is unchanged.
+
+**Documents:** `docs/Solution_Design.md` (status, version one, Overview text, new B12 section), `README.md` (status, introduction, build setting).
+
+## Checks
+
+| Command | Result |
+| --- | --- |
+| Unit tests | 175 passed (Byte, local) |
+| Database and API tests | 174 passed (Byte, local) |
+| Browser tests | The changed specs, by area, passed locally |
+| Independent review (Chase) | No high or medium finding. Low: `lower()` depends on the database's collation; checked on DEV, `en_US.UTF8`, so capitals are fine |
+| Design review (Echo) | One must-fix and five should-fix, all fixed except one left out on purpose: category names are not searched (the request names merchant, note and amount). The five optional points are done too |
+| GitHub run (full) | Pending |
+| DEV release | Pending: API first, then the website |
+
+## Not run
+
+- A real iPhone or iPad, VoiceOver, and Thai read by a native speaker.
+
+## Recovery
+
+- Website first, then the API. No database change, so nothing to undo there; saved budgets are untouched.
+
+## Open questions
+
+- None for the owner at present.
+
+## Remaining work
+
+- Fill in the reviews, the GitHub run and the release.

@@ -3,6 +3,7 @@ import type {Opened} from './Accounts.tsx';
 import type {Account, Budget, Transaction, Work} from './api.ts';
 import {Notice as Archived} from './archive.tsx';
 import {BudgetEnded} from './BudgetSheet.tsx';
+import {BUDGETS} from './features.ts';
 import {leaveControl} from './dialogs.tsx';
 import {Trouble} from './fields.tsx';
 import {holdWhile, useHold} from './holds.ts';
@@ -32,7 +33,7 @@ export function MessageCard({message, show, check}: {message: Message; show: (me
   if ('deleted' in message) return <Deleted key={message.deleted.transactionId} transaction={message.deleted} restored={() => show({text: about(say('restored')), on: message.on})}/>;
   if ('paid' in message) return <Undone key={message.paid.workId} work={message.paid} operation="work.unpay" text={say('markedPaid')} done={() => show({text: about(say('markedUnpaid')), on: message.on})}/>;
   if ('deletedWork' in message) return <Undone key={message.deletedWork.workId} work={message.deletedWork} operation="work.restore" text={say('workDeleted')} done={() => show({text: about(say('workRestored')), on: message.on})}/>;
-  if ('ended' in message) return <BudgetEnded key={message.ended.budgetId} budget={message.ended} amount={message.amount} restored={() => show({text: about(say('budgetRestored')), on: message.on})}/>;
+  if ('ended' in message) return BUDGETS && <BudgetEnded key={message.ended.budgetId} budget={message.ended} amount={message.amount} restored={() => show({text: about(say('budgetRestored')), on: message.on})}/>;
   return <OpeningFailed key={message.opened.accountId} opened={message.opened} saved={text => show({text: about(text), on: message.on})}/>;
 }
 function Removed({entry, restored}: {entry: Waiting; restored: () => void}) {

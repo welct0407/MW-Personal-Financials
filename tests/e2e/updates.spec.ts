@@ -48,15 +48,15 @@ async function comes(page: Page, seen: {count: number}, build = 'next') {
 test('it is there by itself, on the same screen, and only once', async ({browserName, page, context, person}) => {
   test.skip(browserName !== 'chromium', COOKIE);
   const opened = loads(page);
-  await start(page, person, 'budgets');
+  await start(page, person, 'categories');
   // The first worker took over the page that brought it, and the page stayed.
   expect(opened.count).toBe(1);
   const seen = loads(page), [first] = await builds(page);
   await publish(context, page, 'next');
   await lookFor(page);
   await comes(page, seen);
-  await expect(page).toHaveURL(/#budgets$/);
-  await expect(title(page)).toHaveText('Budgets');
+  await expect(page).toHaveURL(/#categories$/);
+  await expect(title(page)).toHaveText('Categories');
   // Of the older builds only the last one stays, for a tab that is just opening.
   expect(await builds(page)).toEqual([first, 'next']);
   await page.evaluate(async first => {await (await caches.open(`mw-financials-shell-${first}`)).put('/assets/of-before.js', new Response('before'))}, first);
@@ -117,7 +117,7 @@ test('the other person’s app stays open, and it comes after leaving', async ({
   await comes(page, seen);
 });
 
-test('Undo is kept for a look at another app, and after five minutes it and a narrowed list hold only while the person is there', async ({browserName, page, context, person}) => {
+test('Undo is kept for a look at another app, and after five minutes it and a narrowed or searched list hold only while the person is there', async ({browserName, page, context, person}) => {
   test.skip(browserName !== 'chromium', COOKIE);
   await start(page, person);
   await row(page, 'Noodles').getByRole('button').click();
@@ -140,10 +140,12 @@ test('Undo is kept for a look at another app, and after five minutes it and a na
   await comes(page, seen);
   await hide(page, false);
   // On an iPhone nothing runs behind another app, so it comes on the way back.
-  await page.getByLabel('Show').selectOption('Bank');
-  const again = await waitsFor(context, page, 'third');
-  await page.evaluate(() => {document.dispatchEvent(new Event('visibilitychange'))});
-  await comes(page, again, 'third');
+  for (const [build, narrow] of [['third', () => page.getByLabel('Show').selectOption('Bank')], ['fourth', async () => {const search = page.getByRole('searchbox'); await search.fill('bank'); await search.press('Enter')}]] as const) {
+    await narrow();
+    const again = await waitsFor(context, page, build);
+    await page.evaluate(() => {document.dispatchEvent(new Event('visibilitychange'))});
+    await comes(page, again, build);
+  }
 });
 
 test('of two tabs the idle one takes it, and the one with a form keeps it, saves, and follows', async ({browserName, page, context, person}) => {

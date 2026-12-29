@@ -11,6 +11,7 @@ const paths = {
   clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   edit: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z',
+  search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3L20.5 20.5',
   // The minus is as wide as the plus. The arrows and the handle are from Lucide (licences.txt).
   minus: 'M5 12h14',
   transfer: 'm16 3 4 4-4 4M20 7H4m4 14-4-4 4-4M4 17h16',

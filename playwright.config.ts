@@ -1,6 +1,6 @@
 import {defineConfig, devices} from '@playwright/test';
 import {apiSettings} from './tests/db/connections.ts';
-import {API_ORIGIN, DEV_APP, TEST_APP} from './tests/e2e/addresses.ts';
+import {API_ORIGIN, BUDGETS_APP, DEV_APP, TEST_APP} from './tests/e2e/addresses.ts';
 
 const ci = Boolean(process.env.CI);
 // The device profiles match the loan app: iPhone 17 Pro Max, and iPad in both orientations (Safari bars take 74 px).
@@ -17,9 +17,10 @@ export default defineConfig({
   use: {baseURL: TEST_APP, trace: 'on-first-retry', locale: 'en-US'},
   webServer: [
     app('dev', DEV_APP),
-    app('test', TEST_APP, {VITE_API_ORIGIN: API_ORIGIN}),
+    app('test', TEST_APP, {VITE_API_ORIGIN: API_ORIGIN, VITE_BUDGETS: 'off'}),
+    app('test', BUDGETS_APP, {VITE_API_ORIGIN: API_ORIGIN, VITE_BUDGETS: 'on'}),
     {command: 'node services/api/server.ts', url: `${API_ORIGIN}/health`, reuseExistingServer: false, env: {
-      APP_ENV: 'test', AUTH_MODE: 'synthetic', FIREBASE_PROJECT_ID: 'synthetic-project', WEB_ORIGINS: TEST_APP, PORT: new URL(API_ORIGIN).port,
+      APP_ENV: 'test', AUTH_MODE: 'synthetic', FIREBASE_PROJECT_ID: 'synthetic-project', WEB_ORIGINS: `${TEST_APP},${BUDGETS_APP}`, PORT: new URL(API_ORIGIN).port,
       DB_HOST: apiSettings.host, DB_PORT: String(apiSettings.port), DB_NAME: apiSettings.database, DB_USER: apiSettings.user, DB_PASSWORD: apiSettings.password}},
   ],
   projects: [

@@ -44,12 +44,13 @@ function useOtherSession({own, call, person, control, exit, speakIn, ended}: Oth
   };
   const latestGone = useRef(gone);
   latestGone.current = gone;
-  const read: Session['read'] = async path => {
-    try { return await acting.read(path); } catch (error) {
+  const asked = async <T,>(answer: Promise<T>): Promise<T> => {
+    try { return await answer; } catch (error) {
       if (error instanceof Problem && error.status === 404) latestGone.current();
       throw error;
     }
   };
+  const read: Session['read'] = path => asked(acting.read(path)), search: Session['search'] = wanted => asked(acting.search(wanted));
   const book = useBook(read, open), {load: loadLoan, ...loan} = useLoan(acting.read, open), {data, rates, merchants} = book;
   // The person signed in sees in the list of people that the right has gone, too.
   const allowed = own.people.some(item => item.userId === userId && item.canView);
@@ -127,7 +128,7 @@ function useOtherSession({own, call, person, control, exit, speakIn, ended}: Oth
   // Seen from here the signed-in person is someone else, whose accounts are known already.
   const targets: Session['targets'] = async to => to === own.user.userId ? own.accounts.filter(({archivedAt}) => !archivedAt) : own.targets(to);
   return {other, failures, reload, session: {
-    ...data, other, read, hint, targets, send: post && book.sending(post, afterSaving => void load({afterSaving})), rates: {...rates, load: book.loadRates}, find, finding: false, merchants: merchants ?? [], loan, watch: book.watch,
+    ...data, other, read, search, hint, targets, send: post && book.sending(post, afterSaving => void load({afterSaving})), rates: {...rates, load: book.loadRates}, find, finding: false, merchants: merchants ?? [], loan, watch: book.watch,
     refresh: own.refresh, outdated, offline: own.offline, stored: false, loadedAt, waiting: NOTHING_WAITS, signOut: own.signOut,
   }};
 }

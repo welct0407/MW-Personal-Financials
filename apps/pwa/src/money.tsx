@@ -62,7 +62,8 @@ export function useLedger() {
     return {text: `${negative ? MINUS : ''}${write(units, currency)}`, spoken: `${negative ? `${say('spokenMinus')} ` : ''}${spoken(units, currency)}`, word: null};
   }
   /** `inAccount`: the row stands in the list of this account, so a transfer is told from its side. */
-  function describe(transaction: Transaction, inAccount?: string): Description {
+  /** `inAccount` and `inCategory`: where every row has the same one, no row says it. */
+  function describe(transaction: Transaction, inAccount?: string, inCategory = false): Description {
     const {kind, merchant, entries, originalAmount, originalCurrency, ownerUserId, counterpartyUserId} = transaction;
     const [first] = entries, second = entries.find(entry => entry.lineNo === 2), account = accountOf(first.accountId), currency = account?.currency ?? '';
     const about = (...parts: (string | null | undefined)[]) => parts.filter((part): part is string => Boolean(part));
@@ -73,7 +74,7 @@ export function useLedger() {
       if (originalCurrency !== currency) lines.push(line(first.amount, currency, sign));
       // Where it was says more than what for, so that comes first when it is known.
       const name = category ? categoryName(category, language) : '';
-      return {icon: {category: category?.icon}, title: merchant ?? name, details: about(merchant && name, kind === 'refund' ? say('refundTag') : null, inAccount ? null : account?.name), lines, flow: !signOf(lines[0]) ? undefined : kind === 'expense' ? 'out' : 'in'};
+      return {icon: {category: category?.icon}, title: merchant ?? name, details: about(inCategory ? null : merchant && name, kind === 'refund' ? say('refundTag') : null, inAccount ? null : account?.name), lines, flow: !signOf(lines[0]) ? undefined : kind === 'expense' ? 'out' : 'in'};
     }
     const icon: TileProps = {row: 'transfer'};
     // Someone else sent it: the only line there is to see is the one in the person's own account.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {convert, MAX_UNITS, marksOf, readAmount, settleAmount, shownUnits, toAmount, writeAmount, writeShort} from '../../apps/pwa/src/amount.ts';
+import {convert, MAX_UNITS, marksOf, readAmount, searchNumber, settleAmount, shownUnits, toAmount, writeAmount, writeShort} from '../../apps/pwa/src/amount.ts';
 
 const of = (locale: string) => marksOf(new Intl.NumberFormat(locale, {numberingSystem: 'latn'}).formatToParts(12_345.6));
 const dot = of('en-US'), comma = of('de-DE'), space = of('fr-FR');
@@ -101,4 +101,11 @@ test('baht is shown whole, a half going away from zero, and other currencies as 
   for (const [units, shown] of cases) assert.ok(Object.is(shownUnits(units, 'THB'), shown), `${units}`);
   assert.deepEqual([shownUnits(1_249, 'USD'), shownUnits(-7, 'JPY')], [1_249, -7]);
   assert.deepEqual([writeShort(12_000, 2, dot), writeShort(12_050, 2, dot), writeShort(120_000, 2, comma), writeShort(1_000, 0, dot), toAmount(12_000, 2, dot, true).text, toAmount(12_000, 2, dot).text], ['120', '120.50', '1.200', '1,000', '120', '120.00']);
+});
+test('a search is for a number when it is one the way this device writes them, and else only for text', () => {
+  for (const [marks, cases] of [
+    [dot, {'1890': '1890', '1,890': '1890', ' -1,890.50 ': '1890.50', '\u2212 5': '5', '+12.5': '12.5', '1890.': '1890', '.5': '0.5', '007': '7', '๑,๘๙๐': '1890', '18.00': '18.00', '1 890': '1890', '999999999999': '999999999999',
+      '': null, '-': null, '.': null, 'Cafe': null, '7-Eleven': null, '100%': null, '1,89': null, '1890 THB': null, '1.2.3': null, '1.23456': null, '1234567890123': null, '5-5': null}],
+    [comma, {'1.890,50': '1890.50', '1890,5': '1890.5', '1.890': '1890', '1,89': '1.89', '1.89': null}],
+  ] as const) for (const [text, number] of Object.entries(cases)) assert.equal(searchNumber(text, marks), number, JSON.stringify(text));
 });

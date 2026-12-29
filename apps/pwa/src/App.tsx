@@ -1,5 +1,6 @@
 import {type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {device} from './device.ts';
+import {BUDGETS} from './features.ts';
 import {holdWhile, useHold} from './holds.ts';
 import {deviceLanguage, type Language, LanguageContext, useLanguage, usePageLanguage} from './language.tsx';
 import {useLeaving} from './leaving.tsx';
@@ -126,7 +127,7 @@ function SignedOut({phase, ended, online, signIn, signOut}: SignedOutProps) {
     signIn().catch(error => setFailed(codeOf(error) || 'unknown')).finally(() => setWaiting(false));
   };
   return <Gate title={__APP_NAME__}>
-    <p>{t('Track accounts, spending and budgets together.', 'ดูบัญชี รายจ่าย และงบประมาณร่วมกัน')}</p>
+    <p>{BUDGETS ? t('Track accounts, spending and budgets together.', 'ดูบัญชี รายจ่าย และงบประมาณร่วมกัน') : t('Track accounts, spending and income together.', 'ดูบัญชี รายจ่าย และรายรับร่วมกัน')}</p>
     <div role="status">{ended && !failed && <p>{ended === 'waiting' ? say('endedWaiting') : t('Your sign-in has ended. Sign in again.', 'การลงชื่อเข้าใช้สิ้นสุดแล้ว โปรดลงชื่อเข้าใช้อีกครั้ง')}</p>}</div>
     <button className="google-button" type="button" aria-disabled={waiting} aria-describedby={failed ? 'sign-in-problem' : undefined} onClick={() => {if (!waiting) start()}}>
       <svg viewBox="0 0 48 48" aria-hidden="true">

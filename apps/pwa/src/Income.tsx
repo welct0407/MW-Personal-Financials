@@ -1,13 +1,13 @@
 import {type CSSProperties, type ReactNode, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import type {Changed, IncomeMonth, Transaction, Work} from './api.ts';
-import {Figure, Months} from './Budgets.tsx';
 import {returnFocus} from './dialogs.tsx';
 import {Trouble} from './fields.tsx';
 import {useHold} from './holds.ts';
 import {Icon, Tile} from './Icon.tsx';
 import {asIncome, paidSum, paymentFor, ratesFor, type Sum, unpaidSum, withWork, workOf} from './income.ts';
 import {useLanguage} from './language.tsx';
+import {Figure, Months} from './Month.tsx';
 import {categoryName, dayText, Spoken, useLedger} from './money.tsx';
 import {lastWorkDay, monthOf, monthText, workDay} from './months.ts';
 import {OfflineHere, useAway} from './offline.tsx';

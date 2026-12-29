@@ -1,5 +1,6 @@
 // Steps that the tests on accounts, transactions and rates share.
 import type {Locator, Page} from '@playwright/test';
+import {BUDGETS_APP} from './addresses.ts';
 import {expect, type Person, signIn, test} from './people.ts';
 
 export const title = (page: Page) => page.getByRole('heading', {level: 1});
@@ -105,7 +106,7 @@ export async function onlyCancel(page: Page) {
   await expect(sheet(page).locator(':focus')).toHaveCount(1);
 }
 export async function other<T>(page: Page, use: (page: Page) => Promise<T>): Promise<T> {
-  const context = await page.context().browser()?.newContext({baseURL: test.info().project.use.baseURL, serviceWorkers: 'block'});
+  const context = await page.context().browser()?.newContext({baseURL: page.url().startsWith(BUDGETS_APP) ? BUDGETS_APP : test.info().project.use.baseURL, serviceWorkers: 'block'});
   if (!context) throw new Error('No browser');
   const opened = await context.newPage();
   try { return await use(opened); } finally { await opened.unrouteAll({behavior: 'ignoreErrors'}); await context.close(); }
@@ -149,12 +150,12 @@ export const brokenAmounts = (page: Page, codes: string[] = []) => page.evaluate
 }, codes);
 
 /** Another width can mean other tabs, or none beside a sidebar. The app draws them once it has heard of it. */
-export const drawn = (page: Page) => expect(page.locator('nav a')).toHaveCount(wide(page) ? 7 : 4);
+export const drawn = (page: Page) => expect(page.locator('nav a')).toHaveCount(!wide(page) ? 4 : page.url().startsWith(BUDGETS_APP) ? 7 : 6);
 /** Whether the page or the sheet in front is wider than the screen, and texts that end outside of what they stand in. */
 export const misfits = async (page: Page) => {await drawn(page); return page.evaluate(() => {
   const front = document.querySelector('dialog:modal') ?? document.body;
   const wide = [document.documentElement, front].some(node => node.scrollWidth > node.clientWidth);
-  const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .choices button, .segments span, .note, .view-strip span, .for-person, .adder, nav a, label, .summary p, .summary button, .months select, .budget-row, .primary-button, .not-paid, .is-paid, .pay, .total > :not(.visually-hidden)')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
+  const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .choices button, .segments span, .note, .view-strip span, .for-person, .adder, nav a, label, .summary p, .summary button, .months select, .part h2 > span, .budget-row, .primary-button, .not-paid, .is-paid, .pay, .total > :not(.visually-hidden)')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
   return {wide, cut};
 })};
 /** How well the text of something can be told from the ground of what is around it. */
@@ -163,3 +164,26 @@ export const contrast = (what: Locator, ground: string) => what.evaluate((node, 
   const [one, other] = [getComputedStyle(node).color, getComputedStyle(node.closest(ground) as Element).backgroundColor].map(light).sort((a, b) => b - a);
   return (one + .05) / (other + .05);
 }, ground);
+/** Whether the end of the screen is behind the buttons and tabs, and the title in the bar is cut. */
+export const atEnd = (page: Page) => page.evaluate(async () => {
+  const main = document.querySelector('main') as HTMLElement;
+  for (const node of [document.documentElement, main]) node.scrollTop = node.scrollHeight;
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const last = [...main.querySelectorAll('.content > *')].filter(node => node.checkVisibility() && node.getBoundingClientRect().height > 1).at(-1)?.getBoundingClientRect().bottom ?? 0;
+  const bars = getComputedStyle(main).overflowY === 'auto' ? [] : [...document.querySelectorAll('nav, .adders')].map(bar => bar.getBoundingClientRect().top), name = document.querySelector('.topbar h1') as HTMLElement;
+  return {behind: last > Math.min(innerHeight, ...bars), cut: name.scrollWidth > name.clientWidth + 1};
+});
+/** Texts with satang where there should be none, and whether there is baht at all: with what only a screen reader hears, the names of controls, and what stands in fields. */
+export async function satang(page: Page, allowed: string[] = []) {
+  // A form that has just closed shows for a moment what was typed in it.
+  await expect(page.locator('.leaving')).toHaveCount(0);
+  const texts = await page.evaluate(() => {
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), found: string[] = [];
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) found.push(node.nodeValue ?? '');
+    for (const node of document.querySelectorAll('[aria-label], [placeholder], [title], input')) found.push(node.getAttribute('aria-label') ?? '', node.getAttribute('placeholder') ?? '', node.getAttribute('title') ?? '', node instanceof HTMLInputElement ? node.value : '');
+    return [...found, document.title];
+  });
+  // In a field the currency stands beside the digits; no other amount in these screens has decimals when nothing foreign is typed.
+  const wrong = texts.filter(text => /\d[.,]\d{1,2}(?!\d)\s?(THB|Thai baht|บาท|$)/.test(text) && !allowed.includes(text) && !/^\d+\.\d+\.\d+$/.test(text));
+  return {baht: texts.some(text => /\d\s?(THB|Thai baht|บาท)/.test(text)), wrong};
+}

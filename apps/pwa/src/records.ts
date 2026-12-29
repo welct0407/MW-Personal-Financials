@@ -61,6 +61,11 @@ export type Budget = {budgetId: string; categoryId: string; month: string; amoun
 export type MonthCategory = {categoryId: string; budget: number | null; budgetId: string | null; version: number | null; from: string | null; until: string | null; spent: number; count: number; /** Someone else who set this budget. */ changedBy: string | null};
 export type BudgetMonth = {month: string; categories: MonthCategory[]; totals: {budget: number; spent: number}};
 
+/** What a category came to in a month, with refunds taken off, and in how many entries. */
+export type MonthLine = {categoryId: string; amount: number; count: number};
+/** All that was spent and all that was paid in a month, by category. One without an entry is not there. */
+export type MonthTotals = {month: string; expenses: MonthLine[]; income: MonthLine[]};
+
 export type Change = {operation: string; data: Record<string, string | number | boolean | null | string[]>; expectedVersion?: number};
 export type Command = Change & {requestId: string};
 export type Changed = User | Account | Category | Transaction | Work | Rate | Budget | CategoryOrder;

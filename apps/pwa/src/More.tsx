@@ -1,4 +1,5 @@
 import type {ReactNode} from 'react';
+import {BUDGETS} from './features.ts';
 import {Group} from './fields.tsx';
 import {Icon, type IconName} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
@@ -20,7 +21,7 @@ function MoreLink({id, shut}: {id: 'budgets' | 'accounts' | 'categories' | 'sett
 export function More({transfer, offline, children}: {transfer: (() => void) | null; offline: boolean; children?: ReactNode}) {
   const say = useSay(), row = <RowStart icon="transfer" text={say('transfer')}/>;
   return <>
-    <Group note={offline && say(transfer ? 'moreOffline' : 'categoriesOffline')}><MoreLink id="budgets"/><MoreLink id="accounts"/><MoreLink id="categories" shut={offline}/>
+    <Group note={offline && say(transfer ? 'moreOffline' : 'categoriesOffline')}>{BUDGETS && <MoreLink id="budgets"/>}<MoreLink id="accounts"/><MoreLink id="categories" shut={offline}/>
       {transfer && (offline ? <div className="row">{row}</div> : <button className="row" type="button" onClick={transfer}>{row}</button>)}</Group>
     <Group><MoreLink id="settings"/></Group>
     {children}
