@@ -50,11 +50,11 @@ Owner, 29 December 2026, after the release: search categories too. The API also 
 | Check | Result |
 | --- | --- |
 | Local | 175 unit, 175 database and API tests; search in Chromium and mobile WebKit, 12 passed |
-| GitHub run (full) | Pending |
-| DEV release | Pending |
+| GitHub run (full) | [52533668584](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52533668584) on `be56ca3` passed: 1,004 browser tests at the first try and one, whole baht in Thai on the flat iPad, at the second; 175 unit, 175 database. That test most likely read a screen before it was there; its wait is corrected after the release |
+| DEV release | 29 December 2026, 13:59 UTC. API revision `mw-pf-api-dev-00012-ht8`, image `sha256:63cafaf510b125cd2972305ad23e9f33d3f9621d22c4dca7da98c5ee83d94791`. Health, 401 without sign-in, 403 for another origin, Terraform without a difference, and both loan addresses are fine |
 
 Way back: the API image of B12 (`sha256:778f2b2bf303ce364348f162d75885d00ca230d8e83fcd5c6570620d33ee44d1`).
 
 ## Remaining work
 
-- Fill in the follow-up's GitHub run and release.
+- None.

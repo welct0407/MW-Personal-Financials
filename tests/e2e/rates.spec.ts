@@ -529,6 +529,8 @@ for (const language of ['en', 'th'] as const) {
     await expect(main.locator('li button.money').first()).toBeVisible();
     await whole('account in the view');
     await page.goto('/#view/transactions');
+    // The account before it has such rows too.
+    await expect(main.locator('.search')).toBeVisible();
     await expect(main.locator('li button.money').first()).toBeVisible();
     await whole('transactions in the view');
     await page.locator('.view-exit').click();
