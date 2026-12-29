@@ -26,7 +26,7 @@ Three owner points (29 December 2026): for the first release budgets are confusi
 | Database and API tests | 174 passed (Byte, local) |
 | Browser tests | The changed specs, by area, passed locally |
 | Independent review (Chase) | No high or medium finding. Low: `lower()` depends on the database's collation; checked on DEV, `en_US.UTF8`, so capitals are fine |
-| Design review (Echo) | One must-fix and five should-fix, all fixed except one left out on purpose: category names are not searched (the request names merchant, note and amount). The five optional points are done too |
+| Design review (Echo) | One must-fix and five should-fix, all fixed; the one about category names after the owner's answer (below). The five optional points are done too |
 | GitHub run (full) | First run [52450912540](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52450912540) failed: five faults, all in tests (a count of the sidebar with Budgets, two measurements before the screen was there, a random id taken for an amount), corrected. Second run [52453615241](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52453615241) on `464b9f8` passed: 1,004 browser tests at the first try and one, Overview on the flat iPad, at the second, 63 skipped, 175 unit, 174 database. The cause of that second try was the test ("+2,500 THB" ends in "0 THB"); corrected after the release |
 | DEV release | 29 December 2026, 06:01 UTC. API revision `mw-pf-api-dev-00011-hhq`, commit `464b9f8`, image `sha256:778f2b2bf303ce364348f162d75885d00ca230d8e83fcd5c6570620d33ee44d1`; Hosting version `b5fe03a8f9315307`, build `3b5df9fd6d50e7b3148ec01f`. Terraform changed only the API service and shows no difference afterwards; health, 401 without sign-in, 403 for another origin, sign-in page, page without a connection and both loan addresses are fine; no warnings except from these checks |
 
@@ -41,8 +41,20 @@ Three owner points (29 December 2026): for the first release budgets are confusi
 
 ## Open questions
 
-- Whether the search should also look in category names (asked, not decided).
+- None.
+
+## Follow-up: category names in the search
+
+Owner, 29 December 2026, after the release: search categories too. The API also looks in the category's name, in English and Thai, whatever the language of the screen, so an entry without a merchant is found by the title it shows. Accounts and kinds are still not searched. API only; no database change, and the website stays as released.
+
+| Check | Result |
+| --- | --- |
+| Local | 175 unit, 175 database and API tests; search in Chromium and mobile WebKit, 12 passed |
+| GitHub run (full) | Pending |
+| DEV release | Pending |
+
+Way back: the API image of B12 (`sha256:778f2b2bf303ce364348f162d75885d00ca230d8e83fcd5c6570620d33ee44d1`).
 
 ## Remaining work
 
-- None.
+- Fill in the follow-up's GitHub run and release.

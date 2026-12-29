@@ -207,10 +207,13 @@ const SPACES = '[\\s\\u00a0\\u2000-\\u200a\\u202f\\u205f\\u3000]+';
 const plain = (text: string) => `translate(lower(regexp_replace(${text}, '${SPACES}', ' ', 'g')), '๐๑๒๓๔๕๖๗๘๙', '0123456789')`;
 /**
  * Only what the answer has of an entry can be found, or a search would tell what is left out of it: the row policies give
- * whoever received a transfer their own line and not the other one. $8 is a part of a text, without any wildcards. $9 is an
- * amount without its sign. Without decimals it is one that looks like that: baht is shown whole (shownUnits in the app).
+ * whoever received a transfer their own line and not the other one. $8 is a part of a text, without any wildcards: of the
+ * merchant, the note, or the name of the category in either language. $9 is an amount without its sign. Without decimals it is
+ * one that looks like that: baht is shown whole (shownUnits in the app).
  */
-const FOUND = `(strpos(${plain('merchant')}, ${plain('$8::text')}) > 0 OR strpos(${plain('note')}, ${plain('$8::text')}) > 0 OR ($9::text IS NOT NULL AND EXISTS (
+const FOUND = `(strpos(${plain('merchant')}, ${plain('$8::text')}) > 0 OR strpos(${plain('note')}, ${plain('$8::text')}) > 0
+  OR EXISTS (SELECT 1 FROM app.categories c WHERE c.category_id = transactions.category_id AND (strpos(${plain('c.name_en')}, ${plain('$8::text')}) > 0 OR strpos(${plain('c.name_th')}, ${plain('$8::text')}) > 0))
+  OR ($9::text IS NOT NULL AND EXISTS (
   SELECT 1 FROM (SELECT original_amount AS amount, original_currency AS currency UNION ALL SELECT baht_amount, 'THB'
     UNION ALL SELECT e.amount, a.currency FROM app.entries e JOIN app.accounts a USING (account_id) WHERE e.transaction_id = transactions.transaction_id) seen JOIN app.currencies c ON c.code = seen.currency
   WHERE CASE WHEN seen.currency = 'THB' AND strpos($9, '.') = 0 THEN (abs(seen.amount) + 50) / 100 = $9::numeric ELSE abs(seen.amount) = $9::numeric * power(10::numeric, c.exponent) END)))`;

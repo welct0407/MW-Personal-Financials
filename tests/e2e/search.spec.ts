@@ -55,7 +55,7 @@ test('what is typed finds entries by merchant, note and amount, and the list sta
   await page.keyboard.press('Enter');
   if (isMobile) await expect(field(page)).not.toBeFocused(); else await expect(field(page)).toBeFocused();
   // Signs with a meaning elsewhere have none here. A number is one as the amounts are shown, also in a merchant.
-  for (const [text, found, amount] of [['100%', 1], ['n_off', 0], ['quiet', 1], ['7', 2, '7'], ['18', 1, '18'], ['1,890', 1, '1890'], ['฿', 0], ['-65.50', 1, '65.50'], ['65.5', 1, '65.5'], ['65', 0, '65'], ['๖๖', 1, '66'], ['garden', 4]] as [string, number, string?][]) {
+  for (const [text, found, amount] of [['100%', 1], ['n_off', 0], ['quiet', 1], ['7', 2, '7'], ['18', 1, '18'], ['1,890', 1, '1890'], ['฿', 0], ['-65.50', 1, '65.50'], ['65.5', 1, '65.5'], ['65', 0, '65'], ['๖๖', 1, '66'], ['DINING', 5], ['garden', 4]] as [string, number, string?][]) {
     await field(page).fill(text);
     await expect.poll(() => all.at(-1)?.search, text).toBe(text);
     expect(all.at(-1)?.amount, text).toBe(amount);

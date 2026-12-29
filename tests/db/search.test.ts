@@ -51,9 +51,22 @@ test('a part of a merchant or a note is found, in any case, and no character in 
   for (const [search, names] of [
     ['lumi', 'cafe'], ['LUMIÈRE', 'cafe'], ['Cafe\u0301', 'cafe'], ['  with   a long ', 'cafe'], ['a\u00a0long', 'cafe'], ['friends', ''], ['lumiere', ''],
     ['%', 'sale'], ['_', 'sale'], ['\\', 'sale'], ['0% c', 'sale'], ['n_s', 'sale'], ['c%n', ''], ['___', ''], ['\\t', 'sale'], ["'", ''], ['ซื้อ', 'seven'], ['24 ชิ้น', 'seven'], ['BONUS', 'pay'], ['trip', 'moved'],
-    // Neither the category nor the account.
+    // Neither the account nor the kind.
     ['Ida bank', ''], ['expense', ''],
   ]) assert.equal(await found(search), names, search);
+});
+test('a category is found by its name in either language, with what has a merchant too', async () => {
+  const categoryId = randomUUID(), other = randomUUID();
+  assert.equal((await runAs(ida, 'category.create', {categoryId, kind: 'expense', nameEn: 'Quokka Pet_Care', nameTh: 'จิงโจ้แคระ'})).status, 200);
+  assert.equal((await runAs(ida, 'category.create', {categoryId: other, kind: 'expense', nameTh: 'วอมแบต'})).status, 200);
+  await spend('plain', 3_100, {categoryId});
+  await spend('shop', 3_200, {categoryId, merchant: 'Zoo'});
+  await spend('thai', 3_300, {categoryId: other});
+  await enter('back', {kind: 'refund', categoryId, originalCurrency: 'THB', originalAmount: 3_400, accountAmount: 3_400, bahtAmount: 3_400, isEstimate: false});
+  await spend('hers', 3_500, {categoryId, accountId: await addAccount('Pam cash', 'THB', pam)}, pam);
+  for (const [search, names] of [['quokka', 'back shop plain'], ['KKA  pet_c', 'back shop plain'], ['จิงโจ้', 'back shop plain'], ['วอม', 'thai'], ['quokka%care', ''], ['quokka zoo', '']]) assert.equal(await found(search), names, search);
+  assert.equal(await found('quokka', {to: '2026-02-01'}), '');
+  assert.deepEqual([await found('quokka', {}, pam), await found('quokka', {}, oz), await found('quokka', {}, oz, `?as=${idaId}`)], ['hers', '', 'back shop plain']);
 });
 test('a number is an amount as it is shown, whole or exact, and text as well, but never a part of another number', async () => {
   for (const [amount, names] of [
