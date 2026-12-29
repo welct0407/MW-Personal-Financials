@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B12 are complete; B12 (budgets off the screens, Overview by month, search) has been on DEV since 29 December 2026; it changed the API and the website. B11 (automatic updates, glass buttons, bigger day headings, a language row in the other person's app, a title on the net worth group) has been on DEV since 28 December 2026; it changed only the website. B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B12 since 29 December 2026 (database V7), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B12 are complete; B13 (several unpaid work entries marked as paid together) is built and not online yet. B12 (budgets off the screens, Overview by month, search) has been on DEV since 29 December 2026; it changed the API and the website. B11 (automatic updates, glass buttons, bigger day headings, a language row in the other person's app, a title on the net worth group) has been on DEV since 28 December 2026; it changed only the website. B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B12 since 29 December 2026 (database V7), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -917,6 +917,34 @@ API first, then the website. Way back: the website first, then the API. The B11 
 ### Tests
 
 Database and API: the month read, income categories, search (text, wildcards, amounts in THB, JPY and USD, dates, account, Deleted, paging, transfers between two people, viewed person, read only, refused input); unit tests for the breakdown; browser tests for Overview, search, icons and the budget build. Results are in the change note.
+
+## B13 build design
+
+Batch B13 (30 December 2026). Built, not online yet. **No database change.** Public repository: only "work" is written.
+
+### Owner decision, 29 December 2026
+
+Payment often comes as a lump sum, so the Income page lets several unpaid entries be ticked and marked as paid together, with the subtotal of what is ticked beside the total.
+
+### Screen
+
+- Each row in "Not Paid Yet" has a check box of its own (50 px wide, as high as the row, apart from the row's button); the rest of the row still opens the entry and the swipe is unchanged. Read only has no boxes; full control has them and everything goes to the other person. Without a connection the boxes are disabled and no button shows; ticks stay until it is back.
+- When something is ticked, a subtotal with the count stands on the line of the total, by the same sum rule (`unpaidSum`); it wraps below, right-aligned, when it does not fit. A sticky "Mark as Paid" or "Mark N as Paid" button follows the last row; when it would cover the row just ticked, the page scrolls until that row stands above it.
+- Its window has the sum, "Paid On" (the present work day) and "Account" (the default account, else the one all share, else the first open one; the person's open accounts only), and one Save. What arrives and the baht value come from the account and day for each entry, with online rates. If one of several has no fresh rate, one line names the currency, says to mark it on its own, and Save is not allowed. A single one without a fresh rate opens its own form instead, where the amount is typed.
+- After saving, each entry is its own paid entry, the ticks are gone and the message "N marked as paid" has Undo that takes all back at once. If one of them was changed on another device meanwhile, the message says so and Undo stays for the rest.
+- Ticks are in memory only; an entry no longer unpaid is unticked; they stay over a reload of the list and another month, and go when the page is left. An update waits while something is ticked (`seen`, like other choices). At most 100 can be ticked.
+- A failure with an unknown outcome is sent again with the same request id. On a conflict the list is loaded again and the ticks still unpaid are kept.
+
+### API
+
+- `work.pay_all` with `{paidOn, accountId, works: [{workId, version, accountAmount, bahtAmount}]}` and `work.unpay_all` with `{works: [{workId, version}]}`, on `POST /api/commands` (with `for` as elsewhere). 1 to 100 entries, none twice, no other field. They are creating commands, so they take **no `expectedVersion`**: each entry carries its own version, which is the one the person saw.
+- All or none in one database transaction, idempotent by request id, audited as the single commands. Each runs the same code as `work.pay` or `work.unpay`.
+- **Lock order:** all payments and entries are held first, each kind ordered by id, and then the accounts, before any change; so two requests at once cannot wait for each other. The first refusal ends all, with the usual codes and `current`. The answer is `{works: [...]}` in the order asked.
+- `work.pay` and `work.unpay` are unchanged, so the B12 website keeps working on the new API.
+
+### Release and way back
+
+API first, then the website. Way back: the website first, then the API. Nothing stored changes. Results are in the change note.
 
 ## Login across the two apps
 

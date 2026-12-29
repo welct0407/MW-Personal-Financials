@@ -16,7 +16,7 @@ export const rateId = (item: Rate) => item.rateId;
 /** The answer to a change has no balance, so the known one stays until the list is loaded again. */
 export function withRecord(data: Data, record: Changed): Data {
   if ('categoryIds' in record) return {...data, order: {...data.order, [record.kind]: record.categoryIds}};
-  if ('transactionId' in record || 'rateId' in record || 'budgetId' in record || isWork(record)) return data;
+  if ('transactionId' in record || 'rateId' in record || 'budgetId' in record || 'works' in record || isWork(record)) return data;
   // Only the person's own accounts are in this list.
   if ('accountId' in record) return record.ownerUserId !== data.user.userId ? data : {...data, accounts: merge(data.accounts, [{...data.accounts.find(item => item.accountId === record.accountId), ...record}], accountId)};
   if ('categoryId' in record) return {...data, categories: merge(data.categories, [record], categoryId)};

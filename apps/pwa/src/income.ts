@@ -1,6 +1,6 @@
 import {BAHT} from './amount.ts';
 import {monthOf} from './months.ts';
-import {byRates, isOld, suggest} from './rates.ts';
+import {byRates, isOld, rateOf, suggest} from './rates.ts';
 import type {IncomeMonth, Rate, Transaction, Work} from './records.ts';
 
 /* Work and what was paid for it: how one is seen as the other, and what they come to. */
@@ -52,4 +52,14 @@ export function paymentFor({originalAmount, originalCurrency}: Pick<Work, 'origi
   };
   const accountAmount = inside(own, 1), bahtAmount = own === BAHT ? accountAmount : inside(BAHT, 0);
   return accountAmount === null || bahtAmount === null ? null : {accountAmount, bahtAmount};
+}
+/** One of several that are paid together, as the API takes it. */
+export type Payment = {workId: string; version: number; accountAmount: number; bahtAmount: number};
+/** What arrives for each of them, all or none. Otherwise for how many that is not known, and which currencies have no fresh rate. */
+export function paidTogether(works: readonly Work[], own: string, rates: readonly Rate[], day: string): {payments: Payment[] | null; without: number; lacking: string[]} {
+  const payments: Payment[] = [], others: Work[] = [];
+  for (const work of works) {const amounts = paymentFor(work, own, rates, day); if (amounts) payments.push({workId: work.workId, version: work.version, ...amounts}); else others.push(work)}
+  const stale = (code: string) => {const rate = rateOf(rates, code, day); return !rate || isOld(rate.rateOn, day)};
+  const lacking = others.flatMap(work => {const codes = ratesFor(work, own).filter(stale); return codes.length ? codes : [work.originalCurrency]});
+  return {payments: others.length ? null : payments, without: others.length, lacking: [...new Set(lacking)]};
 }

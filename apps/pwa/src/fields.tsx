@@ -6,6 +6,7 @@ import {returnFocus} from './dialogs.tsx';
 import {useLanguage} from './language.tsx';
 import {marks} from './money.tsx';
 import {localDay} from './months.ts';
+import {Problem} from './problem.ts';
 import {isDeleted, problemText, type Saving, useSession} from './session.tsx';
 import {fitted, lengthOf} from './typed.ts';
 import {useSay} from './wording.ts';
@@ -133,7 +134,7 @@ export function DayField({label, value, last = localDay(), change}: {label: stri
 /** What was to be changed is not as it was here. */
 const OUTDATED: readonly string[] = ['version_conflict', 'budget_exists', 'already_paid', 'not_paid'];
 /** Why a change was not saved, beside the control it belongs to, with the one way on. */
-export function Trouble({saving, loadLatest}: {saving: Saving; loadLatest?: () => void}) {
+export function Trouble({saving, loadLatest, many = false}: {saving: Saving; loadLatest?: () => void; /** It was about several at once, so what became of one of them does not say it. */ many?: boolean}) {
   const {t} = useLanguage(), {other} = useSession();
   const button = useRef<HTMLButtonElement>(null);
   const {problem, retry} = saving;
@@ -146,9 +147,10 @@ export function Trouble({saving, loadLatest}: {saving: Saving; loadLatest?: () =
   }, [problem]);
   // That the other person's app has ended is said by the form itself.
   if (!problem || other?.over) return null;
+  const outdated = OUTDATED.includes(problem.code) || isDeleted(problem), text = many && outdated ? problemText(new Problem(409, 'version_conflict'), t) : problemText(problem, t);
   return <div className="trouble" role="alert" ref={message}>
-    <p>{problemText(problem, t)}</p>
+    <p>{text}</p>
     {problem.unknown && <button ref={button} className="secondary-button" type="button" onClick={() => void retry().then(() => returnFocus())}>{t('Try Again', 'ลองอีกครั้ง')}</button>}
-    {OUTDATED.includes(problem.code) && !isDeleted(problem) && loadLatest && <button ref={button} className="secondary-button" type="button" onClick={() => {saving.clear(); loadLatest(); returnFocus()}}>{t('Load Latest', 'โหลดข้อมูลล่าสุด')}</button>}
+    {outdated && (many || !isDeleted(problem)) && loadLatest && <button ref={button} className="secondary-button" type="button" onClick={() => {saving.clear(); loadLatest(); returnFocus()}}>{t('Load Latest', 'โหลดข้อมูลล่าสุด')}</button>}
   </div>;
 }

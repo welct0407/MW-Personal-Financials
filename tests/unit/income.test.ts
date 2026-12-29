@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {asIncome, paidSum, paymentFor, ratesFor, unpaidSum, withWork, workOf} from '../../apps/pwa/src/income.ts';
+import {asIncome, paidSum, paidTogether, paymentFor, ratesFor, unpaidSum, withWork, workOf} from '../../apps/pwa/src/income.ts';
 import {lastWorkDay, workDay} from '../../apps/pwa/src/months.ts';
 import {withRecord} from '../../apps/pwa/src/data.ts';
-import {type IncomeMonth, isWork, type Rate, type Transaction, type Work} from '../../apps/pwa/src/records.ts';
+import {type IncomeMonth, isWork, type Rate, type Transaction, type Work, worksOf} from '../../apps/pwa/src/records.ts';
 import {ACTION_WIDTH, isFar, kindOf, letGo, movedBy} from '../../apps/pwa/src/swipe-rules.ts';
 
 const make = (workId: string, more: Partial<Work> = {}): Work => ({workId, ownerUserId: 'u1', categoryId: 'work-one', workedOn: '2026-12-10', paidOn: null, accountId: 'a1', originalCurrency: 'THB', originalAmount: 150_000, note: null, voidedAt: null, version: 1, createdAt: '2026-12-10T10:00:00Z', enteredBy: null, changedBy: null, transaction: null, ...more});
@@ -47,6 +47,7 @@ test('an income names the work it was paid for, and any other names none', () =>
 test('work changes no account and no other list by itself', () => {
   const data = {accounts: [{accountId: 'a1'}], categories: [{categoryId: 'work-one'}]} as unknown as Parameters<typeof withRecord>[0];
   assert.equal(withRecord(data, make('one')), data);
+  assert.equal(withRecord(data, {works: [make('one'), make('two')]}), data);
 });
 test('sums are in baht, by the latest rate, and say what is left out', () => {
   const unpaid = [make('a'), make('b', {originalCurrency: 'JPY', originalAmount: 10_000}), make('c', {originalCurrency: 'USD', originalAmount: 5_000})];
@@ -60,6 +61,20 @@ test('what arrives is known for baht in baht, and otherwise only by a rate that 
   assert.deepEqual(paymentFor(baht, 'THB', [], day), {accountAmount: 150_000, bahtAmount: 150_000});
   assert.deepEqual([paymentFor(yen, 'THB', rates, day), paymentFor(yen, 'JPY', rates, day)], [{accountAmount: 230_000, bahtAmount: 230_000}, {accountAmount: 10_000, bahtAmount: 230_000}]);
   assert.deepEqual([paymentFor(yen, 'THB', [], day), paymentFor(yen, 'JPY', [], day), paymentFor(yen, 'USD', rates, day), paymentFor(yen, 'THB', [rate('JPY', '2026-01-01', 23_000)], day)], [null, null, null, null]);
+});
+test('several are paid together, each with what arrives for it, or none and it says what is lacking', () => {
+  const day = '2026-12-20', baht = make('a'), yen = make('b', {originalCurrency: 'JPY', originalAmount: 10_000, version: 3}), won = make('c', {originalCurrency: 'KRW'}), rates = [rate('JPY', day, 23_000)];
+  assert.deepEqual(paidTogether([yen, baht], 'THB', rates, day), {payments: [{workId: 'b', version: 3, accountAmount: 230_000, bahtAmount: 230_000}, {workId: 'a', version: 1, accountAmount: 150_000, bahtAmount: 150_000}], without: 0, lacking: []});
+  assert.deepEqual(paidTogether([yen, baht, won, make('d', {originalCurrency: 'KRW'})], 'THB', rates, day), {payments: null, without: 2, lacking: ['KRW']});
+  // Only the currency without a fresh rate is named, not the other one it takes.
+  assert.deepEqual(paidTogether([yen], 'USD', rates, day), {payments: null, without: 1, lacking: ['USD']});
+  assert.deepEqual(paidTogether([yen], 'THB', [rate('JPY', '2026-01-01', 23_000)], day), {payments: null, without: 1, lacking: ['JPY']});
+  // Less than the smallest unit of the account.
+  assert.deepEqual(paidTogether([make('e', {originalAmount: 1})], 'JPY', [rate('JPY', day, 90_000_000)], day), {payments: null, without: 1, lacking: ['THB']});
+});
+test('a record says which work was changed, one or several', () => {
+  const [one, two] = [make('one'), make('two')];
+  assert.deepEqual([worksOf(one), worksOf({works: [one, two]}), worksOf(asIncome(one))], [[one], [one, two], []]);
 });
 test('a swipe goes more to the side than up or down, and only to the left unless the row is open', () => {
   assert.deepEqual([kindOf(-9, 0, false), kindOf(-10, 9, false), kindOf(-10, 10, false), kindOf(-4, 12, false), kindOf(20, 0, false), kindOf(20, 0, true)], ['undecided', 'swipe', 'none', 'none', 'none', 'swipe']);

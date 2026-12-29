@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {after, test} from 'node:test';
 import type pg from 'pg';
 import {account, type Answer, type Row, startApi, type Transaction} from './api-server.ts';
-import {connectApi} from './connections.ts';
+import {connectApi, connectOwner} from './connections.ts';
 
 // Wim works, and Bea is the super user.
 const wim = 'wim-work@example.test', bea = 'bea-work@example.test', tim = 'tim-work@example.test';
@@ -294,6 +294,145 @@ test('Income is by the day of the work and then by when that was entered, the ne
   assert.deepEqual(names(rows, 'transactionId'), [4, 2, 1, 0, 3]);
   const stamps = await asOwner('SELECT created_at AS at FROM app.work_entries WHERE work_id = $1', [late.workId]);
   assert.equal(rows[2].workCreatedAt, (stamps[0].at as Date).toISOString());
+});
+
+/* ---------- Several at once ---------- */
+
+type Many = {works: Work[]};
+const many = async (answer: Promise<Answer>) => await ok(answer) as unknown as Many;
+const each = (workId: string, version = 1, more: object = {}) => ({workId, version, accountAmount: 150_000, bahtAmount: 150_000, ...more});
+const together = (works: object[], more: object = {}) => ({paidOn: PAID_ON, accountId: purse, works, ...more});
+const addSome = async (...more: object[]) => {const data = more.map(work); for (const one of data) await add(one); return data.map(({workId}) => workId)};
+/** All that is stored about these, to see that nothing has changed. */
+const everything = async (ids: string[]) => JSON.stringify([await asOwner('SELECT * FROM app.work_entries WHERE work_id = ANY($1) ORDER BY work_id', [ids]), await asOwner('SELECT * FROM app.transactions WHERE transaction_id = ANY($1) ORDER BY transaction_id', [ids]), await asOwner('SELECT * FROM app.entries WHERE transaction_id = ANY($1) ORDER BY transaction_id', [ids]), await count('audit_log WHERE record_id = ANY($1)', [ids])]);
+
+test('several are paid at once, each with its own payment, and taken back at once, as if it had been done one by one', async () => {
+  const rows = [{note: 'First', workedOn: '2025-06-01'}, {categoryId: two, accountId: bank}, {originalCurrency: 'USD', originalAmount: 10_000}], day_ = '2023-06-15', month_ = '2023-06', amounts = [{}, {}, {accountAmount: 355_000, bahtAmount: 355_000}];
+  const [apart, at] = [await addSome(...rows), await addSome(...rows)], start = Number(await balance(purse));
+  const alike = ({workId: _, createdAt: _1, updatedAt: _2, transaction, ...work}: Work) => {const {transactionId: _3, workId: _4, createdAt: _5, updatedAt: _6, workCreatedAt: _7, ...paid} = (transaction ?? {}) as Transaction; return {...work, paid}};
+  const one: Work[] = [];
+  for (const [index, workId] of apart.entries()) one.push(await ok(run('work.pay', paying(workId, {paidOn: day_, ...amounts[index]}), 1)));
+  const middle = Number(await balance(purse)), figures = async () => (await call(`/api/month?month=${month_}`)).body as unknown as {income: {categoryId: string; amount: number; count: number}[]}, before = await figures();
+  // Listed backwards, so the order of the answer is that of the question and not that of the ids.
+  const order = [2, 0, 1], requestId = randomUUID(), {works, ...rest} = await many(runAs(wim, 'work.pay_all', together(order.map(index => each(at[index], 1, amounts[index])), {paidOn: day_}), undefined, requestId));
+  assert.deepEqual([rest, works.map(({workId}) => workId)], [{}, order.map(index => at[index])]);
+  assert.deepEqual(works.map(alike), order.map(index => alike(one[index])));
+  assert.equal(Number(await balance(purse)) - middle, middle - start);
+  // Each is in the audit log, under the one request.
+  const audited = await asOwner('SELECT record_id AS id, table_name, action FROM app.audit_log WHERE request_id = $1 ORDER BY audit_id', [requestId]);
+  for (const id of at) assert.deepEqual(audited.filter(item => item.id === id).map(({table_name, action}) => `${action} ${table_name}`), ['insert transactions', 'insert entries', 'update work_entries']);
+  const sums = ({income: lines}: Awaited<ReturnType<typeof figures>>, times: number) => lines.map(({categoryId, amount, count}) => [categoryId, amount * times, count * times]).sort();
+  assert.deepEqual(sums(await figures(), 1), sums(before, 2));
+  for (const id of at) assert.equal(await places(id, month_), 'paid listed');
+  // One of them is paid again later: the same transaction, and never a second one.
+  const undone = await many(run('work.unpay_all', {works: works.map(({workId, version}) => ({workId, version}))}));
+  assert.deepEqual(undone.works.map(({workId, paidOn, transaction}) => [workId, paidOn, transaction]), works.map(({workId}) => [workId, null, null]));
+  assert.equal(Number(await balance(purse)), middle);
+  for (const id of at) assert.equal(await places(id, month_), 'unpaid');
+  const [, fresh] = await addSome({}, {}), again = await many(run('work.pay_all', together([...undone.works.slice(1).map(({workId, version}) => each(String(workId), version)), each(fresh)], {accountId: bank})));
+  assert.deepEqual(again.works.map(({accountId, transaction}) => [accountId, transaction?.entries[0].accountId]), Array(3).fill([bank, bank]));
+  assert.equal(await count('transactions WHERE transaction_id = ANY($1)', [[...at, fresh]]), 4);
+});
+test('one that cannot be paid stops all of them, and says which', async () => {
+  const [good, other, done, gone, late] = await addSome({}, {}, {}, {}, {}), theirs = work({accountId: bills}), nobody = randomUUID();
+  await add(theirs, tim);
+  await ok(run('work.pay', paying(done), 1));
+  await ok(run('work.void', {workId: gone}, 1));
+  await ok(run('work.update', edited({...work(), workId: late}), 1));
+  const ids = [good, other, done, gone, late, theirs.workId], saved = () => count('commands WHERE owner_user_id = $1', [wimId]), before = await everything(ids), money = await balance(purse), commands = await saved();
+  const wrong: [object, unknown[], string?][] = [
+    [together([each(good), each(done, 2), each(other)]), [409, 'already_paid'], done], [together([each(good), each(done, 1)]), [409, 'version_conflict'], done], [together([each(good), each(late, 1)]), [409, 'version_conflict'], late], [together([each(good), each(gone, 2)]), [409, 'voided'], gone],
+    [together([each(good), each(theirs.workId)]), [404, 'not_found']], [together([each(good), each(nobody)]), [404, 'not_found']], [together([each(good), each(other)], {accountId: bills}), [404, 'not_found', 'accountId']], [together([each(good), each(other)], {accountId: randomUUID()}), [404, 'not_found', 'accountId']],
+    [together([each(good), each(other, 1, {bahtAmount: 5})]), refusal('bahtAmount')], [together([each(good), each(other, 1, {accountAmount: 5})]), refusal('accountAmount')], ...['1999-12-31', later(2), null, undefined].map((paidOn): [object, unknown[]] => [together([each(good)], {paidOn}), refusal('paidOn')]),
+  ];
+  for (const [data, expected, which] of wrong) {
+    const answer = await run('work.pay_all', data), current = answer.body.current as unknown as Work | undefined;
+    assert.deepEqual(said(answer), expected, JSON.stringify(data));
+    assert.equal(current?.workId, which, JSON.stringify(data));
+  }
+  const back: [object[], unknown[], string?][] = [[[{workId: done, version: 2}, {workId: good, version: 1}], [409, 'not_paid'], good], [[{workId: done, version: 1}], [409, 'version_conflict'], done], [[{workId: done, version: 2}, {workId: theirs.workId, version: 1}], [404, 'not_found']]];
+  for (const [works, expected, which] of back) {const answer = await run('work.unpay_all', {works}); assert.deepEqual([...said(answer), (answer.body.current as unknown as Work | undefined)?.workId], [...expected, which])}
+  assert.deepEqual([await everything(ids), await balance(purse), await saved()], [before, money, commands]);
+});
+test('what is asked for is one to a hundred, none of them twice, with nothing unknown', async () => {
+  const [id] = await addSome({}), all = (count: number) => Array.from({length: count}, () => each(randomUUID()));
+  for (const works of [undefined, null, {}, 'x', [], [null], ['x'], [each(id), each(id)], [each(id), each(id, 2)], all(101), [{...each(id), note: 'x'}], [{...each(id), paidOn: PAID_ON}]]) assert.deepEqual(said(await run('work.pay_all', together(works as object[]))), refusal('works'), JSON.stringify(works)?.slice(0, 80));
+  for (const [field, values] of [['workId', ['x', null, undefined]], ['version', [0, 1.5, '1', null, undefined, 2_147_483_647]], ['accountAmount', [0, -1, '1', undefined]], ['bahtAmount', [-1, null, undefined]]] as const) for (const value of values) assert.deepEqual(said(await run('work.pay_all', together([each(id, 1, {[field]: value})]))), refusal(field), `${field} ${value}`);
+  assert.deepEqual(said(await run('work.pay_all', together([each(id)], {note: 'x'}))), refusal('data'));
+  assert.deepEqual(said(await run('work.unpay_all', {works: [each(id)]})), refusal('works'));
+  assert.deepEqual(said(await run('work.pay_all', together([each(id)]), 1)), refusal('expectedVersion'));
+  // A hundred is not too many, neither to read nor to look for.
+  assert.deepEqual(said(await run('work.pay_all', together(all(100)))), [404, 'not_found']);
+  assert.equal((await stored(id)).version, 1);
+});
+test('a hundred at once are paid and taken back', async () => {
+  const ids = await addSome(...Array(100).fill({originalAmount: 999_999_999_999})), start = Number(await balance(bank)), {works} = await many(run('work.pay_all', together(ids.map(id => each(id, 1, {accountAmount: 999_999_999_999, bahtAmount: 999_999_999_999})), {accountId: bank})));
+  assert.equal(works.length, 100);
+  assert.equal(Number(await balance(bank)) - start, 99_999_999_999_900);
+  await many(run('work.unpay_all', {works: works.map(({workId, version}) => ({workId, version}))}));
+  assert.equal(Number(await balance(bank)), start);
+});
+test('the same request for several counts once, and requests that cross never wait for each other', async () => {
+  const ids = await addSome({}, {}, {}, {}, {}, {}), start = Number(await balance(purse)), command = {requestId: randomUUID(), operation: 'work.pay_all', data: together(ids.map(id => each(id)))}, same = await Promise.all(Array.from({length: 4}, () => post(command)));
+  assert.deepEqual(same.map(({status, body}) => [status, body.record]), Array(4).fill([200, same[0].body.record]));
+  assert.equal(same.filter(({body}) => !body.replayed).length, 1);
+  assert.deepEqual(said(await post({...command, data: together(ids.slice(1).map(id => each(id)))})), [409, 'request_id_reused']);
+  assert.equal(Number(await balance(purse)) - start, 900_000);
+  // Forwards, backwards and one alone, paid and taken back in turn, into two accounts: one of them wins each time, and none fails in another way.
+  for (let version = 2, turn = 0; turn < 6; turn++) {
+    const paid = turn % 2 === 1, list = ids.map(id => paid ? each(id, version) : {workId: id, version}), single = ids[turn], operation = paid ? 'work.pay_all' : 'work.unpay_all', data = (works: object[], accountId: string) => paid ? together(works, {accountId}) : {works};
+    const answers = await Promise.all([run(operation, data(list, purse)), run(operation, data([...list].reverse(), bank)), paid ? run('work.pay', paying(single, {accountId: bank}), version) : run('work.unpay', {workId: single}, version)]), won = answers.filter(({status}) => status === 200);
+    assert.equal(won.length, 1, JSON.stringify(answers.map(said)));
+    for (const answer of answers) if (answer.status !== 200) assert.deepEqual(said(answer), [409, 'version_conflict']);
+    // Where the one alone was first, the others still have to follow.
+    if (won[0] === answers[2]) await many(run(operation, data(list.filter(({workId}) => workId !== single), purse)));
+    const versions = new Set((await Promise.all(ids.map(stored))).map(item => Number(item.version)));
+    assert.equal(versions.size, 1);
+    [version] = versions;
+  }
+});
+test('two requests that need the same work or the same accounts take them in the same order', async () => {
+  const owner = await connectOwner(), hold = (accountId: string) => owner.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [accountId]);
+  /** Starts them one after the other while something is held, waits until each of them waits, and lets go. */
+  const whileHeld = async (accounts: string[], starts: (() => Promise<Answer>)[]) => {
+    const {rows: [{pid}]} = await owner.query('SELECT pg_backend_pid() AS pid'), answers: Promise<Answer>[] = [];
+    await owner.query('BEGIN');
+    for (const accountId of accounts) await hold(accountId);
+    for (const [index, start] of starts.entries()) {
+      answers.push(start());
+      for (let turn = 0; ; turn++) {
+        const {rows: [{waiting}]} = await owner.query('WITH RECURSIVE behind AS (SELECT $1::int AS pid UNION SELECT a.pid FROM pg_stat_activity a JOIN behind b ON b.pid = ANY (pg_blocking_pids(a.pid))) SELECT count(*)::int - 1 AS waiting FROM behind', [pid]);
+        if (waiting > index) break;
+        assert.ok(turn < 200, 'it never waited');
+        await new Promise(done => {setTimeout(done, 20)});
+      }
+    }
+    await owner.query('COMMIT');
+    return (await Promise.all(answers)).map(said);
+  };
+  try {
+    // The same work, listed the other way round.
+    const [a, b] = await addSome({}, {});
+    assert.deepEqual(await whileHeld([purse], [() => run('work.pay_all', together([each(a), each(b)])), () => run('work.pay_all', together([each(b), each(a)]))]), [[200], [409, 'version_conflict']]);
+    // One of them alone. It holds its work and waits for the account, so it is first there.
+    const [c, d] = await addSome({}, {});
+    assert.deepEqual(await whileHeld([purse], [() => run('work.pay_all', together([each(c), each(d)])), () => run('work.pay', paying(d), 1)]), [[200], [409, 'version_conflict']]);
+    // Other work, whose payments are in the same two accounts.
+    const four = await addSome({}, {}, {}, {}), paidInto = (at: number) => at % 3 ? bank : purse;
+    for (const [index, id] of four.entries()) await ok(run('work.pay', paying(id, {accountId: paidInto(index)}), 1));
+    const [e, f, g, h] = four.map(workId => ({workId, version: 2}));
+    assert.deepEqual(await whileHeld([purse, bank], [() => run('work.unpay_all', {works: [e, f]}), () => run('work.unpay_all', {works: [g, h]})]), [[200], [200]]);
+  } finally { await owner.end(); }
+});
+test('with full control several are paid for the other person, and nobody else can', async () => {
+  const ids = await addSome({}, {}), data = together(ids.map(id => each(id)));
+  for (const email of [tim, bea]) assert.deepEqual(said(await runAs(email, 'work.pay_all', {...data, accountId: bills})), [404, 'not_found'], email);
+  assert.deepEqual(said(await act('work.pay_all', data, undefined, `for=${wimId}`, tim)), [404, 'not_found']);
+  assert.deepEqual(said(await act('work.pay_all', data, undefined, `for=${timId}`)), [404, 'not_found']);
+  const {works} = await many(act('work.pay_all', data));
+  assert.deepEqual(works.map(({ownerUserId, changedBy, transaction}) => [ownerUserId, changedBy, transaction?.enteredBy]), Array(2).fill([wimId, beaId, beaId]));
+  const undone = await many(act('work.unpay_all', {works: works.map(({workId, version}) => ({workId, version}))}));
+  assert.deepEqual(undone.works.map(({paidOn}) => paidOn), [null, null]);
 });
 test('with more unpaid work than is listed, the latest is', async () => {
   const many = 'many-work@example.test', manyId = await addPerson(many, 'Many'), account = await addAccount('Many', {}, many);

@@ -10,7 +10,7 @@ type Values = Record<string, unknown>;
 type Parse = (value: unknown, field: string) => unknown;
 /** `user` is whose app the change is made in, and `by` who makes it. They differ only when a super user works as another person. */
 type Change = {client: Client; user: User; by: string; data: Values; expectedVersion: number};
-type Operation = {fields: Record<string, Parse>; creates?: true; /** The fields that nobody sends for another person. */ own?: string[]; run: (change: Change) => Promise<Values>};
+type Operation = {fields: Record<string, Parse>; /** It names no version: there is none yet, or each part of it has its own. */ creates?: true; /** The fields that nobody sends for another person. */ own?: string[]; run: (change: Change) => Promise<Values>};
 export type Command = {requestId: string; operation: string; data: Values; expectedVersion: number | null};
 export type CommandResult = {requestId: string; operation: string; record: Values; replayed: boolean};
 
@@ -45,6 +45,20 @@ function onlyFields(value: unknown, allowed: string[], field: string): Values {
   if (unknown !== undefined) throw invalid(field);
   return value as Values;
 }
+/** An object with these fields and no other. They are in this order, whatever order they came in. */
+function readFields(value: unknown, fields: Record<string, Parse>, field: string): Values {
+  const raw = onlyFields(value, Object.keys(fields), field);
+  return Object.fromEntries(Object.entries(fields).map(([name, parse]) => [name, parse(raw[name], name)]));
+}
+const isVersion = (value: unknown): boolean => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 2_147_483_646;
+const MANY = 100;
+/** Several pieces of work, none of them twice, each at the version the person was looking at. */
+const manyWorks = (fields: Record<string, Parse> = {}): Parse => (value, field) => {
+  if (!Array.isArray(value) || !value.length || value.length > MANY) throw invalid(field);
+  const works = value.map(item => readFields(item, {workId: uuid, version: must(isVersion), ...fields}, field));
+  if (new Set(works.map(({workId}) => workId)).size !== works.length) throw invalid(field);
+  return works;
+};
 
 /* ---------- The operations ---------- */
 
@@ -224,18 +238,36 @@ async function findWork(client: Client, workId: unknown): Promise<Values | undef
   const work = await find(client, WORK, workId);
   return work && {...work, transaction: work.paidOn === null ? null : await find(client, TRANSACTIONS, workId)};
 }
-/**
- * The person's work at the version they were looking at, held until the change is saved. The payment is held before it,
- * because whoever changes a payment comes to its work after that, too.
- */
-async function openWork({client, data: {workId}, expectedVersion}: Change, deletedToo = false): Promise<Values & {transaction: Values | null}> {
-  await client.query('SELECT 1 FROM app.transactions WHERE transaction_id = $1 AND owner_user_id = app.writer() FOR NO KEY UPDATE', [workId]);
-  await client.query('SELECT 1 FROM app.work_entries WHERE work_id = $1 FOR NO KEY UPDATE', [workId]);
+/** Holds work until the change is saved. The payments are held before it, because whoever changes a payment comes to its work after that, too. */
+async function holdWork(client: Client, workIds: unknown[]): Promise<void> {
+  await client.query('SELECT 1 FROM app.transactions WHERE transaction_id = ANY($1::uuid[]) AND owner_user_id = app.writer() ORDER BY transaction_id FOR NO KEY UPDATE', [workIds]);
+  await client.query('SELECT 1 FROM app.work_entries WHERE work_id = ANY($1::uuid[]) ORDER BY work_id FOR NO KEY UPDATE', [workIds]);
+}
+/** The person's work, once it is held, at the version they were looking at. */
+async function currentWork({client, data: {workId}, expectedVersion}: Change, deletedToo = false): Promise<Values & {transaction: Values | null}> {
   const current = await findWork(client, workId) as Values & {transaction: Values | null} | undefined;
   if (!current) throw new Refusal(404, 'not_found');
   if (current.version !== expectedVersion) throw new Refusal(409, 'version_conflict', {current});
   if (current.voidedAt && !deletedToo) throw new Refusal(409, 'voided', {current});
   return current;
+}
+async function openWork(change: Change, deletedToo = false): Promise<Values & {transaction: Values | null}> {
+  await holdWork(change.client, [change.data.workId]);
+  return currentWork(change, deletedToo);
+}
+/**
+ * Does the same with several pieces of work, all or none. Everything is held first, each kind in a fixed order, so that two
+ * requests about the same work or accounts never wait for each other. Nothing is held for one that is not as it was: its
+ * payment may have come after that.
+ */
+async function withEach(change: Change, operation: string, more: Values = {}): Promise<Values> {
+  const {client} = change, steps = (change.data.works as Values[]).map(({version, ...data}): Change => ({...change, data: {...data, ...more}, expectedVersion: version as number})), workIds = steps.map(({data}) => data.workId), works: Values[] = [];
+  await holdWork(client, workIds);
+  for (const step of steps) await currentWork(step);
+  const {rows: before} = await client.query('SELECT DISTINCT account_id AS "accountId" FROM app.entries WHERE transaction_id = ANY($1::uuid[])', [workIds]), accounts = [...(more.accountId ? [more] : []), ...before] as Entry[];
+  if (accounts.length) await holdAccounts(client, accounts);
+  for (const step of steps) works.push(await WORK_OPERATIONS[operation].run(step));
+  return {works};
 }
 /** Changes the work itself. That comes before its payment, which moves the version once more. */
 const setWork = ({client, by, data}: Change, set: string, values: unknown[] = []) => client.query(`UPDATE app.work_entries SET version = version + 1, updated_by = $2, ${set} WHERE work_id = $1`, [data.workId, by, ...values]);
@@ -309,6 +341,12 @@ const WORK_OPERATIONS: Record<string, Operation> = {
       return readWork(change);
     },
   },
+  // Money that came in one sum for several of them. Each has its own payment, as if it had come alone.
+  'work.pay_all': {
+    fields: {paidOn: rateDay, accountId: uuid, works: manyWorks({accountAmount: integer(1), bahtAmount: integer(0)})}, creates: true,
+    run: change => withEach(change, 'work.pay', {paidOn: change.data.paidOn, accountId: change.data.accountId}),
+  },
+  'work.unpay_all': {fields: {works: manyWorks()}, creates: true, run: change => withEach(change, 'work.unpay')},
   'work.void': {
     fields: {workId: uuid},
     run: async change => {
@@ -437,10 +475,8 @@ export function parseCommand(body: unknown): Command {
   const operation = typeof input.operation === 'string' ? OPERATIONS.get(input.operation) : undefined;
   if (!operation) throw invalid('operation');
   const {expectedVersion = null} = input;
-  if (operation.creates ? expectedVersion !== null : !Number.isInteger(expectedVersion) || Number(expectedVersion) < 1 || Number(expectedVersion) > 2_147_483_646) throw invalid('expectedVersion');
-  const raw = onlyFields(input.data, Object.keys(operation.fields), 'data');
-  const data = Object.fromEntries(Object.entries(operation.fields).map(([field, parse]) => [field, parse(raw[field], field)]));
-  return {requestId, operation: input.operation as string, data, expectedVersion: expectedVersion as number | null};
+  if (operation.creates ? expectedVersion !== null : !isVersion(expectedVersion)) throw invalid('expectedVersion');
+  return {requestId, operation: input.operation as string, data: readFields(input.data, operation.fields, 'data'), expectedVersion: expectedVersion as number | null};
 }
 
 /** What a broken database rule means to the caller, by constraint name. */

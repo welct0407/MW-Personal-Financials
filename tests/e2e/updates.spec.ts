@@ -7,6 +7,7 @@ import {addPerson, expect, type Person, test} from './people.ts';
 import {seed} from './seed.ts';
 import {builds, hide, loads, lookFor, publish, ready} from './updates.ts';
 import {today} from './wire.ts';
+import {begun, day, unpaid} from './work.ts';
 
 // A new version applies by itself, as soon as nothing would be lost. The worker of the new build differs only in its name.
 // Playwright's WebKit asks for a worker with and without the cookie by turns, so there one test has a server of its own.
@@ -146,6 +147,22 @@ test('Undo is kept for a look at another app, and after five minutes it and a na
     await page.evaluate(() => {document.dispatchEvent(new Event('visibilitychange'))});
     await comes(page, again, build);
   }
+});
+
+test('it waits while work is ticked to be paid together, as long as the person is there', async ({browserName, page, context, person}) => {
+  test.skip(browserName !== 'chromium', COOKIE);
+  await begun(person, async (at, bank, category) => {for (const amount of [50_000, 60_000]) await at.work(bank, amount, day(0), {category})});
+  await page.clock.install();
+  await open(page, person, 'income');
+  await controlled(page);
+  await unpaid(page).getByRole('checkbox').first().check();
+  const seen = await waitsFor(context, page);
+  for (let turn = 0; turn < 3; turn++) {await page.clock.fastForward(LONGER); await page.waitForTimeout(700)}
+  expect(seen.count).toBe(0);
+  await expect(unpaid(page).getByRole('checkbox', {checked: true})).toHaveCount(1);
+  await unpaid(page).getByRole('checkbox').first().uncheck();
+  await page.clock.fastForward(LONGER);
+  await comes(page, seen);
 });
 
 test('of two tabs the idle one takes it, and the one with a form keeps it, saves, and follows', async ({browserName, page, context, person}) => {

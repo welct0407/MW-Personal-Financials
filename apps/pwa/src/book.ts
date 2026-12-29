@@ -1,6 +1,6 @@
 import {type RefObject, useRef, useState} from 'react';
 import type {Post} from './acting.ts';
-import {type Changed, type Command, isWork, type Merchant, Problem, type Rate} from './api.ts';
+import {type Changed, type Command, type Merchant, Problem, type Rate, worksOf} from './api.ts';
 import {type Data, merge, newer, rateId, withLoaded, withRecord} from './data.ts';
 
 /* What is known of one person's money, held in memory only: one's own or, apart from it, that of another person. */
@@ -48,7 +48,7 @@ export function useBook(read: <T>(path: string) => Promise<T>, open: RefObject<b
       if ('rateId' in record) void loadRates();
       if ('transactionId' in record) void loadMerchants();
       // A rate changes no balance, only what it is worth. An account that is back may be the default again.
-      if ('transactionId' in record || isWork(record) || 'rateId' in record || command.operation === 'account.restore') reload(true);
+      if ('transactionId' in record || worksOf(record).length || 'rateId' in record || command.operation === 'account.restore') reload(true);
       return record;
     } catch (error) {
       // What was to be changed is out of reach, perhaps because a role has gone.

@@ -493,7 +493,7 @@ a.summary:active { background: var(--fill-pressed) }
 /* ---------- Income ---------- */
 /* What is still to be paid is one block in amber with a clock, and every row in it has a solid label. What is paid is white like
    every list, with a check. The words say all of it, so the colours only help. */
-:is(.unpaid,.paid) { border-radius: 22px; background: var(--bg-cell); overflow: hidden }
+:is(.unpaid,.paid) { border-radius: 22px; background: var(--bg-cell); overflow: clip }
 :is(.unpaid,.paid)>h2 { display: flex; align-items: center; gap: 6px; margin: 0; padding: 14px var(--card-inset) 0; color: var(--label); font-size: min(var(--type-headline),7.2vw); font-weight: 600; line-height: 1.3 }
 :is(.unpaid,.paid)>h2:focus-visible { outline: 3px solid var(--tint); outline-offset: -6px; border-radius: 22px }
 :is(.unpaid,.paid)>p { padding: 4px var(--card-inset) 14px; color: var(--label-secondary) }
@@ -505,6 +505,38 @@ a.summary:active { background: var(--fill-pressed) }
 .total { padding: 0 var(--card-inset) 12px }
 .total .main { font-size: min(var(--type-title1),8vw,calc(118vw/max(1,var(--chars)))); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums }
 .total small { display: block; line-height: 1.35; color: var(--label-secondary); font-size: min(var(--type-subhead),7.2vw) }
+/* With the sum of what is ticked beside it, on one line as long as both fit. The place for that is kept from the start by the
+   two texts that are not seen, so no row moves when the first one is ticked. */
+.sums { padding-bottom: 8px; --figure: min(var(--type-title1),8vw,max(20px,calc((92vw - 67px)/max(1,var(--most)))),calc(118vw/max(1,var(--most)))); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px }
+.sums .main { font-size: var(--figure) }
+.sums small { max-width: min(11em,36vw) }
+.subtotal { display: grid; justify-items: end; margin-left: auto; text-align: right }
+.subtotal::before,.subtotal .main { grid-area: 1/1; font-size: calc(var(--figure)*.84); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap }
+.subtotal::after,.subtotal small { grid-area: 2/1; max-width: min(11em,36vw); font-size: min(var(--type-subhead),7.2vw); line-height: 1.35; white-space: pre-line }
+.subtotal small span { display: block }
+.subtotal::before { content: attr(data-sum); visibility: hidden }
+.subtotal::after { content: attr(data-lines); visibility: hidden }
+/* With room to the side everything about a sum is on one line under it. */
+@media (min-width:700px) { .sums small,.subtotal::after { max-width: min(345px,44vw) } .subtotal::after { content: attr(data-line) } .subtotal small span { display: inline } .subtotal span+span::before { content: " · " } }
+/* A place of its own for the finger, apart from the row, which opens the entry. */
+.tickable { display: flex }
+.tickable>.swipe { flex: 1; min-width: 0 }
+.tickable .money { padding-left: 2px }
+.tick { position: relative; display: grid; flex: none; place-items: center end; width: 50px; min-height: 44px; padding-right: 10px; cursor: pointer }
+.tick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: inherit }
+.tick input:focus-visible { outline: 3px solid var(--tint); outline-offset: -5px; border-radius: 14px }
+.tick .icon { width: 24px; height: 24px; padding: 2px; border: 2px solid var(--due-edge); border-radius: 50%; color: transparent; stroke-width: 3.4; pointer-events: none }
+.tick input:checked+.icon { border-color: var(--tint-button); background: var(--tint-button); color: var(--tint-on-button) }
+.tick:has(:disabled) { cursor: default }
+.tick input:disabled+.icon { opacity: .5 }
+/* After the last row and, while that is further down, above the bars. */
+.pay-ticked { position: sticky; z-index: 2; bottom: var(--pay-bottom); padding: 10px var(--card-inset) 12px; pointer-events: none }
+.pay-ticked button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; padding: 6px 14px; border: 0; border-radius: 24px; background: var(--pay-fill); box-shadow: 0 4px 14px rgba(0,0,0,.22); color: var(--on-pay-fill); font: inherit; font-size: min(var(--type-headline),24px); font-weight: 600; line-height: 1.25; cursor: pointer; pointer-events: auto }
+.pay-ticked .icon { flex: none; stroke-width: 2.8 }
+.pay-ticked button:active { filter: brightness(.92) }
+.due { --pay-bottom: 0px }
+@media (max-width:1050px) { .due { --pay-bottom: calc(var(--tab-bar-clearance) - 2px) } :root:has(.pay-ticked) { scroll-padding-bottom: calc(var(--tab-bar-clearance) + 82px) } }
+@media (min-width:1051px) { /* The padding of main counts, too. */ main:has(.pay-ticked) { scroll-padding-bottom: calc(max(24px,env(safe-area-inset-bottom)) + 82px) } }
 .not-paid { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 2px 8px 2px 6px; border-radius: 12px; background: var(--due-fill); color: var(--on-due-fill); font-size: min(var(--type-footnote),6.4vw); font-weight: 600; line-height: 1.4; white-space: nowrap }
 .not-paid .icon,.is-paid .icon { width: 1.25em; height: 1.25em; stroke-width: 2.6 }
 .is-paid { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px }
@@ -523,7 +555,7 @@ a.summary:active { background: var(--fill-pressed) }
 @media (prefers-reduced-motion:no-preference) { .swipe:not(.moving)>.money { transition: translate .22s cubic-bezier(.3,.9,.3,1) } .pay .icon { transition: scale .12s } }
 /* Without movement the row does not follow the finger: the action is there, or it is not. */
 @media (prefers-reduced-motion:reduce) { .swiped>.money { translate: -88px 0 } .swiped .pay { width: 88px } }
-@media (forced-colors:active) { .due,.not-paid,.pay { border: 1px solid CanvasText } }
+@media (forced-colors:active) { .due,.not-paid,.pay,.pay-ticked button { border: 1px solid CanvasText } .tick .icon { border-color: CanvasText } .tick input:checked+.icon { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText } }
 
 /* ---------- Default account ---------- */
 .row-text .mark { display: inline-flex; align-items: center; gap: 4px; color: var(--tint); font-weight: 600 }

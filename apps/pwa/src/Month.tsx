@@ -1,5 +1,5 @@
 import {type CSSProperties, type RefObject, useEffect, useRef, useState} from 'react';
-import {type Changed, isWork} from './api.ts';
+import {type Changed, worksOf} from './api.ts';
 import {returnFocus} from './dialogs.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
@@ -34,7 +34,7 @@ export function useMonth<T extends OfMonth>(month: string, reading: Reading<T>):
   // biome-ignore lint/correctness/useExhaustiveDependencies: asks again for another month
   useEffect(() => {
     void latest.current.load();
-    const stop = latest.current.watch((record: Changed | null) => {if (!record || isWork(record) || 'transactionId' in record || 'budgetId' in record) void latest.current.load()});
+    const stop = latest.current.watch((record: Changed | null) => {if (!record || worksOf(record).length || 'transactionId' in record || 'budgetId' in record) void latest.current.load()});
     return () => {turn.current++; stop()};
   }, [month]);
   return {figures, failed: state.failures > 0, away, busy: state.busy, retry: () => {again.current = true; void load()}};

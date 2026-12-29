@@ -305,6 +305,12 @@ export const words = {
   paidIn: ['Paid in {month}', 'ได้รับเงินในเดือน{month}'], paid: ['Paid', 'ได้รับแล้ว'], paidDay: ['Paid {day}', 'ได้รับ {day}'], // paidDay: when that was another day than the work
   markPaid: ['Mark as Paid', 'บันทึกว่าได้รับเงินแล้ว'], markUnpaid: ['Mark as Not Paid', 'เปลี่ยนเป็นยังไม่ได้รับเงิน'],
   markedPaid: ['Marked as paid', 'บันทึกแล้วว่าได้รับเงิน'], markedUnpaid: ['Marked as not paid', 'เปลี่ยนกลับเป็นยังไม่ได้รับเงิน'],
+  // Several at once: the sum of what is ticked, beside that of everything, and its count under it. The button and the title of its window (`markPaid` for one), and what is said after it.
+  ticked: ['{count} selected', 'เลือกแล้ว {count} รายการ'], tickedUnknown: ['{count} without a rate', '{count} รายการไม่มีอัตรา'],
+  payMany: ['Mark {count} as Paid', 'บันทึกว่าได้รับเงินแล้ว {count}\u00a0รายการ'],
+  markedPaidMany: ['{count} marked as paid', 'บันทึกแล้วว่าได้รับเงิน {count} รายการ'], markedUnpaidMany: ['{count} marked as not paid', 'เปลี่ยนกลับเป็นยังไม่ได้รับเงิน {count} รายการ'],
+  changedElsewhere: ['{count} changed on another device.', 'มีการแก้ไข {count} รายการจากอุปกรณ์อื่น'], // in a group that was to be taken back
+  noRateHere: ['No rate for {currency}.', 'ไม่มีอัตราของ {currency}'], noRateOne: ['No rate for {currency}. Mark it as paid on its own.', 'ไม่มีอัตราของ {currency} บันทึกรายการนี้แยกต่างหาก'], noRateMany: ['No rate for {currency}. Mark these as paid on their own.', 'ไม่มีอัตราของ {currency} บันทึกรายการเหล่านี้แยกต่างหาก'],
   alreadyPaid: ['Already marked as paid', 'รายการนี้ได้รับเงินแล้ว'], notMarkedPaid: ['Not marked as paid', 'รายการนี้ยังไม่ได้รับเงิน'],
   nothingPaid: ['Nothing paid in {month}', 'ไม่มีเงินที่ได้รับในเดือน{month}'],
   withoutRate: ['{count} without a rate. Not included.', '{count} รายการไม่มีอัตรา ไม่ได้รวม'],

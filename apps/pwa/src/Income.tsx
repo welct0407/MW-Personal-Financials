@@ -11,8 +11,9 @@ import {Figure, Months} from './Month.tsx';
 import {categoryName, dayText, Spoken, useLedger} from './money.tsx';
 import {lastWorkDay, monthOf, monthText, workDay} from './months.ts';
 import {OfflineHere, useAway} from './offline.tsx';
+import {isAlone, PaySheet, Subtotal, Tick, uncover, useTicks} from './PayTogether.tsx';
 import {FIND_WITHIN_MS} from './rates.ts';
-import {isWork} from './records.ts';
+import {worksOf} from './records.ts';
 import {useSaving, useSession} from './session.tsx';
 import {useSwipe} from './swipe.ts';
 import {useSay} from './wording.ts';
@@ -42,8 +43,9 @@ function useIncome(month: string) {
   useEffect(() => {
     void latest.current.load();
     const stop = latest.current.watch((record: Changed | null) => {
-      if (record && isWork(record)) setState(known => ({...known, page: known.page && withWork(known.page, record)}));
-      if (!record || isWork(record) || ('transactionId' in record && record.kind === 'income')) void latest.current.load();
+      const works = record ? worksOf(record) : [];
+      if (works.length) setState(known => ({...known, page: known.page && works.reduce(withWork, known.page)}));
+      if (!record || works.length || ('transactionId' in record && record.kind === 'income')) void latest.current.load();
     });
     return () => {turn.current++; stop()};
   }, [month]);
@@ -53,13 +55,14 @@ function useIncome(month: string) {
 export type OpenWork = (work: Work, /** What arrived is not known, so the form asks for it. */ pay?: boolean) => void;
 type IncomeProps = {
   month: string; choose: (month: string) => void; open: OpenWork; /** For an income that was not for work. */ openIncome: (transaction: Transaction) => void;
-  /** The server has said that it is paid. */ marked: (work: Work) => void;
+  /** The server has said that these are paid. */ marked: (work: Work, ...more: Work[]) => void;
 };
 export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
-  const {language, t} = useLanguage(), say = useSay(), {baht} = useLedger(), {send, offline, rates: {list: rates}} = useSession(), {page, failed, away, busy, load, retry} = useIncome(month), heading = useRef<HTMLHeadingElement>(null);
+  const {language, t} = useLanguage(), say = useSay(), {baht, accounts, defaultAccountId} = useLedger(), {send, offline, rates: {list: rates}} = useSession(), {page, failed, away, busy, load, retry} = useIncome(month), heading = useRef<HTMLHeadingElement>(null);
   /** The row whose action shows. */
   const [swiped, setSwiped] = useState<string | null>(null), {last} = incomeMonths();
-  useHold(swiped !== null, 'seen');
+  const {ticked, full, tick, clear} = useTicks(page?.unpaid), [paying, setPaying] = useState<Work[] | null>(null);
+  useHold(swiped !== null || ticked.length > 0, 'seen');
   useEffect(() => {
     if (!swiped) return;
     const close = () => setSwiped(null), outside = ({target}: Event) => {if (!(target instanceof Element) || !target.closest('.swiped')) close()};
@@ -67,19 +70,32 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
     document.addEventListener('scroll', close, true);
     return () => {document.removeEventListener('pointerdown', outside, true); document.removeEventListener('scroll', close, true)};
   }, [swiped]);
-  const paid = page?.month === month ? page.paid : null, due = page && unpaidSum(page.unpaid, rates ?? []), got = paid && paidSum(paid), name = monthText(month, language);
+  const paid = page?.month === month ? page.paid : null, sum = (works: Work[]) => unpaidSum(works, rates ?? []), due = page && sum(page.unpaid), got = paid && paidSum(paid), name = monthText(month, language);
   /** The row takes the focus with it when it goes. Then it is at the heading of the block that it left or, with the last one, at the title. */
   const leave = (work: Work, inside: boolean) => {
     flushSync(() => {setSwiped(null); marked(work)});
     if (!inside || (document.activeElement && document.activeElement !== document.body)) return;
     if (heading.current) heading.current.focus({preventScroll: true}); else returnFocus();
   };
+  const tickRow = (work: Work, on: boolean, row: Element | null) => {
+    flushSync(() => tick(work.workId, on));
+    if (on) uncover(row);
+  };
+  /** One alone, without a rate, is asked for what arrived, as after a swipe. */
+  const pay = () => ticked.length === 1 && isAlone(ticked[0], accounts, defaultAccountId, rates ?? []) ? open(ticked[0], true) : setPaying(ticked);
+  /** The form goes, and the button that opened it with it. The focus is where it is after a single one. */
+  const together = ([work, ...more]: Work[]) => {
+    flushSync(() => {setPaying(null); clear(); marked(work, ...more)});
+    heading.current?.focus({preventScroll: true});
+  };
   return <>
     {page && due && page.unpaid.length > 0 && <section className="group unpaid due">
       <h2 ref={heading} tabIndex={-1}><Icon name="clock"/>{say('notPaidYet')}</h2>
-      <Total sum={due} known={page.unpaid.length}/>
-      <ul>{page.unpaid.map(work => <li key={work.workId}>{send ? <UnpaidRow work={work} still={offline} open={open} paid={leave} reload={load} swiped={swiped === work.workId} setSwiped={shown => setSwiped(shown ? work.workId : null)}/> : <button className="row money" type="button" onClick={() => open(work)}><UnpaidParts work={work}/></button>}</li>)}</ul>
+      <Total sum={due} known={page.unpaid.length}>{send && <Subtotal sum={sum(ticked)} count={ticked.length} all={{sum: due, count: page.unpaid.length}}/>}</Total>
+      <ul>{page.unpaid.map(work => <li key={work.workId} className={send ? 'tickable' : undefined}>{send ? <><Tick work={work} on={ticked.includes(work)} disabled={offline || (full && !ticked.includes(work))} change={(on, row) => tickRow(work, on, row)}/><UnpaidRow work={work} still={offline} open={open} paid={leave} reload={load} swiped={swiped === work.workId} setSwiped={shown => setSwiped(shown ? work.workId : null)}/></> : <button className="row money" type="button" onClick={() => open(work)}><UnpaidParts work={work}/></button>}</li>)}</ul>
+      {send && ticked.length > 0 && !offline && <div className="pay-ticked"><button type="button" onClick={pay}><Icon name="check"/><span>{ticked.length > 1 ? say('payMany', {count: String(ticked.length)}) : say('markPaid')}</span></button></div>}
     </section>}
+    {paying && <PaySheet works={paying} latest={ticked} close={() => setPaying(null)} paid={together}/>}
     <Months month={month} now={last} ahead={0} choose={choose} announced={got ? `${say('paidIn', {month: name})}, ${baht(got.baht).spoken}` : ''}/>
     {away && <OfflineHere/>}
     {failed && !away && <div className="card notice" role="alert"><p>{say('incomeFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={() => {if (!busy) retry()}}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
@@ -94,9 +110,10 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
   </>;
 }
 /** A sum in whole baht, and how many are not in it. Of a sum of nothing that is all there is to say. */
-function Total({sum: {baht: units, unknown}, known}: {sum: Sum; known: number}) {
+function Total({sum: {baht: units, unknown}, known, children}: {sum: Sum; known: number; children?: ReactNode}) {
   const say = useSay(), {baht} = useLedger();
-  return <div className="total">{unknown < known && <Figure {...baht(units)}/>}{unknown > 0 && <small>{say('withoutRate', {count: String(unknown)})}</small>}</div>;
+  const text = <>{unknown < known && <Figure {...baht(units)}/>}{unknown > 0 && <small>{say('withoutRate', {count: String(unknown)})}</small>}</>;
+  return children ? <div className="total sums" style={{'--most': baht(units).text.length} as CSSProperties}><div>{text}</div>{children}</div> : <div className="total">{text}</div>;
 }
 
 /** The solid label: a clock and the words. */

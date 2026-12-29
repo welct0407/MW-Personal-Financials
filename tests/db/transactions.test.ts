@@ -338,7 +338,8 @@ test("another person's accounts and transactions are answered like ones that do 
       ['transaction.create', spend(accountId, 5)], ['transaction.create', open(accountId, 5)], ['transaction.create', correct(accountId, 5)], ['transaction.create', correct(accountId, 0)], ['transaction.create', move(accountId, mine, 5)],
       ['transaction.update', edited(myEntry, {accountId}), 1], ['transaction.update', edited(theirEntry, {transactionId}), 1], ['transaction.update', edited(theirEntry, {transactionId, accountId: mine}), 9], ['transaction.void', {transactionId}, 1], ['transaction.restore', {transactionId}, 1],
     ];
-    const state = () => asOwner('SELECT (SELECT jsonb_agg(t ORDER BY transaction_id) FROM app.transactions t) AS t, (SELECT jsonb_agg(e ORDER BY transaction_id, line_no) FROM app.entries e) AS e');
+    // Of these two only: the other test files run at the same time.
+    const state = () => asOwner('SELECT (SELECT jsonb_agg(t ORDER BY transaction_id) FROM app.transactions t WHERE owner_user_id = ANY($1) OR counterparty_user_id = ANY($1)) AS t, (SELECT jsonb_agg(e ORDER BY transaction_id, line_no) FROM app.entries e WHERE owner_user_id = ANY($1) OR transaction_owner_user_id = ANY($1)) AS e', [[kimId, leeId]]);
     const before = await state(), missing = attempts(randomUUID(), randomUUID());
     for (const [index, [operation, data, version]] of attempts(theirAccount, theirEntry.transactionId).entries()) {
       const answer = await runAs(me, operation, data, version);
@@ -364,8 +365,8 @@ test("whatever the owner does in an account, a super user's lists and answers st
       ['account.update', {...name, accountType: 'loan'}, version], ['account.archive', {accountId: used}, version + 1], ['account.restore', {accountId: used}, version + 2],
     ] as [string, object, number?][]) answers.push(await runAs(lee, operation, data, expected));
     version += 3;
-    // The changes to the account in this round itself are left out.
-    return JSON.parse(JSON.stringify(answers, (key, value) => ['requestId', 'updatedAt', 'version'].includes(key) ? '' : key === 'archivedAt' ? value !== null : key === 'accountType' && value === 'loan' ? 'bank' : value));
+    // The changes to the account in this round itself are left out, and people whom another test file adds meanwhile.
+    return JSON.parse(JSON.stringify(answers, (key, value) => key === 'people' ? value.filter(({userId}: {userId: string}) => [kimId, leeId].includes(userId)) : ['requestId', 'updatedAt', 'version'].includes(key) ? '' : key === 'archivedAt' ? value !== null : key === 'accountType' && value === 'loan' ? 'bank' : value));
   };
   const before = await everything(), theirs: Transaction[] = [];
   assert.deepEqual(before.slice(paths.length).map((answer: Answer) => answer.body.code), ['not_found', 'not_found', 'not_found', 'invalid_request', 'invalid_request', 'name_taken', 'invalid_request', 'name_taken', 'version_conflict', undefined, undefined, undefined]);

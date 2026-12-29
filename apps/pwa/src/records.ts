@@ -66,8 +66,12 @@ export type MonthLine = {categoryId: string; amount: number; count: number};
 /** All that was spent and all that was paid in a month, by category. One without an entry is not there. */
 export type MonthTotals = {month: string; expenses: MonthLine[]; income: MonthLine[]};
 
-export type Change = {operation: string; data: Record<string, string | number | boolean | null | string[]>; expectedVersion?: number};
+export type Change = {operation: string; data: Record<string, string | number | boolean | null | string[] | Record<string, string | number>[]>; expectedVersion?: number};
 export type Command = Change & {requestId: string};
-export type Changed = User | Account | Category | Transaction | Work | Rate | Budget | CategoryOrder;
+/** Several pieces of work that were changed at once. Each has changed as if it had been alone. */
+export type Works = {works: Work[]};
+export type Changed = User | Account | Category | Transaction | Work | Works | Rate | Budget | CategoryOrder;
 /** An income for work names that work, too, but is no work. */
 export const isWork = (record: Changed): record is Work => 'workId' in record && !('transactionId' in record);
+/** The work that was changed. Nothing for any other record. */
+export const worksOf = (record: Changed): Work[] => 'works' in record ? record.works : isWork(record) ? [record] : [];

@@ -8,6 +8,7 @@ import {type Amount, BAHT, NO_AMOUNT, settleAmount} from './amount.ts';
 import {DeleteQuestion, DeleteRow, deleting} from './BalanceSheet.tsx';
 import {leaveControl, Sheet} from './dialogs.tsx';
 import {AmountField, AmountInput, DayField, dayFits, Group, NoteField, Segments, SelectField, SwitchRow, Trouble, useAmountProblem} from './fields.tsx';
+import {useFinding} from './finding.ts';
 import {Icon} from './Icon.tsx';
 import {NotPaid} from './Income.tsx';
 import {useLanguage} from './language.tsx';
@@ -15,7 +16,7 @@ import {asIncome} from './income.ts';
 import {dayText, marks, useLedger} from './money.tsx';
 import {lastWorkDay, localDay, workDay} from './months.ts';
 import {InlineRate, RateText, useRateDay} from './Rates.tsx';
-import {byRates, daysBetween, FIND_WITHIN_MS, isOld, isOnline, likely, type Proportion, rateOf, rateOfDay, suggest} from './rates.ts';
+import {byRates, daysBetween, isOld, isOnline, likely, type Proportion, rateOf, rateOfDay, suggest} from './rates.ts';
 import {isDeleted, problemText, useSaving, useSession} from './session.tsx';
 import {isWork} from './records.ts';
 import {asTransaction, canWait, isWaitingWork, type Outcome, type Waiting} from './waiting.ts';
@@ -53,21 +54,6 @@ function useHints(day: string, pairs: (readonly [from: string, to: string] | nul
     }
   }, [wanted]);
   return (from, to) => hints[`${from}>${to}>${day}`];
-}
-
-/** Whether the rates of these currencies for a day are still on their way. Nobody waits for them longer than a few seconds, and one that comes later is still taken in. */
-function useFinding(day: string, currencies: string[]): boolean {
-  const {find} = useSession(), latest = useRef(find), wanted = find && currencies.length ? [day, ...currencies].join(' ') : '', [settled, setSettled] = useState('');
-  latest.current = find;
-  useEffect(() => {
-    const [on, ...codes] = wanted.split(' ');
-    if (!on || !latest.current) return;
-    let left = false;
-    const done = () => {if (!left) setSettled(wanted)}, late = setTimeout(done, FIND_WITHIN_MS);
-    latest.current(codes, on).then(done, done);
-    return () => {left = true; clearTimeout(late)};
-  }, [wanted]);
-  return wanted !== '' && settled !== wanted;
 }
 
 /**

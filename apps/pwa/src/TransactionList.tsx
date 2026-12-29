@@ -1,6 +1,6 @@
 import {type ReactNode, useEffect, useRef, useState} from 'react';
 import type {Search} from './acting.ts';
-import {type Changed, isWork, type Transaction, type TransactionPage} from './api.ts';
+import {type Changed, type Transaction, type TransactionPage, worksOf} from './api.ts';
 import {Said} from './Choosing.tsx';
 import {Group} from './fields.tsx';
 import {Icon, Tile} from './Icon.tsx';
@@ -62,18 +62,16 @@ function useTransactions({ask, filter, search = null, watch}: Asked) {
   useEffect(() => {
     void latest.current.load('first');
     const stop = latest.current.watch(record => {
-      const saved = record && isWork(record) ? record.transaction : record;
+      const works = record ? worksOf(record) : [], saved = works.length ? works.flatMap(({transaction}) => transaction ?? []) : record && 'transactionId' in record ? [record] : [], gone = works.filter(({transaction}) => !transaction);
       // It is asked for in a moment anyway.
       const again = () => {if (asked.current !== null) void latest.current.load('first')};
       // Work that is not paid is no transaction any more. Whether it is a deleted one now, the list says.
-      if (!saved) {
-        if (record && isWork(record)) setList(({loaded, of}) => ({loaded: loaded && without(loaded, record.workId), of}));
-        again();
-      } else if ('transactionId' in saved) {
+      if (gone.length) setList(({loaded, of}) => ({loaded: loaded && gone.reduce((list, {workId}) => without(list, workId), loaded), of}));
+      if (saved.length) {
         const at = ++changes.current;
-        setList(({loaded, of}) => ({loaded: loaded && {...loaded, changed: [...loaded.changed, {record: saved, at}]}, of}));
-        if (asked.current) again();
+        setList(({loaded, of}) => ({loaded: loaded && {...loaded, changed: [...loaded.changed, ...saved.map(record => ({record, at}))]}, of}));
       }
+      if (!record || gone.length || (saved.length && asked.current)) again();
     });
     return () => {turn.current++; stop()};
   }, []);

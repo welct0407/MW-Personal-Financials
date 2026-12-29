@@ -113,7 +113,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
     const sent = run.saved ? say(run.saved === 1 ? 'sentOne' : 'sentMany', {count: String(run.saved)}) : '';
     if (run.refused) show({refused: run.refused, sent, on: null});
     // The good news is only spoken where Undo, what still needs the person, or what the form has just said would go for it.
-    else if (message && (late || 'removed' in message || 'deleted' in message || 'deletedWork' in message || 'paid' in message || ('refused' in message && waiting.entries.some(({state}) => state === 'refused')))) speak(sent);
+    else if (message && (late || 'removed' in message || 'deleted' in message || 'deletedWork' in message || 'paid' in message || 'paidTogether' in message || ('refused' in message && waiting.entries.some(({state}) => state === 'refused')))) speak(sent);
     else tell(sent);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: looks again once nothing is in front
@@ -142,7 +142,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
     show({text: about(ofList ? say('savedNotListed', {saved: text}) : text), ofList, on: address});
   };
   const deleted = (record: Transaction | Work) => show({...(isWork(record) ? {deletedWork: record} : {deleted: record}), on: address});
-  const marked = (work: Work) => show({...(work.paidOn ? {paid: work} : {text: about(say('markedUnpaid'))}), on: address});
+  const marked = (work: Work, ...more: Work[]) => show({...(!work.paidOn ? {text: about(say('markedUnpaid'))} : more.length ? {paidTogether: [work, ...more]} : {paid: work}), on: address});
   const opened = (result: Opened) => {
     if (result.saved) return show({text: about(savedText(result.amount, result.currency)), on: address});
     const next = to(`account/${result.accountId}`);

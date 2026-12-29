@@ -1,37 +1,16 @@
 import type {Locator, Page} from '@playwright/test';
 import {add, balance, brokenAmounts, choose, done, goTo, misfits, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, expect, type Person, test, unique} from './people.ts';
-import {month, monthName, seed} from './seed.ts';
+import {month, seed} from './seed.ts';
 import {group, kept, pill, stored, waits, wire} from './wire.ts';
+import {begun, day, drag, faint, got, item, lastMonth, left, paid, unpaid, works} from './work.ts';
 import {workDay} from '../../apps/pwa/src/months.ts';
 
 test.use({serviceWorkers: 'block'});
 /* Work is done first and paid later, and Income shows both. All names and figures are made up. */
 
-const unpaid = (page: Page) => page.locator('section.unpaid'), paid = (page: Page) => page.locator('section.paid');
-const item = (page: Page, text: string) => unpaid(page).getByRole('listitem').filter({hasText: text}), got = (page: Page, text: string) => paid(page).getByRole('listitem').filter({hasText: text});
-const works = (person: Person) => seed(person, at => at.works());
-const lastMonth = () => monthName(workDay().slice(0, 7)), day = (back: number) => workDay(new Date(Date.now() - back * 86_400_000));
 // What is on its way when a test ends is nobody's business any more.
 test.afterEach(({page}) => page.unrouteAll({behavior: 'ignoreErrors'}));
-/** An account in baht with 1,000 in it, a category for work, and what else is asked for. */
-async function begun(person: Person, use: (at: Parameters<Parameters<typeof seed>[1]>[0], bank: string, category: string) => Promise<unknown> = async () => {}) {
-  const name = unique('Work one');
-  await seed(person, async at => {const bank = await at.account('Bank', {opening: 100_000}), category = await at.category(name, {work: true, icon: 'door'}); await use(at, bank, category)});
-  return name;
-}
-/** A finger on a row that goes through these points, from where it came down, and is lifted at the last one. */
-async function drag(what: Locator, points: [right: number, down: number][], lift = true) {
-  await what.evaluate(async (node, [points, lift]) => {
-    const box = node.getBoundingClientRect(), from = {x: box.right - 30, y: box.top + box.height / 2};
-    const send = (type: string, [right, down]: [number, number]) => node.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, isPrimary: true, pointerId: 7, pointerType: 'touch', clientX: from.x + right, clientY: from.y + down}));
-    const drawn = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-    send('pointerdown', [0, 0]);
-    for (const point of points) {send('pointermove', point); await drawn()}
-    if (lift) {send('pointerup', points[points.length - 1]); await drawn()}
-  }, [points, lift] as const);
-}
-const left = (...steps: number[]): [number, number][] => steps.map(step => [-step, 1]);
 
 test('work that is added waits to be paid and changes no figure, and marked as paid it is income', async ({page, person}) => {
   const name = await begun(person);
@@ -634,18 +613,7 @@ for (const language of ['en', 'th'] as const) test(`Income and the form for work
     await page.emulateMedia({colorScheme, contrast});
     await drag(unpaid(page).locator('.swipe > .money').first(), left(12, 90));
     await expect(page.locator('.pay')).toBeVisible();
-    const low = await page.evaluate(() => {
-      const context = document.createElement('canvas').getContext('2d', {willReadFrequently: true}) as CanvasRenderingContext2D;
-      const read = (color: string) => {context.clearRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1); return [...context.getImageData(0, 0, 1, 1).data]};
-      const light = ([red, green, blue]: number[]) => {const [r, g, b] = [red, green, blue].map(part => {const x = part / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4}); return .2126 * r + .7152 * g + .0722 * b};
-      return [...document.querySelectorAll('.unpaid h2, .unpaid .total .main, .unpaid .total small, .not-paid, .unpaid .row-text > span, .unpaid .row-text small, .unpaid .row-value span, .pay span, .paid h2, .paid .is-paid, .paid .row-text small')].map(node => {
-        let ground: Element | null = node;
-        while (ground && read(getComputedStyle(ground).backgroundColor)[3] < 255) ground = ground.parentElement;
-        const behind = read(getComputedStyle(ground ?? document.body).backgroundColor), text = read(getComputedStyle(node).color), alpha = text[3] / 255, front = text.map((part, at) => part * alpha + behind[at] * (1 - alpha));
-        const [high, lower] = [light(front), light(behind)].sort((a, b) => b - a), ratio = (high + .05) / (lower + .05);
-        return {what: `${node.className || node.tagName} in ${node.parentElement?.className}`, ratio};
-      }).filter(({ratio}) => ratio < 4.5);
-    });
+    const low = await faint(page, '.unpaid h2, .unpaid .total .main, .unpaid .total small, .not-paid, .unpaid .row-text > span, .unpaid .row-text small, .unpaid .row-value span, .pay span, .paid h2, .paid .is-paid, .paid .row-text small');
     expect(low, `${colorScheme}, ${contrast}`).toEqual([]);
     await title(page).dispatchEvent('pointerdown');
     await expect(page.locator('.pay')).toHaveCount(0);
