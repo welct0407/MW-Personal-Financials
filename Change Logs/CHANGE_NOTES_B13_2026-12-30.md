@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Request (owner, 29 December 2026): payment often comes as a lump sum, so add check boxes in "Not Paid Yet" on the Income page, a subtotal of what is ticked on the line of the total, and a way to mark several as paid together. Built on top of 36d911f; not online yet. **No database change.** The repository is public, so only "work" is written.
+Request (owner, 29 December 2026): payment often comes as a lump sum, so add check boxes in "Not Paid Yet" on the Income page, a subtotal of what is ticked on the line of the total, and a way to mark several as paid together. Commit `9a883f9`, on DEV since 29 December 2026, 20:55 UTC. **No database change.** The repository is public, so only "work" is written.
 
 ## Changes
 
@@ -29,17 +29,18 @@ Request (owner, 29 December 2026): payment often comes as a lump sum, so add che
 | Independent test review | No high or medium finding: refusals left nothing behind, groups gave the same stored payments and balance as one by one, and 25 rounds of simultaneous changes had no deadlock. Fixed: Undo after one entry was changed elsewhere; one test made stricter again |
 | Design review | One dead end (a single entry without a rate), the covered row, the notes under the subtotal and one Thai wording fixed |
 | Browser tests after the fixes | work together, work, layout, updates, rates and forms in Chromium and mobile WebKit; work together on both iPad layouts; layout and work together also with the fonts of GitHub's machines |
-| GitHub run | Pending |
-| DEV release | Pending: API first, then the website |
+| GitHub run [52608886908](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52608886908) on `9a883f9` | Passed: 177 unit, 182 database, 1,094 browser tests at first try, 66 skipped |
+| DEV release | API revision `mw-pf-api-dev-00013-msn` (image `sha256:831b30ed60d9b7f19d8db3815844ff24e936db38a9deca689dfd2ddfaaee852e`), then Hosting version `b8856f36aec03741`, build `a6add7e96089aeb16156b243`. Health, refusal without sign-in and from another origin, sign-in window and offline page checked; the plan shows no further change |
 
 ## Not run
 
 - A real iPhone or iPad, VoiceOver, and Thai read by a native speaker.
+- The new window on DEV with a signed-in person.
 - The limit of 100 on the screen, and the fixed order of the locks: no test fails without it, because small tables are read in that order anyway.
 
 ## Recovery
 
-- Website first, then the API. No database change; entries marked paid stay paid as ordinary payments.
+- Website first (`node scripts/publish-hosting.mjs rollback b5fe03a8f9315307`), then the API (image `sha256:63cafaf510b125cd2972305ad23e9f33d3f9621d22c4dca7da98c5ee83d94791`). No database change; entries marked paid stay paid as ordinary payments.
 
 ## Open questions
 
@@ -47,4 +48,4 @@ Request (owner, 29 December 2026): payment often comes as a lump sum, so add che
 
 ## Remaining work
 
-- Fill in the GitHub run and the release.
+- None.
