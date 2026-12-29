@@ -122,7 +122,7 @@ test('a month by category: the largest first, with its share, in red and green, 
   await main.locator('li button.money').click();
   await press(page, 'Mark as Not Paid');
   await done(page);
-  await expect(main.locator('.summary .main')).toContainText('0 THB');
+  await expect(main.locator('.summary .main')).toHaveText(/^0 THB/);
   expect(await colour(main.locator('.summary .main'))).toBe(BLACK);
   await expect(main).toContainText(`No transactions in this category in ${monthName(month())}.`);
   await page.getByRole('link', {name: 'Back'}).click();

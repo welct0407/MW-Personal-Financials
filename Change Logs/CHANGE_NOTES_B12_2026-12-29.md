@@ -27,21 +27,22 @@ Three owner points (29 December 2026): for the first release budgets are confusi
 | Browser tests | The changed specs, by area, passed locally |
 | Independent review (Chase) | No high or medium finding. Low: `lower()` depends on the database's collation; checked on DEV, `en_US.UTF8`, so capitals are fine |
 | Design review (Echo) | One must-fix and five should-fix, all fixed except one left out on purpose: category names are not searched (the request names merchant, note and amount). The five optional points are done too |
-| GitHub run (full) | Pending |
-| DEV release | Pending: API first, then the website |
+| GitHub run (full) | First run [52450912540](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52450912540) failed: five faults, all in tests (a count of the sidebar with Budgets, two measurements before the screen was there, a random id taken for an amount), corrected. Second run [52453615241](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52453615241) on `464b9f8` passed: 1,004 browser tests (one of them, Overview on the flat iPad, passed at the second try), 63 skipped, 175 unit, 174 database. The cause of that second try was the test ("+2,500 THB" ends in "0 THB"); corrected after the release |
+| DEV release | 29 December 2026, 06:01 UTC. API revision `mw-pf-api-dev-00011-hhq`, commit `464b9f8`, image `sha256:778f2b2bf303ce364348f162d75885d00ca230d8e83fcd5c6570620d33ee44d1`; Hosting version `b5fe03a8f9315307`, build `3b5df9fd6d50e7b3148ec01f`. Terraform changed only the API service and shows no difference afterwards; health, 401 without sign-in, 403 for another origin, sign-in page, page without a connection and both loan addresses are fine; no warnings except from these checks |
 
 ## Not run
 
+- Signed-in screens online by the builder.
 - A real iPhone or iPad, VoiceOver, and Thai read by a native speaker.
 
 ## Recovery
 
-- Website first, then the API. No database change, so nothing to undo there; saved budgets are untouched.
+- Website first (`node scripts/publish-hosting.mjs rollback dd0a460b2605884e`), then the API (image `sha256:cdd211a493df68c0ab66ab9fc2086139dbb2b85cb939363de1b587aadd14bd99`). No database change, so nothing to undo there; saved budgets are untouched.
 
 ## Open questions
 
-- None for the owner at present.
+- Whether the search should also look in category names (asked, not decided).
 
 ## Remaining work
 
-- Fill in the reviews, the GitHub run and the release.
+- None.
