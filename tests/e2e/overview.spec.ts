@@ -90,6 +90,7 @@ test('a month by category: the largest first, with its share, in red and green, 
   });
   await open(page, person, 'overview');
   await expect(page.locator('.summary')).toHaveCount(1);
+  await expect(page.locator('.part')).toHaveCount(2);
   expect(await page.locator('.summary, .months, .part').evaluateAll(all => all.map(node => node.className.split(' ')[1]))).toEqual(['summary', 'months-large', 'part', 'part']);
   await expect(page.locator('.months-large .chooses > span')).toHaveText(monthName(month()));
   expect(await names(part(page, 'Expenses'))).toEqual(['Food & dining 75% −7,506 THB', 'Transport 12% −1,240 THB', `${tie} 12% −1,240 THB`, `${small} <1% −30 THB`, `${trips} +350 THB`]);

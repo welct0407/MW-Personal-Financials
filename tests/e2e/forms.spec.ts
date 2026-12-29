@@ -404,7 +404,7 @@ test('a second tap at once leaves the form as it opened: the amount can be typed
   await open(page, person, 'overview');
   for (const [width, height] of [[320, 690], [440, 956], [820, 1106], [1180, 746]]) for (const kind of ['Expense', 'Work'] as const) {
     await page.setViewportSize({width, height});
-    await expect(page.locator('nav a')).toHaveCount(width > 1050 ? 7 : 4);
+    await expect(page.locator('nav a')).toHaveCount(width > 1050 ? 6 : 4);
     const button = await add(page, kind).boundingBox();
     if (!button) throw new Error('No button');
     const x = button.x + button.width / 2, y = button.y + button.height / 2, where = `${kind}, ${width} px`;

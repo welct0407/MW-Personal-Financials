@@ -326,7 +326,8 @@ test("nothing the API login can read shows a normal person the other's amounts, 
   assert.ok(readable.length >= 10);
   const traces = async (client: pg.Client) => {
     const found: string[] = [];
-    for (const {name} of readable) if ((await client.query(`SELECT 1 FROM app.${name} AS item WHERE item::text ~ '86420975|97531|Kept private'`)).rowCount) found.push(name);
+    // Ids and times are left out: they hold every number by chance sooner or later.
+    for (const {name} of readable) if ((await client.query(`SELECT 1 FROM app.${name} AS item WHERE regexp_replace(item::text, '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|:[0-9]{2}\\.[0-9]+', '', 'g') ~ '86420975|97531|Kept private'`)).rowCount) found.push(name);
     return found.sort();
   };
   assert.deepEqual(await as(a, traces), []);

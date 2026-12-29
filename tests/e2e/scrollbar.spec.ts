@@ -1,5 +1,5 @@
 import type {Page} from '@playwright/test';
-import {add, done, goTo, open, openWallet, press, row, sheet} from './ledger.ts';
+import {add, done, goTo, open, openWallet, press, row, sheet, title} from './ledger.ts';
 import {addPerson, expect, test} from './people.ts';
 import {month, seed} from './seed.ts';
 
@@ -41,6 +41,8 @@ for (const [width, height] of [[1280, 720], [900, 720], [390, 720]] as const) te
     expect(Object.keys(first).length).toBeGreaterThan(5);
     for (const screen of ['Transactions', 'Income', 'Accounts', 'Categories', 'Settings', 'Overview'] as const) {
       await goTo(page, screen);
+      // The screen from before must not be the one that is measured.
+      await expect(title(page)).toHaveText(screen);
       await look(screen, first);
     }
     return first;
