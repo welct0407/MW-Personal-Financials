@@ -164,12 +164,12 @@ test('it waits while work is ticked to be paid together, as long as the person i
   await page.clock.install();
   await open(page, person, 'income');
   await controlled(page);
-  await unpaid(page).getByRole('checkbox').first().check();
+  await unpaid(page).getByRole('listitem').first().getByRole('checkbox').check();
   const seen = await waitsFor(context, page);
   for (let turn = 0; turn < 3; turn++) {await page.clock.fastForward(LONGER); await page.waitForTimeout(700)}
   expect(seen.count).toBe(0);
-  await expect(unpaid(page).getByRole('checkbox', {checked: true})).toHaveCount(1);
-  await unpaid(page).getByRole('checkbox').first().uncheck();
+  await expect(unpaid(page).getByRole('listitem').getByRole('checkbox', {checked: true})).toHaveCount(1);
+  await unpaid(page).getByRole('listitem').first().getByRole('checkbox').uncheck();
   await page.clock.fastForward(LONGER);
   await comes(page, seen);
 });

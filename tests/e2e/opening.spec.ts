@@ -150,6 +150,9 @@ const places = (page: Page) => page.evaluate(() => [...document.querySelectorAll
 test('a control that opens, or a row that gets its arrow, keeps its place and its size on every screen', async ({page}) => {
   test.slow();
   const me = await addPerson('en', {isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
+  // The list of categories is everyone's, and other tests add to it meanwhile. Here it stays as it was at first.
+  let categories: unknown;
+  await page.context().route('**/api/categories', async route => {const response = await route.fetch(); categories ??= await response.json(); await route.fulfill({response, json: categories})});
   await alex(page, me);
   const food = await seed(me, at => at.idOf('Food & dining'));
   let from = page;

@@ -52,7 +52,7 @@ Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 
 
 - "Today" and "Yesterday" go by midnight, as in Transactions, while the day of a payment changes at 12 noon (B9). So what is marked as paid before noon stands under Yesterday.
 - Not tried on a real iPhone or iPad; Thai not read by a native speaker.
-- The seconds are measured once and must be renewed when test times change.
+- The seconds are from the first run on six machines and must be renewed when test times change.
 
 ## Recovery
 
