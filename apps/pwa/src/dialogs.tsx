@@ -67,7 +67,8 @@ function useModal(dismiss: () => void, first: string): RefObject<HTMLDialogEleme
       event.stopPropagation();
     };
     for (const type of ['touchstart', 'mousedown', 'click'] as const) node.addEventListener(type, again, {capture: true, passive: false});
-    const cancel = (event: Event) => {event.preventDefault(); latest.current()};
+    // A file that was not chosen after all says the same, from within.
+    const cancel = (event: Event) => {if (event.target !== node) return; event.preventDefault(); latest.current()};
     // Browsers let a second Escape close a dialog whatever the page says. Then it opens again, and the choice is asked for.
     const closed = () => {show(); latest.current()};
     show();

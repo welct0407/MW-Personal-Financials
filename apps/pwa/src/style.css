@@ -434,6 +434,26 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .tile-plain { background: var(--fill-muted); color: var(--label-secondary) }
 /* Beside a tile the text may get narrower, so the two stay together and the amount goes below them when there is no room. */
 .tile + .row-text { flex-basis: min(6.2rem,100% - var(--tile) - 12px) }
+/* ---------- The logo of an account ---------- */
+/* White behind it, whatever the colours of the app, and a fine edge around it, so that a white one still has a shape. */
+:root { --logo: min(calc(36rem/17),44px) }
+.logo { position: relative; flex: none; display: grid; width: var(--logo); height: var(--logo); margin-block: -3px; border-radius: 50%; background: #fff; overflow: hidden }
+.logo>:is(img,svg:not(.icon)) { display: block; width: 100%; height: 100%; object-fit: cover }
+.logo::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--separator); border-radius: 50% }
+.logo-plain { place-items: center; background: var(--fill-muted); color: var(--label-secondary) }
+.logo-plain .icon { width: 58%; height: 58% }
+.logo + .row-text { flex-basis: min(6.2rem,100% - var(--logo) - 12px) }
+.logo-large { --logo: 88px; margin: 0 }
+.logo-field { display: grid; justify-items: center; gap: 2px; margin: 0 0 12px }
+.logo-field>div { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 20px }
+.logo-field button { min-width: 44px; min-height: 44px; padding: 8px; border: 0; border-radius: 22px; background: none; color: var(--tint); font: inherit; cursor: pointer }
+.logo-field .row-destructive { color: var(--negative) }
+.logo-field button:active { background: var(--fill-pressed) }
+.logo-field button:disabled { color: var(--label-secondary); cursor: default }
+.logo-field .row-error { margin-top: 6px; padding: 0; text-align: center }
+.balance-of { display: flex; align-items: center; gap: 12px; margin-bottom: 4px }
+.balance-of .logo { margin: 0 }
+
 /* The choices in the entry sheet: the icon above its name. */
 .choices label { align-content: center; justify-items: center; gap: 2px; min-height: 60px }
 .choices .icon { width: min(calc(22rem/17),30px); height: min(calc(22rem/17),30px); color: var(--tint) }
@@ -508,7 +528,7 @@ a.summary:active { background: var(--fill-pressed) }
 /* A text with amounts breaks between them, never inside one. */
 .whole { display: inline-block; max-width: 100%; white-space: nowrap }
 .budget-field .amount-value { flex: 1 1 max(6.5rem,var(--chars)*.62em + 3.2em) }
-@media (forced-colors:active) { .tile,.meter { border: 1px solid CanvasText }
+@media (forced-colors:active) { .tile,.meter { border: 1px solid CanvasText } .logo { forced-color-adjust: none } .logo::after { border-color: CanvasText } .logo-plain { forced-color-adjust: auto }
 .meter::before { background: CanvasText; forced-color-adjust: none }
 .icon-choices label:has(:checked) { outline: 3px solid Highlight } }
 

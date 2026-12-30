@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
 import {BAHT} from './amount.ts';
+import {AccountLogo} from './AccountLogo.tsx';
 import {ACCOUNT_TYPES, type Account} from './api.ts';
 import {Group} from './fields.tsx';
 import {Icon} from './Icon.tsx';
@@ -31,11 +32,11 @@ export function Balance({account}: {account: Account}) {
 /** Each account opens its own screen, under this address. */
 export function AccountLinks({accounts, address, marked}: {accounts: Account[]; address: string; /** The default account, where there is a choice. */ marked?: string | null}) {
   const say = useSay();
-  return <ByType accounts={accounts} row={account => <a className="row money" href={`${address}/${account.accountId}`}><span className="row-text"><span>{account.name}</span>{account.accountId === marked && <small className="mark">{say('defaultMark')}</small>}</span><Balance account={account}/><Icon name="next"/></a>}/>;
+  return <ByType accounts={accounts} row={account => <a className="row money" href={`${address}/${account.accountId}`}><AccountLogo account={account}/><span className="row-text"><span>{account.name}</span>{account.accountId === marked && <small className="mark">{say('defaultMark')}</small>}</span><Balance account={account}/><Icon name="next"/></a>}/>;
 }
 export function BalanceCard({account}: {account: Account}) {
   const {text, spoken, word} = useLedger().balance(account), say = useSay();
-  return <div className="card balance"><h2>{say('balance')}</h2><p><Spoken text={text} spoken={spoken}/></p>{word && <small>{word}</small>}{account.currency !== BAHT && <Value account={account}/>}</div>;
+  return <div className="card balance"><div className="balance-of"><AccountLogo account={account}/><h2>{say('balance')}</h2></div><p><Spoken text={text} spoken={spoken}/></p>{word && <small>{word}</small>}{account.currency !== BAHT && <Value account={account}/>}</div>;
 }
 /** What the balance is worth in baht, and by which rate. Never "0 THB" for want of one. */
 function Value({account}: {account: Account}) {

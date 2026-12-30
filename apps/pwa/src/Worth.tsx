@@ -1,5 +1,6 @@
 import {type ReactNode, useContext, useId} from 'react';
 import {ByType} from './AccountList.tsx';
+import {AccountLogo, RoundTile} from './AccountLogo.tsx';
 import {BAHT} from './amount.ts';
 import type {Account, NetWorth} from './api.ts';
 import {returnFocus} from './dialogs.tsx';
@@ -93,10 +94,10 @@ export function WorthPage({worth, loan, today, finding, addRate, still, speak}: 
     {roundedApart(parts, loan, totalOf(worth, loan)) && <p className="note note-above">{say('roundedApart')}</p>}
     <ByType accounts={parts.map(({account}) => account)} row={account => <PartRow part={partOf.get(account.accountId) as Part} today={today} still={still} addRate={finding && isOnline(account.currency) ? undefined : addRate}/>}/>
     {(profit.status !== 'none' || owed.status !== 'none') && <Group title={say('loanBusiness')}>{profit.status !== 'none' && <div className="row money money-plain">
-      <span className="row-text" id={profitId}>{waits ? <span className="connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loanLoading')}</span> : say(profit.status === 'ok' ? 'loanProfit' : 'loanMissing')}</span>
+      <RoundTile icon="interest" waits={waits}/><span className="row-text" id={profitId}>{waits ? <span role="status">{say('loanLoading')}</span> : say(profit.status === 'ok' ? 'loanProfit' : 'loanMissing')}</span>
       {profit.status === 'ok' ? <span className="row-value"><Spoken text={baht(profit.unsettled).text} spoken={baht(profit.unsettled).spoken}/></span> : again(profitId)}
     </div>}{owed.status !== 'none' && <div className="row money money-plain">
-      <span className="row-text" id={owedId}>{say(owed.status === 'ok' ? 'owedRow' : 'owedMissing')}</span>
+      <RoundTile icon="business"/><span className="row-text" id={owedId}>{say(owed.status === 'ok' ? 'owedRow' : 'owedMissing')}</span>
       {owed.status === 'ok' ? <span className="row-value"><Spoken text={baht(owed.amount).text} spoken={baht(owed.amount).spoken}/></span> : again(owedId)}
     </div>}</Group>}
   </>;
@@ -112,6 +113,7 @@ function PartRow({part: {account, baht: value}, today, still, addRate}: {part: P
   else if (foreign && held && rateOn) lines.push(['day', say('valueDate', {date: dayText(rateOn, language)})]);
   const counted = foreign && held && value !== null, main = counted || !foreign ? baht(value ?? 0) : own;
   return <div className="row money money-plain">
+    <AccountLogo account={account}/>
     <span className="row-text"><span>{account.name}</span>{lines.map(([key, line]) => <small key={key}>{line}</small>)}</span>
     <span className="row-value"><Spoken text={main.text} spoken={main.spoken}/>{(counted || own.word) && <small>{counted && <Spoken text={own.text} spoken={own.spoken}/>}{counted && own.word && ' · '}{own.word}</small>}</span>
     {addRate && value === null && !rateOn && <button className="secondary-button" type="button" disabled={still} onClick={() => addRate(currency)}>{say('addRateOf', {currency})}</button>}

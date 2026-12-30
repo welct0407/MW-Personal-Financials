@@ -410,7 +410,7 @@ for (const language of ['en', 'th'] as const) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where).toBe(true);
     };
     await page.getByRole('main').getByRole('button').click();
-    await page.locator('dialog input').first().fill(name);
+    await page.locator('dialog input[type=text]').first().fill(name);
     await small('sheet');
     await tap(page.locator('dialog [type=submit]'));
     await expect(page.locator('dialog')).toHaveCount(0);

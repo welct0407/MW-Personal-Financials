@@ -32,9 +32,9 @@ async function steps(owner: Awaited<ReturnType<typeof connectOwner>>, person: Pe
       await owner.query("INSERT INTO app.categories (category_id, name_en, sort_order, icon, archived_at, created_by, updated_by, kind, work) VALUES ($1, $2, 1000, $3, CASE WHEN $4 THEN now() END, $5, $5, $6, $7)", [id, name, more.icon ?? '', more.archived ?? false, userId, more.work ? 'income' : more.kind ?? 'expense', more.work ?? false]);
       return id;
     },
-    account: async (name: string, {type = 'bank', currency = 'THB', opening = 0} = {}) => {
+    account: async (name: string, {type = 'bank', currency = 'THB', opening = 0, logo = '', archived = false} = {}) => {
       const id = randomUUID();
-      await owner.query('INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $5, $5)', [id, name, type, currency, userId]);
+      await owner.query('INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by, logo, archived_at) VALUES ($1, $2, $3, $4, $5, $5, $5, $6, CASE WHEN $7 THEN now() END)', [id, name, type, currency, userId, logo, archived]);
       if (opening) await record('opening', '2020-01-01', id, opening);
       return id;
     },

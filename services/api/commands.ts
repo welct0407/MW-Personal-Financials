@@ -3,6 +3,7 @@ import {type Client, type Database, failureCode} from '../lib/database.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
 import {isCurrency, isDate, isMonth, isRateDay, isUuid} from './formats.ts';
 import {ICONS} from './icons.ts';
+import {isLogo} from './logo.ts';
 import {USER_COLUMNS, type User} from './people.ts';
 import {ACCOUNT_COLUMNS, BUDGET_COLUMNS, CATEGORY_COLUMNS, DEFAULT_ACCOUNT, RATE_COLUMNS, TRANSACTION_COLUMNS, VIEWED_COLUMNS, WORK_COLUMNS} from './reads.ts';
 
@@ -90,7 +91,9 @@ const bringBack = (table: Table, idField: string, column = 'archived_at'): Opera
   fields: {[idField]: uuid},
   run: change => update(change, table, change.data[idField], `${column} = NULL, updated_by = $3`, [change.by]),
 });
-const accountDetails = {name: text(60), accountType: oneOf('cash', 'bank', 'card', 'loan', 'other')};
+/** Empty for none. A website that knows of no logos does not send it, and then the logo stays as it is. */
+const logo = optional(must(value => value === '' || isLogo(value)));
+const accountDetails = {name: text(60), accountType: oneOf('cash', 'bank', 'card', 'loan', 'other'), logo};
 const categoryName = orNull(text(40));
 /** Empty for none. A screen that knows of no icons does not send it, and then the icon stays as it is. */
 const icon = optional(oneOf('', ...ICONS));
@@ -386,8 +389,8 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
   'account.create': {
     fields: {accountId: uuid, ...accountDetails, currency, ownerUserId: optional(uuid)}, own: ['ownerUserId'], creates: true,
     run: async ({client, user, by, data}) => {
-      const {rows: [added]} = await client.query(`INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by) SELECT $1, $2, $3, $4, user_id, $5, $5 FROM app.users WHERE user_id = $6 AND active AND (user_id = app.writer() OR app.super_writer()) RETURNING ${ACCOUNT_COLUMNS}`,
-        [data.accountId, data.name, data.accountType, data.currency, by, data.ownerUserId ?? user.userId]);
+      const {rows: [added]} = await client.query(`INSERT INTO app.accounts (account_id, name, account_type, currency, logo, owner_user_id, created_by, updated_by) SELECT $1, $2, $3, $4, coalesce($7, ''), user_id, $5, $5 FROM app.users WHERE user_id = $6 AND active AND (user_id = app.writer() OR app.super_writer()) RETURNING ${ACCOUNT_COLUMNS}`,
+        [data.accountId, data.name, data.accountType, data.currency, by, data.ownerUserId ?? user.userId, data.logo]);
       // Only a super user adds one for somebody else.
       if (!added) throw user.isSuper ? invalid('ownerUserId') : new Refusal(404, 'not_found');
       return added;
@@ -396,7 +399,7 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
   // The person and the currency are not sent: they never change, used or not.
   'account.update': {
     fields: {accountId: uuid, ...accountDetails},
-    run: change => update(change, ACCOUNTS, change.data.accountId, 'name = $3, account_type = $4, updated_by = $5', [change.data.name, change.data.accountType, change.by]),
+    run: change => update(change, ACCOUNTS, change.data.accountId, 'name = $3, account_type = $4, logo = coalesce($5, logo), updated_by = $6', [change.data.name, change.data.accountType, change.data.logo, change.by]),
   },
   'account.archive': putAway(ACCOUNTS, 'accountId'),
   'account.restore': bringBack(ACCOUNTS, 'accountId'),

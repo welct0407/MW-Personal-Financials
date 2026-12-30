@@ -627,7 +627,7 @@ for (const language of ['en', 'th'] as const) {
     };
     const main = page.getByRole('main');
     await main.getByRole('button').click();
-    await sheet(page).locator('input').first().fill(name);
+    await sheet(page).locator('input[type=text]').first().fill(name);
     await sheet(page).locator('.amount-field input').fill('9999999999.99');
     await fits('add account');
     await tap(sheet(page).locator('[type=submit]'));
@@ -685,7 +685,7 @@ for (const language of ['en', 'th'] as const) {
     const field = (index: number) => sheet(page).locator('.amount-value input').nth(index), save = async () => {await tap(sheet(page).locator('[type=submit]')); await done(page)};
     const make = async (on: Page, name: string, currency: string, type: string, opening: string) => {
       await on.locator('.topbar-actions .round-button').click();
-      await on.locator('dialog input').first().fill(name);
+      await on.locator('dialog input[type=text]').first().fill(name);
       await on.locator('dialog select').first().selectOption(type);
       await on.locator('dialog select').nth(1).selectOption(currency);
       if (opening) await on.locator('dialog .amount-value input').fill(opening);

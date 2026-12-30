@@ -8,6 +8,7 @@ import type pg from 'pg';
 import {createDatabase} from '../../services/lib/database.ts';
 import {account, type Answer, startApi} from './api-server.ts';
 import {apiSettings, connectApi, connectOwner} from './connections.ts';
+import {LOGO} from './pictures.ts';
 
 // Ida owns what is changed, and Sue is the super user. Uma is a super user as well, and Gus left.
 const ida = 'ida-acting@example.test', sue = 'sue-acting@example.test', tom = 'tom-acting@example.test', uma = 'uma-acting@example.test', gus = 'gus-acting@example.test', gone = 'gone-acting@example.test';
@@ -183,8 +184,8 @@ test('with full control every change is made in the book of the other person, an
   const second = account('Second');
   await ok(act('account.create', second));
   assert.deepEqual(await marks('accounts', second.accountId, 'account_id'), actor);
-  await ok(act('account.update', {accountId: second.accountId, name: 'Second one', accountType: 'cash'}, 1));
-  await ok(act('account.archive', {accountId: second.accountId}, 2));
+  assert.equal((await ok(act('account.update', {accountId: second.accountId, name: 'Second one', accountType: 'cash', logo: LOGO}, 1))).logo, LOGO);
+  assert.equal((await ok(act('account.archive', {accountId: second.accountId}, 2))).logo, LOGO);
   await ok(act('account.restore', {accountId: second.accountId}, 3));
   const settings = await ok(act('settings.update', {defaultAccountId: second.accountId, defaultCurrency: 'JPY'}, await version(idaId)));
   // No email, language or role comes with it.

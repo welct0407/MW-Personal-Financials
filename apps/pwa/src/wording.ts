@@ -51,6 +51,8 @@ export const words = {
   correctBalance: ['Correct Balance', 'ปรับยอดให้ตรง'], realBalance: ['Real Balance', 'ยอดจริง'], appShows: ['The app shows {amount}.', 'ในแอปแสดง {amount}'],
   willRecord: ['A correction of {amount} will be saved.', 'จะบันทึกการปรับยอด {amount}'],
   // Every account belongs to one person, who alone sees it here
+  choosePicture: ['Choose Picture', 'เลือกรูปภาพ'], removePicture: ['Remove Picture', 'ลบรูปภาพ'], pictureFailed: ['This picture can’t be used. Choose another.', 'ใช้รูปภาพนี้ไม่ได้ เลือกรูปอื่น'],
+  pictureChosen: ['Picture chosen', 'เลือกรูปภาพแล้ว'], pictureRemoved: ['Picture removed', 'ลบรูปภาพแล้ว'], // only spoken
   currencyFixed: ['Currency can’t be changed.', 'เปลี่ยนสกุลเงินไม่ได้'],
   archiveWithBalance: ['{account} still has {amount}.', '{account} ยังมียอด {amount}'], archiveWithDebt: ['{account} still owes {amount}.', '{account} ยังมียอดหนี้ {amount}'],
   // Transfer to another person: recorded for both, changed by the sender only

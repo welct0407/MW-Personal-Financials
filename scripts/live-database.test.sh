@@ -80,14 +80,14 @@ refuses 'the administrator' 'permission denied for database' as "$DB_ADMIN_USER"
 refuses 'the other environment for the API' 'permission denied for database' as "$api" "$DB_PASSWORD" personal_financials_test 'SELECT 1'
 refuses 'the owner role for the API' 'permission denied' as "$api" "$DB_PASSWORD" personal_financials_dev 'SET ROLE pf_dev_owner'
 
-refuses 'a different commit' 'not at that commit' live personal_financials_dev migrate 0000000 0 7
-refuses 'a wrong present version' 'at version 0, not 6' live personal_financials_dev migrate "$commit" 6 7
-refuses 'a wrong new version' 'the newest migration is V7' live personal_financials_dev migrate "$commit" 0 6
-# The live DEV database is in use at V6, so V7 has to work on one that holds V6 data.
+refuses 'a different commit' 'not at that commit' live personal_financials_dev migrate 0000000 0 8
+refuses 'a wrong present version' 'at version 0, not 7' live personal_financials_dev migrate "$commit" 7 8
+refuses 'a wrong new version' 'the newest migration is V8' live personal_financials_dev migrate "$commit" 0 7
+# The live DEV database is in use at V7, so V8 has to work on one that holds V7 data.
 FLYWAY_PASSWORD=$DB_MIGRATOR_PASSWORD REDGATE_DISABLE_TELEMETRY=true flyway -configFiles=database/flyway.conf -url="jdbc:postgresql://$DB_HOST:$DB_PORT/personal_financials_dev?sslmode=disable" -user="$migrator" -initSql='SET ROLE pf_dev_owner' \
-  -placeholders.owner_role=pf_dev_owner -placeholders.api_role=pf_dev_api -skipCheckForUpdate -target=6 migrate >/dev/null 2>&1
-refuses 'a start from 0 at version 6' 'at version 6, not 0' live personal_financials_dev migrate "$commit" 0 7
-refuses 'a stop at version 6' 'the newest migration is V7' live personal_financials_dev migrate "$commit" 6 6
+  -placeholders.owner_role=pf_dev_owner -placeholders.api_role=pf_dev_api -skipCheckForUpdate -target=7 migrate >/dev/null 2>&1
+refuses 'a start from 0 at version 7' 'at version 7, not 0' live personal_financials_dev migrate "$commit" 0 8
+refuses 'a stop at version 7' 'the newest migration is V8' live personal_financials_dev migrate "$commit" 7 7
 
 people() { as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_dev "SET ROLE pf_dev_owner; SELECT string_agg(concat_ws(':', email, display_name, is_super, version), ' ' ORDER BY email) FROM app.users"; }
 echo '[{"email":" Alex@example.test","name":"Alex","super":true},{"email":"sam@example.test","name":"Sam","super":false}]' > "$private/people.json"
@@ -102,8 +102,8 @@ sed 's/true/false/' "$private/people.json" > "$private/new.json"; refuses 'no su
 refuses 'a file inside a repository' 'outside every repository' live personal_financials_dev people package.json
 is 'nothing changed by the refusals' "$(people)" 'alex@example.test:Alex:t:1 sam@example.test:Samantha:f:2'
 
-# What a person can have entered with V6: a yen account and its rates, one of them from the bank, an estimate, an exchange between two accounts, a
-# correction, a deleted entry, a changed and an added category, a budget, a default account, a merchant and an order.
+# What a person can have entered with V7: a yen account and its rates, one of them from the bank, an estimate, an exchange between two accounts, a
+# correction, a deleted entry, a changed and an added category, a budget, a default account, a merchant, an order, and work that is not paid yet.
 person=$(as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_dev "SET ROLE pf_dev_owner; SELECT user_id FROM app.users WHERE email = 'sam@example.test'")
 as_sam() { as "$api" "$DB_PASSWORD" personal_financials_dev "SET app.user_id = '$person'; $1"; }
 as_sam "
@@ -119,31 +119,34 @@ as_sam "INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, b
   INSERT INTO app.categories (category_id, kind, name_en, sort_order, created_by, updated_by) VALUES (gen_random_uuid(), 'expense', 'Shopping', 80, '$person', '$person');
   INSERT INTO app.budgets (budget_id, owner_user_id, category_id, starts_on, amount) SELECT gen_random_uuid(), '$person', category_id, '2026-01-01', 600000 FROM app.categories WHERE name_en = 'Pets'" >/dev/null
 as_sam "UPDATE app.users SET default_account_id = '00000000-0000-4000-8000-000000000001', version = version + 1 WHERE user_id = '$person'; UPDATE app.transactions SET merchant = 'Shop', version = version + 1 WHERE transaction_id = '10000000-0000-4000-8000-000000000001'; INSERT INTO app.category_orders (owner_user_id, kind, category_ids) SELECT '$person', 'expense', array_agg(category_id) FROM app.categories WHERE kind = 'expense'" >/dev/null
-owner() { as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_dev "SET ROLE pf_dev_owner; $1"; }
-rows() { # Every row of V6 and what its views show, as one text, without the column that V7 adds.
-  owner "SET app.user_id = '$person'; $(for table in users accounts categories transactions entries budgets commands category_orders fx_rates audit_log account_balances account_values rate_pairs; do echo "SELECT '$table', md5(string_agg((to_jsonb(t) - 'work')::text, E'\n' ORDER BY t::text COLLATE \"C\")), count(*) FROM app.$table t;"; done)"
-}
-before=$(rows)
-is 'V6 holds data' "$(cut -d'|' -f1,3 <<<"$before" | paste -sd ' ')" 'users|2 accounts|2 categories|20 transactions|4 entries|5 budgets|1 commands|0 category_orders|1 fx_rates|2 audit_log|'"$(owner 'SELECT count(*) FROM app.audit_log')"' account_balances|2 account_values|2 rate_pairs|2'
-# Someone who is still reading the categories, which get a column: V7 gives up instead of holding everyone else up, and nothing of it stays.
-state() { owner "SELECT string_agg(version || ':' || success, ' ' ORDER BY installed_rank) FROM public.flyway_schema_history; SELECT string_agg(c.relname, ' ' ORDER BY c.relname) FROM pg_class c WHERE relnamespace = 'app'::regnamespace; SELECT table_name, count(*) FROM information_schema.columns WHERE table_schema = 'app' GROUP BY 1 ORDER BY 1; SELECT string_agg(version::text, ' ' ORDER BY user_id) FROM app.users; SELECT count(*) FROM app.audit_log"; }
-present=$(state)
-(owner "SET application_name = 'a reader'; BEGIN; SELECT count(*) FROM app.categories; SELECT pg_sleep(120)" >/dev/null || true) & reading=$!
-for _ in {1..50}; do [ "$(owner "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE a.application_name = 'a reader' AND l.relation = 'app.categories'::regclass AND l.granted")" = 0 ] || break; sleep 0.1; done
-refuses 'V7 while someone reads the categories' 'lock timeout' live personal_financials_dev migrate "$commit" 6 7
-is 'the database is at V6 as before' "$(state)" "$present"
-is 'with every row' "$(rows)" "$before"
-as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_dev "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'a reader'" >/dev/null; wait "$reading"
-live personal_financials_dev migrate "$commit" 6 7 >/dev/null 2>&1
-ok 'V7 applied and validated on a database that holds V6 data'
-is 'every row is as it was, with its version, its times and its history' "$(rows)" "$before"
-is 'no category so far is one for work' "$(owner 'SELECT count(*) FROM app.categories WHERE work')" 0
 as_sam "INSERT INTO app.categories (category_id, kind, work, name_en, created_by, updated_by) VALUES ('20000000-0000-4000-8000-000000000001', 'income', true, 'Work one', '$person', '$person')" >/dev/null
 as_sam "INSERT INTO app.work_entries (work_id, owner_user_id, worked_on, category_id, account_id, original_currency, original_amount, created_by, updated_by) VALUES (gen_random_uuid(), '$person', '2026-01-06', '20000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'THB', 5000, '$person', '$person')" >/dev/null
-is 'work can be saved, and changes no balance' "$(owner 'SELECT count(*) FROM app.work_entries') $(rows | grep -E '^account_(balances|values)')" "1 $(grep -E '^account_(balances|values)' <<<"$before")"
-refuses 'the same migration again from 6' 'at version 7, not 6' live personal_financials_dev migrate "$commit" 6 7
-present=$(state); live personal_financials_dev migrate "$commit" 7 7 >/dev/null 2>&1
-is 'a second run at version 7 changes nothing' "$(state)" "$present"
+owner() { as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_dev "SET ROLE pf_dev_owner; $1"; }
+rows() { # Every row of V7 and what its views show, as one text, without the column that V8 adds.
+  owner "SET app.user_id = '$person'; $(for table in users accounts categories transactions entries budgets commands category_orders work_entries fx_rates audit_log account_balances account_values rate_pairs; do echo "SELECT '$table', md5(string_agg((to_jsonb(t) - 'logo')::text, E'\n' ORDER BY t::text COLLATE \"C\")), count(*) FROM app.$table t;"; done)"
+}
+before=$(rows)
+is 'V7 holds data' "$(cut -d'|' -f1,3 <<<"$before" | paste -sd ' ')" 'users|2 accounts|2 categories|21 transactions|4 entries|5 budgets|1 commands|0 category_orders|1 work_entries|1 fx_rates|2 audit_log|'"$(owner 'SELECT count(*) FROM app.audit_log')"' account_balances|2 account_values|2 rate_pairs|2'
+# Someone who is still reading the accounts, which get a column: V8 gives up instead of holding everyone else up, and nothing of it stays.
+state() { owner "SELECT string_agg(version || ':' || success, ' ' ORDER BY installed_rank) FROM public.flyway_schema_history; SELECT string_agg(c.relname, ' ' ORDER BY c.relname) FROM pg_class c WHERE relnamespace = 'app'::regnamespace; SELECT table_name, count(*) FROM information_schema.columns WHERE table_schema = 'app' GROUP BY 1 ORDER BY 1; SELECT string_agg(version::text, ' ' ORDER BY user_id) FROM app.users; SELECT count(*) FROM app.audit_log"; }
+present=$(state)
+(owner "SET application_name = 'a reader'; BEGIN; SELECT count(*) FROM app.accounts; SELECT pg_sleep(120)" >/dev/null || true) & reading=$!
+for _ in {1..50}; do [ "$(owner "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE a.application_name = 'a reader' AND l.relation = 'app.accounts'::regclass AND l.granted")" = 0 ] || break; sleep 0.1; done
+refuses 'V8 while someone reads the accounts' 'lock timeout' live personal_financials_dev migrate "$commit" 7 8
+is 'the database is at V7 as before' "$(state)" "$present"
+is 'with every row' "$(rows)" "$before"
+as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_dev "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'a reader'" >/dev/null; wait "$reading"
+live personal_financials_dev migrate "$commit" 7 8 >/dev/null 2>&1
+ok 'V8 applied and validated on a database that holds V7 data'
+is 'every row is as it was, with its version, its times and its history' "$(rows)" "$before"
+is 'no account so far has a logo' "$(owner "SELECT count(*) FROM app.accounts WHERE logo <> ''")" 0
+as_sam "INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by) VALUES ('00000000-0000-4000-8000-000000000003', 'Account 3', 'cash', 'THB', '$person', '$person', '$person')" >/dev/null
+is 'the API of before can add an account' "$(owner "SELECT count(*) FROM app.accounts WHERE logo = ''")" 3
+as_sam "UPDATE app.accounts SET logo = 'data:image/png;base64,AAAA', version = version + 1 WHERE account_id = '00000000-0000-4000-8000-000000000001'" >/dev/null
+is 'a logo can be saved' "$(owner "SELECT string_agg(version::text, ' ') FROM app.accounts WHERE logo <> ''")" 2
+refuses 'the same migration again from 7' 'at version 8, not 7' live personal_financials_dev migrate "$commit" 7 8
+present=$(state); live personal_financials_dev migrate "$commit" 8 8 >/dev/null 2>&1
+is 'a second run at version 8 changes nothing' "$(state)" "$present"
 
 admin "$own"; admin "GRANT CONNECT ON DATABASE personal_financials_dev TO $reader"; admin "$disown"
 refuses 'a working database that codex-cloud-read can open' 'can connect too: codex-cloud-read' live personal_financials_dev bootstrap
@@ -155,13 +158,13 @@ ok 'bootstrap still passes on a working database'
 is 'the API login can look people up' "$(as "$api" "$DB_PASSWORD" personal_financials_dev 'SELECT count(*) FROM app.users')" 2
 is 'the API login sees no accounts without a person' "$(as "$api" "$DB_PASSWORD" personal_financials_dev 'SELECT count(*) FROM app.accounts')" 0
 refuses 'super rights set by the API' 'permission denied' as "$api" "$DB_PASSWORD" personal_financials_dev 'UPDATE app.users SET is_super = true'
-# PROD beside a DEV database in use: its own database, roles and login, from nothing to V7, and nothing of either is open to the other.
+# PROD beside a DEV database in use: its own database, roles and login, from nothing to V8, and nothing of either is open to the other.
 prod_api=mw-pf-api-prod@clever-oasis-508610-n7.iam
 refuses 'PROD without its login' 'Create both logins first' live personal_financials_prod bootstrap
 admin "CREATE ROLE \"$prod_api\" LOGIN PASSWORD '$DB_PASSWORD'"
 present=$(state); live personal_financials_prod bootstrap >/dev/null
-refuses 'PROD with the version of DEV' 'at version 0, not 7' live personal_financials_prod migrate "$commit" 7 7
-live personal_financials_prod migrate "$commit" 0 7 >/dev/null 2>&1
+refuses 'PROD with the version of DEV' 'at version 0, not 8' live personal_financials_prod migrate "$commit" 8 8
+live personal_financials_prod migrate "$commit" 0 8 >/dev/null 2>&1
 live personal_financials_prod people "$private/people.json" >/dev/null
 live personal_financials_prod check >/dev/null
 in_prod() { as "$prod_api" "$DB_PASSWORD" personal_financials_prod "$1"; }

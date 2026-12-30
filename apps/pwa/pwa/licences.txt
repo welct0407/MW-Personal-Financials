@@ -1,4 +1,4 @@
-The category icons of this app come from Lucide 1.96.0 (https://lucide.dev), some joined into one path.
+The category icons of this app, and those of bank and loan accounts, come from Lucide 1.96.0 (https://lucide.dev), some joined into one path.
 Three of them, shopping-bag, smartphone and ellipsis (more-horizontal), Lucide has from Feather (https://feathericons.com).
 
 ------------------------------------------------------------

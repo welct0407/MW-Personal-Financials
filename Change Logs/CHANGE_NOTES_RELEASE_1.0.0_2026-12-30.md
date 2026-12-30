@@ -54,10 +54,10 @@ Everything was made from `c65ba73`, each step from its reviewed plan.
 | `infrastructure/dns` | 2 added |
 | Checks | API: health 200 with the commit, no sign-in 401, another website 403. Website: "MW Wallet", teal icon, own API in the policy, Google's sign-in window opens. Loan app, both addresses: 200 |
 
-## Not checked
+## After the release
 
-- Signing in. No test can use a real person's account; the first real sign-in is the check, also that the API reaches the database and the loan app's two figures.
-- A real iPhone or iPad with this address.
+- `wallet.mw-credit.com` answers with its own certificate since 14:10 UTC. Merged to `main` (`730c564`) and tagged `v1.0.0`.
+- The owner signed in, 14:23 UTC: every request of the app answered 200, one entry of data was saved, and both pages of the loan app answered 200. No warning in the log.
 
 ## Going back
 
@@ -65,4 +65,4 @@ API: the image before it, in the `tfvars` of the environment. Loan figures off: 
 
 ## Remaining work
 
-After the merge to `main`: tag `v1.0.0` with the Release tag workflow.
+None.
