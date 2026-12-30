@@ -129,7 +129,7 @@ function useOtherSession({own, call, person, control, exit, speakIn, ended}: Oth
   const targets: Session['targets'] = async to => to === own.user.userId ? own.accounts.filter(({archivedAt}) => !archivedAt) : own.targets(to);
   return {other, failures, reload, session: {
     ...data, other, read, search, hint, targets, send: post && book.sending(post, afterSaving => void load({afterSaving})), rates: {...rates, load: book.loadRates}, find, finding: false, merchants: merchants ?? [], loan, watch: book.watch,
-    refresh: own.refresh, outdated, offline: own.offline, stored: false, loadedAt, waiting: NOTHING_WAITS, signOut: own.signOut,
+    refresh: own.refresh, outdated, offline: own.offline, copied: null, updating: false, stored: false, loadedAt, waiting: NOTHING_WAITS, signOut: own.signOut,
   }};
 }
 

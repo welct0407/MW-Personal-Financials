@@ -10,7 +10,7 @@ import {useLanguage} from './language.tsx';
 import {Figure, Months} from './Month.tsx';
 import {categoryName, dayText, Spoken, useLedger} from './money.tsx';
 import {lastWorkDay, monthOf, monthText, workDay} from './months.ts';
-import {OfflineHere, useAway} from './offline.tsx';
+import {OfflineHere, useAway, useNotYet} from './offline.tsx';
 import {isAlone, PaySheet, Subtotal, Tick, uncover, useTicks} from './PayTogether.tsx';
 import {FIND_WITHIN_MS} from './rates.ts';
 import {worksOf} from './records.ts';
@@ -26,7 +26,7 @@ export const incomeMonths = () => ({first: monthOf(workDay()), last: monthOf(las
 type State = {page: IncomeMonth | null; failures: number; busy: boolean};
 /** What is unpaid stays while another month loads. What was just marked is moved at once, and then all of it is loaded again. */
 function useIncome(month: string) {
-  const {read, watch} = useSession(), [{page, failures, busy}, setState] = useState<State>({page: null, failures: 0, busy: true}), away = useAway(failures), again = useRef(false), turn = useRef(0);
+  const {read, watch, copied} = useSession(), /** Nothing is asked for before the first load. */ wait = copied !== null, [{page, failures, busy}, setState] = useState<State>({page: null, failures: 0, busy: true}), failedAway = useAway(failures), away = useNotYet(wait) || failedAway, again = useRef(false), turn = useRef(0);
   const load = async () => {
     const mine = ++turn.current;
     setState(known => ({...known, busy: true}));
@@ -41,6 +41,7 @@ function useIncome(month: string) {
   useEffect(() => {if (!failures && again.current) {again.current = false; returnFocus()}}, [failures]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: asks again for another month
   useEffect(() => {
+    if (wait) return;
     void latest.current.load();
     const stop = latest.current.watch((record: Changed | null) => {
       const works = record ? worksOf(record) : [];
@@ -48,8 +49,8 @@ function useIncome(month: string) {
       if (!record || works.length || ('transactionId' in record && record.kind === 'income')) void latest.current.load();
     });
     return () => {turn.current++; stop()};
-  }, [month]);
-  return {page, failed: failures > 0, away, busy, load: () => void load(), retry: () => {again.current = true; void load()}};
+  }, [month, wait]);
+  return {page, wait, failed: failures > 0, away, busy, load: () => void load(), retry: () => {again.current = true; void load()}};
 }
 
 export type OpenWork = (work: Work, /** What arrived is not known, so the form asks for it. */ pay?: boolean) => void;
@@ -58,7 +59,7 @@ type IncomeProps = {
   /** The server has said that these are paid. */ marked: (work: Work, ...more: Work[]) => void;
 };
 export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
-  const {language, t} = useLanguage(), say = useSay(), {baht, accounts, defaultAccountId} = useLedger(), {send, offline, rates: {list: rates}} = useSession(), {page, failed, away, busy, load, retry} = useIncome(month), heading = useRef<HTMLHeadingElement>(null);
+  const {language, t} = useLanguage(), say = useSay(), {baht, accounts, defaultAccountId} = useLedger(), {send, offline, rates: {list: rates}} = useSession(), {page, wait, failed, away, busy, load, retry} = useIncome(month), heading = useRef<HTMLHeadingElement>(null);
   /** The row whose action shows. */
   const [swiped, setSwiped] = useState<string | null>(null), {last} = incomeMonths();
   const {ticked, full, tick, clear} = useTicks(page?.unpaid), [paying, setPaying] = useState<Work[] | null>(null);
@@ -88,7 +89,10 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
     flushSync(() => {setPaying(null); clear(); marked(work, ...more)});
     heading.current?.focus({preventScroll: true});
   };
+  const loading = !paid && !failed && !away && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>;
   return <>
+    {/* What is not paid yet will stand here, whatever the month. */}
+    {!page && loading}
     {page && due && page.unpaid.length > 0 && <section className="group unpaid due">
       <h2 ref={heading} tabIndex={-1}><Icon name="clock"/>{say('notPaidYet')}</h2>
       <Total sum={due} known={page.unpaid.length}>{send && <Subtotal sum={sum(ticked)} count={ticked.length} all={{sum: due, count: page.unpaid.length}}/>}</Total>
@@ -96,10 +100,10 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
       {send && ticked.length > 0 && !offline && <div className="pay-ticked"><button type="button" onClick={pay}><Icon name="check"/><span>{ticked.length > 1 ? say('payMany', {count: String(ticked.length)}) : say('markPaid')}</span></button></div>}
     </section>}
     {paying && <PaySheet works={paying} latest={ticked} close={() => setPaying(null)} paid={together}/>}
-    <Months month={month} now={last} ahead={0} choose={choose} announced={got ? `${say('paidIn', {month: name})}, ${baht(got.baht).spoken}` : ''}/>
+    <Months month={month} now={last} ahead={0} fixed={wait} choose={choose} announced={got ? `${say('paidIn', {month: name})}, ${baht(got.baht).spoken}` : ''}/>
     {away && <OfflineHere/>}
     {failed && !away && <div className="card notice" role="alert"><p>{say('incomeFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={() => {if (!busy) retry()}}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
-    {!paid && !failed && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
+    {page && loading}
     {paid && got && <section className="group paid">
       <h2>{say('paidIn', {month: name})}</h2>
       {paid.length > 0 ? <>

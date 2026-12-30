@@ -25,8 +25,8 @@ export type Sheets = {sheet: 'entry'; kind?: EntryKind; transaction?: Transactio
 export type Open = (sheet: Sheets) => void;
 
 /** The transactions of the person whose app this is. Whatever someone else recorded opens for reading only, and so does everything where nothing can be changed. */
-export function OwnTransactions({filter, search, inAccount, inCategory, open, empty}: {filter: Filter; /** Null where there could be one. */ search?: Search | null; inAccount?: string; inCategory?: boolean; open: Open; empty: ReactNode}) {
-  const {read, search: find, watch, user, send} = useSession(), {accountOf} = useLedger();
+export function OwnTransactions({filter, search, inAccount, inCategory, open, soon, empty}: {filter: Filter; /** Null where there could be one. */ search?: Search | null; inAccount?: string; inCategory?: boolean; open: Open; /** For a row of the copy, which cannot be opened yet. */ soon?: () => void; empty: ReactNode}) {
+  const {read, search: find, watch, user, send, copied} = useSession(), {accountOf} = useLedger();
   const received = (transaction: Transaction) => transaction.ownerUserId !== user.userId;
   const tap = (transaction: Transaction) => {
     if (received(transaction)) return () => open({sheet: 'received', transaction});
@@ -39,7 +39,7 @@ export function OwnTransactions({filter, search, inAccount, inCategory, open, em
     if (kind !== 'opening' && kind !== 'adjustment') return () => open({sheet: 'entry', transaction});
     return account ? () => open({sheet: 'balance', mode: kind === 'opening' ? 'opening' : 'correction', account, transaction}) : null;
   };
-  return <TransactionList ask={(filter, page, search) => search ? find<TransactionPage>({...filter, ...page, ...search}) : read<TransactionPage>(`/api/transactions?${new URLSearchParams({...filter, ...page})}`)} watch={watch} filter={filter} search={search} inAccount={inAccount} inCategory={inCategory} open={tap} empty={empty}
+  return <TransactionList ask={(filter, page, search) => search ? find<TransactionPage>({...filter, ...page, ...search}) : read<TransactionPage>(`/api/transactions?${new URLSearchParams({...filter, ...page})}`)} watch={watch} filter={filter} search={search} wait={copied !== null} first={Object.keys(filter).length ? null : copied?.transactions} inAccount={inAccount} inCategory={inCategory} open={tap} soon={soon} empty={empty}
     control={transaction => send && transaction.voidedAt && !received(transaction) ? <Restore transaction={transaction}/> : null}/>;
 }
 export const restoring = ({transactionId, version}: Transaction) => ({operation: 'transaction.restore', data: {transactionId}, expectedVersion: version});
@@ -67,11 +67,11 @@ export function filterOf(shown: Shown, accounts: Account[]): Filter {
   return {...(show === 'deleted' ? {show} : show ? {accountId: show} : {}), ...shown.period};
 }
 type TransactionsProps = {
-  open: Open; add: () => void; /** It stays while the app is open, whatever screen is. */ shown: Shown; change: (shown: Shown) => void;
+  open: Open; soon: () => void; add: () => void; /** It stays while the app is open, whatever screen is. */ shown: Shown; change: (shown: Shown) => void;
   /** What waits to be sent stands before what is shown, whatever that is: nobody should miss it. */ children: ReactNode;
 };
 /** It asks by itself, so the Search key of a keyboard on the screen only puts that away. Escape clears it, which browsers do or do not by themselves. */
-function SearchField({text, change}: {text: string; change: (text: string) => void}) {
+function SearchField({text, disabled, change}: {text: string; disabled: boolean; change: (text: string) => void}) {
   const say = useSay(), input = useRef<HTMLInputElement>(null);
   const pressed = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -80,21 +80,21 @@ function SearchField({text, change}: {text: string; change: (text: string) => vo
   };
   return <div className="search">
     <Icon name="search"/>
-    <input ref={input} type="search" value={text} aria-label={say('search')} placeholder={say('searchHint')} enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false} onChange={event => change(fitted(text, event.target.value, MAX_SEARCH))} onKeyDown={pressed}/>
+    <input ref={input} type="search" value={text} disabled={disabled} aria-label={say('search')} placeholder={say('searchHint')} enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false} onChange={event => change(fitted(text, event.target.value, MAX_SEARCH))} onKeyDown={pressed}/>
     {text && <button className="clear-button" type="button" aria-label={say('clearSearch')} onClick={() => {change(''); input.current?.focus()}}><Icon name="clear"/></button>}
   </div>;
 }
 /** All transactions, or those of one account, or the deleted ones, of any time or of a period. */
-export function Transactions({open, add, shown, change, children}: TransactionsProps) {
-  const say = useSay(), {accounts} = useLedger(), {send, other} = useSession(), {language, t} = useLanguage(), {period, text} = shown, show = showOf(shown, accounts);
+export function Transactions({open, soon, add, shown, change, children}: TransactionsProps) {
+  const say = useSay(), {accounts} = useLedger(), {send, other, copied} = useSession(), {language, t} = useLanguage(), {period, text} = shown, /** Only the first ones are there, so there is nothing to look through. */ shut = copied !== null, show = showOf(shown, accounts);
   const sorted = [...accounts].sort((a, b) => Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)) || a.name.localeCompare(b.name, language));
   const setPeriod = (period: Period | null) => change({show, period, text});
   return <>
     {children}
-    <SearchField text={text} change={text => change({show, period, text})}/>
-    <Group><SelectField label={say('show')} value={show} narrowed={show !== ''} change={show => change({show, period, text})}
-      options={[['', say('allAccounts')], ...sorted.map(account => [account.accountId, account.archivedAt ? `${account.name} · ${t('Archived', 'เก็บถาวร')}` : account.name] as const), ['deleted', say('deletedItems')]]}/><DatesRow period={period} change={setPeriod}/></Group>
-    <OwnTransactions key={[show, period?.from, period?.to].join(' ')} filter={filterOf(shown, accounts)} search={searchOf(shown)} open={open} empty={period ? <div className="card empty-state"><h2>{say('noneHere')}</h2><button className="secondary-button" type="button" onClick={() => {flushSync(() => setPeriod(null)); document.getElementById(DATES)?.focus()}}>{say('allDates')}</button></div> : <div className="card empty-state">{other && !show ? <p>{say('viewNoTransactions', {name: other.person.displayName})}</p> : <h2>{say(show ? 'noneHere' : 'none')}</h2>}{send && !show && <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>}</div>}/>
+    <SearchField text={text} disabled={shut} change={text => change({show, period, text})}/>
+    <Group><SelectField label={say('show')} value={show} narrowed={show !== ''} disabled={shut} change={show => change({show, period, text})}
+      options={[['', say('allAccounts')], ...sorted.map(account => [account.accountId, account.archivedAt ? `${account.name} · ${t('Archived', 'เก็บถาวร')}` : account.name] as const), ['deleted', say('deletedItems')]]}/><DatesRow period={period} disabled={shut} change={setPeriod}/></Group>
+    <OwnTransactions key={[show, period?.from, period?.to].join(' ')} filter={filterOf(shown, accounts)} search={searchOf(shown)} open={open} soon={soon} empty={period ? <div className="card empty-state"><h2>{say('noneHere')}</h2><button className="secondary-button" type="button" onClick={() => {flushSync(() => setPeriod(null)); document.getElementById(DATES)?.focus()}}>{say('allDates')}</button></div> : <div className="card empty-state">{other && !show ? <p>{say('viewNoTransactions', {name: other.person.displayName})}</p> : <h2>{say(show ? 'noneHere' : 'none')}</h2>}{send && !show && <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>}</div>}/>
   </>;
 }
 

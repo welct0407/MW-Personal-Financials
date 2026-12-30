@@ -1,4 +1,5 @@
 import type {Locator, Page} from '@playwright/test';
+import {copied} from './copy.ts';
 import {add, brokenAmounts, choose, done, goTo, misfits, open, openWallet, press, row, sheet, status, tap, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, test, unique} from './people.ts';
 import {month, monthName, seed} from './seed.ts';
@@ -273,6 +274,8 @@ test('the month of the other person is their own, and goes with the role', async
   await seed(alex, async at => {await at.spend(await at.account('Own'), 45_600, `${month()}-01`)});
   await seed(sam, async at => {const account = await at.account('Wallet', {opening: 1_000_000}); await at.spend(account, 480_000, `${month()}-01`, {merchant: 'Ramen'}); await at.earn(account, 700_000, `${month(-1)}-02`)});
   await open(page, alex, 'settings', [sam]);
+  // The app asks for one's own month for the copy that it keeps, too. That is over then.
+  await copied(page);
   page.on('request', request => {if (request.url().includes('/api/month?')) asked.push(new URL(request.url()).search)});
   await openWallet(page, sam);
   await expect(line(page, 'Food')).toContainText('−4,800 THB');

@@ -1,6 +1,9 @@
-import type {Account, Category, Change, Command, Currency, Kind, Merchant, Order, Rate, RateHint, Transaction, Work} from './records.ts';
+import type {Data} from './data.ts';
+import {localDay, monthOf} from './months.ts';
+import type {Account, Category, Change, Command, Currency, Entry, Kind, Merchant, MonthLine, MonthTotals, NetWorth, Order, Person, Rate, RateHint, Transaction, User, Work} from './records.ts';
 
-/* What this app keeps on the device: what the forms for expenses and income need, and those that are still to be sent. Nothing else. */
+/* What this app keeps on the device: what the forms for expenses and income need, those that are still to be sent, and a copy of
+   the figures that were loaded last, to open with. Nothing else. */
 
 export const SCHEMA = 1;
 /** Of work that waits. A version of the app from before it neither sends such an entry nor loses it, and says that there is one. */
@@ -9,7 +12,7 @@ export const WORK_SCHEMA = 2;
 export const canWait = (kind: string): boolean => kind === 'expense' || kind === 'income' || kind === 'work';
 /** An answer to what the last exchange between two currencies was. */
 export type Pair = {from: string; to: string} & RateHint;
-/** What those forms need without a connection. One person's at a time, and never a balance or what something is worth. */
+/** What those forms need without a connection. One person's at a time, and never a balance or what something is worth: those are in the copy only. */
 export type FormRecord = {
   uid: string; schema: number; savedAt: string;
   person: {userId: string; defaultCurrency: string; language: 'en' | 'th'};
@@ -20,6 +23,7 @@ export type FormRecord = {
   pairs: Pair[];
   /* Not in a record from before they came. They have no number of their own, so an earlier version still reads the rest. */
   defaultAccountId?: string | null; merchants?: Merchant[]; order?: Partial<Order>; incomeCategories?: (FormRecord['categories'][number] & {/** Left out when it is not. */ work?: true})[];
+  /** It goes with the rest. An earlier version writes the rest without it. */ copy?: Copy;
 };
 /**
  * An expense, income or work on its way. `waiting`: no try has started. `maybe`: one has, and what became of it is not known, so nothing
@@ -148,14 +152,17 @@ export function formRecord(uid: string, {user, accounts, categories, currencies,
     currencies: currencies.map(item => ({code: item.code, exponent: item.exponent, nameEn: item.nameEn, nameTh: item.nameTh})),
     rates: rates?.filter(item => !item.removedAt).map(item => ({currency: item.currency, rateOn: item.rateOn, currencyAmount: item.currencyAmount, bahtAmount: item.bahtAmount, ...(item.source && {source: item.source})})) ?? earlier?.rates ?? [],
     pairs: earlier?.pairs ?? [],
-    defaultAccountId: user.defaultAccountId ?? null, ...(names && {merchants: names}), ...(order && {order: {expense: [...order.expense], income: [...order.income]}}), incomeCategories: of('income'),
+    defaultAccountId: user.defaultAccountId ?? null, ...(names && {merchants: names}), ...(order && {order: {expense: [...order.expense], income: [...order.income]}}), incomeCategories: of('income'), ...(earlier?.copy && {copy: earlier.copy}),
   };
 }
 export const keepForm = (device: Device, uid: string, source: FormSource) => device.change<void>(({form}) => ({form: formRecord(uid, source, form), result: undefined}));
 /** The form data on this device, unless another version wrote it. */
 export const readForm = (device: Device) => device.change<FormRecord | null>(({form}) => ({result: form?.schema === SCHEMA ? form : null}));
-/** Takes the form data away, or only that of everyone but one person. */
-export const removeForm = (device: Device, except?: string) => device.change<void>(({form}) => form && form.uid !== except ? {form: null, result: undefined} : {result: undefined});
+/** Takes the form data away, and the copy with it, or only that of everyone but one person. If the device fails once, it is asked again. */
+export const removeForm = (device: Device, except?: string) => {
+  const remove = () => device.change<void>(({form}) => form && form.uid !== except ? {form: null, result: undefined} : {result: undefined});
+  return remove().catch(remove);
+};
 
 const PAIRS = 20;
 /** The latest answer about each pair, the last ones first. */
@@ -175,6 +182,77 @@ export function hintFrom(pairs: readonly Pair[], entries: readonly Waiting[], fr
   const [best] = both.filter(pair => pair.from === from && pair.to === to && pair.occurredOn <= on).sort((a, b) => Number(b.isReal ?? false) - Number(a.isReal ?? false) || b.occurredOn.localeCompare(a.occurredOn));
   return best ? {fromAmount: best.fromAmount, toAmount: best.toAmount, occurredOn: best.occurredOn, isReal: best.isReal ?? false} : null;
 }
+
+/* ---------- The copy of the figures ---------- */
+
+/** What a part of the copy has to be. With a question mark it can also be null, or not there. */
+type Shape = 'text' | 'text?' | 'number' | 'number?' | 'flag' | 'flag?' | 'day' | 'day?' | readonly [Shape] | {readonly [field: string]: Shape};
+/* Every field that is kept. What is not here never comes along, and a copy where one of them is something else is no copy. */
+const USER = {userId: 'text', displayName: 'text', defaultCurrency: 'text', defaultAccountId: 'text?', language: 'text', isSuper: 'flag', version: 'number'} as const satisfies Partial<Record<keyof User, Shape>>;
+const PERSON = {userId: 'text', displayName: 'text', canView: 'flag'} as const satisfies Record<keyof Person, Shape>;
+const CURRENCY = {code: 'text', exponent: 'number', nameEn: 'text', nameTh: 'text'} as const satisfies Record<keyof Currency, Shape>;
+const ACCOUNT = {accountId: 'text', name: 'text', accountType: 'text', ownerUserId: 'text', currency: 'text', archivedAt: 'text?', version: 'number', balance: 'number?', bahtValue: 'number?', rateOn: 'day?', lastUsedAt: 'text?', hasOpening: 'flag?'} as const satisfies Record<keyof Account, Shape>;
+const CATEGORY = {categoryId: 'text', kind: 'text', nameEn: 'text?', nameTh: 'text?', sortOrder: 'number', work: 'flag', icon: 'text', archivedAt: 'text?', version: 'number', recentCount: 'number?'} as const satisfies Record<keyof Category, Shape>;
+const WORTH = {total: 'number?', rateOn: 'day?', withoutRate: ['text']} as const satisfies Record<keyof NetWorth, Shape>;
+const LINE = {categoryId: 'text', amount: 'number', count: 'number'} as const satisfies Record<keyof MonthLine, Shape>;
+const ENTRY = {lineNo: 'number', accountId: 'text', amount: 'number', accountName: 'text?', currency: 'text?'} as const satisfies Record<keyof Entry, Shape>;
+/** What its row shows. It cannot be opened from the copy, so the note, and who changed it, are not kept. */
+const TRANSACTION = {transactionId: 'text', kind: 'text', ownerUserId: 'text', counterpartyUserId: 'text?', occurredOn: 'day', categoryId: 'text?', originalCurrency: 'text?', originalAmount: 'number?', merchant: 'text?', version: 'number', createdAt: 'text', entries: [ENTRY]} as const satisfies Partial<Record<keyof Transaction, Shape>>;
+const COPY = {
+  format: 'number', answeredAt: 'text', user: USER, people: [PERSON], currencies: [CURRENCY], accounts: [ACCOUNT], categories: [CATEGORY], order: {expense: ['text'], income: ['text']},
+  netWorth: WORTH, month: {month: 'text', expenses: [LINE], income: [LINE]}, transactions: [TRANSACTION],
+} as const satisfies Record<keyof Copy, Shape>;
+/** Another number is another form of it, and then there is no copy. */
+export const COPY_FORMAT = 1;
+/** The figures of the first screens as they were loaded last, all by the same person. Nothing of someone else's app, nothing from loans, no email and no token. */
+export type Copy = {
+  format: number; /** By the clock of this device. */ answeredAt: string;
+  user: Pick<User, keyof typeof USER>; people: Person[]; currencies: Currency[]; accounts: Account[]; categories: Category[]; order: Order; /** Of the accounts alone. */ netWorth: NetWorth;
+  /** The month it was then. */ month: MonthTotals; /** The first ones of the list. */ transactions: Pick<Transaction, keyof typeof TRANSACTION>[];
+};
+/** What the app opens with. */
+export type Opening = {answeredAt: Date; data: Data; /** Null when that was another month than it is now. */ month: MonthTotals | null; transactions: Transaction[]};
+
+const isParts = (shape: Shape): shape is readonly [Shape] => Array.isArray(shape);
+function pick(shape: Shape, value: unknown): unknown {
+  if (typeof shape === 'string') return value;
+  if (isParts(shape)) return (value as unknown[]).map(item => pick(shape[0], item));
+  return Object.fromEntries(Object.entries(shape).flatMap(([field, part]) => {const own = (value as Record<string, unknown>)[field]; return own === undefined ? [] : [[field, pick(part, own)]]}));
+}
+function fits(shape: Shape, value: unknown): boolean {
+  if (isParts(shape)) return Array.isArray(value) && value.every(item => fits(shape[0], item));
+  if (typeof shape !== 'string') return typeof value === 'object' && value !== null && Object.entries(shape).every(([field, part]) => fits(part, (value as Record<string, unknown>)[field]));
+  if (shape.endsWith('?')) return value == null || fits(shape.slice(0, -1) as Shape, value);
+  return shape === 'text' ? typeof value === 'string' : shape === 'number' ? Number.isFinite(value) : shape === 'flag' ? typeof value === 'boolean' : typeof value === 'string' && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+}
+export const copyOf = (data: Data, month: MonthTotals, transactions: readonly Transaction[], answeredAt: Date): Copy => pick(COPY, {...data, month, transactions, format: COPY_FORMAT, answeredAt: answeredAt.toISOString()}) as Copy;
+
+/** After this long without an answer the app asks before it shows anything. */
+const COPY_FOR_MS = 24 * 3_600_000, /** So much a clock can be wrong. */ AHEAD_MS = 60_000;
+function isFresh(copy: unknown, now: Date): copy is Copy {
+  if (!fits(COPY, copy)) return false;
+  const {format, answeredAt} = copy as Copy, age = now.getTime() - Date.parse(answeredAt);
+  return format === COPY_FORMAT && age >= -AHEAD_MS && age <= COPY_FOR_MS;
+}
+/** The copy, if it is this person's and can still be shown. `remembered` is whom the sign-in itself knows on this device. */
+export function usableCopy(form: FormRecord | null, remembered: string | null, now = new Date()): Opening | null {
+  if (!form || form.schema !== SCHEMA || !remembered || form.uid !== remembered || !isFresh(form.copy, now)) return null;
+  const {person, order, defaultAccountId, copy: {answeredAt, user, month, transactions, ...rest}} = form;
+  return {
+    answeredAt: new Date(answeredAt), month: month.month === monthOf(localDay(now)) ? month : null,
+    // A setting that was changed last can be in the form data and not in the copy yet.
+    data: {...rest, order: {...rest.order, ...order}, viewers: [], user: {...user, email: '', defaultCurrency: person.defaultCurrency, language: person.language, ...(defaultAccountId !== undefined && {defaultAccountId})}},
+    transactions: transactions.map(item => ({bahtAmount: null, isEstimate: false, note: null, voidedAt: null, enteredBy: null, changedBy: null, ...item})),
+  };
+}
+/** Puts the copy beside the form data of the same person. One of a later answer stays, whichever tab it came from. */
+export const keepCopy = (device: Device, uid: string, copy: Copy) => device.change<void>(({form}) => form?.uid === uid && form.schema === SCHEMA && !(Date.parse(form.copy?.answeredAt ?? '') > Date.parse(copy.answeredAt)) ? {form: {...form, copy}, result: undefined} : {result: undefined});
+/** Takes away a copy that cannot be shown any more, whoever's it is. What the forms need stays. */
+export const dropCopy = (device: Device, now = new Date()) => device.change<void>(({form}) => {
+  if (form?.schema !== SCHEMA || !('copy' in form) || isFresh(form.copy, now)) return {result: undefined};
+  const {copy: _, ...rest} = form;
+  return {form: rest, result: undefined};
+});
 
 /* ---------- Sending ---------- */
 

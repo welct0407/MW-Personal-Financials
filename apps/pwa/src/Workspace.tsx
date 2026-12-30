@@ -5,7 +5,7 @@ import {ChoiceSheet, mustGo, staysInForm} from './dialogs.tsx';
 import {type Language, LanguageContext, useLanguage, usePageLanguage} from './language.tsx';
 import type {Message} from './Messages.tsx';
 import {LedgerContext, openDefault} from './money.tsx';
-import {OfflineContext} from './offline.tsx';
+import {OfflineContext, UpdatingContext, useForLong} from './offline.tsx';
 import {useOrders} from './orders.ts';
 import {OtherApp} from './Other.tsx';
 import {Screens} from './Screens.tsx';
@@ -22,7 +22,7 @@ type Opened = {person: Person; control: boolean};
  * session goes on beneath: it loads, and sends what waits, as the signed-in person.
  */
 export function Workspace({call}: {call: Call}) {
-  const session = useSession(), {user, people, currencies, accounts, categories, order, rates: {list: rates}, refresh, offline, waiting: {entries}} = session, say = useSay(), wide = useWide();
+  const session = useSession(), {user, people, currencies, accounts, categories, order, rates: {list: rates}, refresh, updating, waiting: {entries}} = session, /** What is said, not what can be done. */ offline = session.offline && !updating, long = useForLong(updating), say = useSay(), wide = useWide();
   const [place, setPlace] = useState(() => placeFromHash(location.hash)), [message, setMessage] = useState<Message | null>(null);
   // Whom the other app is about. No address says so: after a reload the person is in their own app.
   const [opened, setOpened] = useState<Opened | null>(null), [asking, setAsking] = useState<Person | null>(null);
@@ -83,11 +83,11 @@ export function Workspace({call}: {call: Call}) {
     <OtherApp key={opened.person.userId} own={session} call={call} {...opened} names={names} place={shown} wide={wide} speak={speak} exit={() => location.replace(home)} speakIn={next => {silence(); setChosen(known => ({...known, [opened.person.userId]: next}))}} ended={word => end(word, opened.person)}/>
   </OfflineContext></LanguageContext>;
   const name = {name: asking?.displayName ?? ''};
-  return <OfflineContext value={offline}>{line}<LedgerContext value={{userId: user.userId, names, currencies, accounts, categories, order: {...order, ...orders.unsaved}, defaultAccountId: openDefault(user.defaultAccountId, accounts), rates}}>
+  return <OfflineContext value={offline}><UpdatingContext value={long}>{line}<LedgerContext value={{userId: user.userId, names, currencies, accounts, categories, order: {...order, ...orders.unsaved}, defaultAccountId: openDefault(user.defaultAccountId, accounts), rates}}>
     <Screens place={shown} wide={wide} orders={orders} message={message} setMessage={setMessage} speak={speak} own={{currency, language, go, cameFrom}}/>
     {asking && <ChoiceSheet title={say('openWallet', name)} cancel={say('cancel')} close={() => setAsking(null)} choices={[
       {text: say('chooseRead'), note: say('chooseReadNote'), choose: () => open(asking, false)}, {text: say('chooseControl'), note: say('chooseControlNote', name), choose: () => open(asking, true)}]}/>}
-  </LedgerContext></OfflineContext>;
+  </LedgerContext></UpdatingContext></OfflineContext>;
 }
 /**
  * The line that only a screen reader hears. It says by itself that the connection went and that it is back, but not when

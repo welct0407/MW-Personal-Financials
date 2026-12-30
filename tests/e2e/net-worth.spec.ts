@@ -27,7 +27,7 @@ const card = (page: Page) => page.locator('.leads'), way = (page: Page) => card(
 /** Opens the page through the card. */
 const enter = async (page: Page) => {await way(page).click(); await expect(title(page)).toHaveText('Net Worth')};
 /** As the browser says them. */
-const GREEN = 'rgb(20, 108, 46)', RED = 'rgb(179, 38, 30)', BLACK = 'rgb(28, 28, 30)';
+const GREEN = 'rgb(20, 108, 46)', RED = 'rgb(179, 38, 30)', BLACK = 'rgb(28, 28, 30)', GREY = 'rgb(95, 95, 100)';
 const refresh = (page: Page) => page.evaluate(() => {dispatchEvent(new Event('online'))});
 /** 1,000.20 THB in the bank, 100.40 THB owed on the card. */
 const simple = (person: Person) => seed(person, async at => {const bank = await at.account('Bank', {opening: 100_020}); await at.account('Card', {type: 'card', opening: -10_040}); return bank});
@@ -86,13 +86,18 @@ test('a total without the loan profit says so: while it loads, when it fails, an
   await open(page, person, 'overview');
   // The rest does not wait for it.
   await expect(card(page)).toContainText('900 THB');
-  await expect(card(page).locator('.main')).toHaveText(/^900 THB.*Loading$/);
+  await expect(card(page).locator('h2')).toHaveText('Net Worth · Loading');
+  // Until then the amount is not final, and grey. The card has its size.
+  await expect(card(page).locator('.main')).toHaveCSS('color', GREY);
+  const size = async () => {const box = await card(page).boundingBox(); return [box?.y, box?.width, box?.height]}, before = await size();
   await expect(card(page)).not.toContainText('Incomplete');
   await expect(again(page)).toHaveCount(0);
   now.own = {status: 'ok', unsettled: 5_000_000};
   await refresh(page);
   await expect(card(page)).toContainText('50,900 THB');
-  await expect(card(page)).not.toContainText('Loading');
+  await expect(card(page).locator('h2')).toHaveText('Net Worth');
+  await expect(card(page).locator('.main')).toHaveCSS('color', BLACK);
+  expect(await size()).toEqual(before);
   // A late answer to an earlier question changes nothing.
   for (const answer of held) await answer();
   await page.waitForTimeout(300);
@@ -102,7 +107,9 @@ test('a total without the loan profit says so: while it loads, when it fails, an
   await refresh(page);
   await expect(card(page)).toContainText('900 THB');
   await expect(card(page)).not.toContainText('50,900');
-  await expect(card(page).locator('small.old')).toHaveText('Incomplete');
+  await expect(card(page).locator('h2 .old')).toHaveText(' · Incomplete');
+  expect(await size()).toEqual(before);
+  await expect(card(page).locator('.main')).toHaveCSS('color', BLACK);
   await expect(card(page).getByRole('button')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   // What is missing stands on the page behind it, with the way to ask again.
@@ -111,9 +118,9 @@ test('a total without the loan profit says so: while it loads, when it fails, an
   await expect(main(page).locator('.group').last().getByRole('heading')).toHaveText('Loan Business');
   await expect(main(page).locator('.row').last()).toContainText('Loan profit unavailable. Not included.');
   await expect(again(page)).toHaveAccessibleDescription('Loan profit unavailable. Not included.');
-  const before = asked.length, spoken = page.locator('p.visually-hidden[role=status]');
+  const count = asked.length, spoken = page.locator('p.visually-hidden[role=status]');
   await again(page).click();
-  await expect.poll(() => asked.length).toBe(before + 1);
+  await expect.poll(() => asked.length).toBe(count + 1);
   await expect(again(page)).toBeVisible();
   now.own = {status: 'ok', unsettled: -300_000};
   await again(page).click();
@@ -125,6 +132,47 @@ test('a total without the loan profit says so: while it loads, when it fails, an
   await page.getByRole('link', {name: 'Back'}).click();
   await expect(card(page)).toContainText('−2,100 THB');
   await expect(card(page)).not.toContainText('Incomplete');
+});
+
+for (const language of ['en', 'th'] as const) test(`with two accounts, too, the card has one size while it loads, with everything in it and without, on every width (${language})`, async ({page}) => {
+  const person = await addPerson(language), words = language === 'en' ? ['Loading', 'Incomplete'] : ['กำลังโหลด', 'ยังไม่ครบ'];
+  await simple(person);
+  await seed(person, async at => at.prefer(await at.named('Bank')));
+  const {now} = await loans(page, 'waits'), sizes = async () => {
+    const found: unknown[] = [];
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({width, height: 800});
+      await drawn(page);
+      const box = await card(page).boundingBox();
+      found.push([width, box?.width, box?.height]);
+    }
+    return found;
+  };
+  await open(page, person, 'overview');
+  const label = card(page).locator('h2').last();
+  await expect(label).toContainText(` · ${words[0]}`);
+  const loading = await sizes();
+  for (const [said, word] of [[{status: 'ok', unsettled: 100_000}, null], ['fails', words[1]], [{status: 'none'}, null]] as const) {
+    now.own = said;
+    await refresh(page);
+    if (word) await expect(label).toContainText(` · ${word}`); else await expect(label).not.toContainText('·');
+    expect(await sizes()).toEqual(loading);
+  }
+});
+
+test('on the page the total is grey until the loan part is there, only its row says so, and nothing above that row moves', async ({page, person}) => {
+  await simple(person);
+  const {now} = await loans(page, 'waits'), summary = main(page).locator('.summary'), last = main(page).locator('.row').last(), places = () => main(page).locator('.summary, h2, .row').evaluateAll(all => all.slice(0, -1).map(one => {const {y, height} = one.getBoundingClientRect(); return [y, height]}));
+  await open(page, person, 'net-worth');
+  await expect(last).toContainText('Loading loan profit. Not included yet.');
+  await expect(summary).toHaveText(/^Total900 THB900 Thai bahtAccounts minus debts\.$/);
+  await expect(summary.locator('.main')).toHaveCSS('color', GREY);
+  const before = await places();
+  now.own = {status: 'ok', unsettled: 100_000};
+  await refresh(page);
+  await expect(last).toContainText('1,000 THB');
+  await expect(summary.locator('.main')).toHaveCSS('color', BLACK);
+  expect(await places()).toEqual(before);
 });
 
 test('what the loan business owes is a row of its own, in the total, and what is missing is asked for with one button', async ({page, person}) => {
@@ -150,7 +198,7 @@ test('what the loan business owes is a row of its own, in the total, and what is
   await expect(again(page)).toHaveAccessibleDescription(MISSING);
   await page.getByRole('link', {name: 'Back'}).click();
   await expect(card(page)).toContainText('1,900 THB');
-  await expect(card(page).locator('small.old')).toHaveText('Incomplete');
+  await expect(card(page).locator('h2 .old')).toHaveText(' · Incomplete');
   await enter(page);
   // Both, and still one button.
   now.own = {status: 'missing', owed: {status: 'missing'}};
@@ -264,11 +312,16 @@ test('in the view it is the loan profit of the other person, and one’s own aft
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
   await simple(alex);
   await simple(sam);
-  const {now, asked} = await loans(page, {status: 'ok', unsettled: 1_000_000}, {status: 'ok', unsettled: 2_000_000});
+  const {now, asked} = await loans(page, {status: 'ok', unsettled: 1_000_000}, 'waits');
   await open(page, alex, 'overview', [sam]);
   await expect(card(page)).toContainText('10,900 THB');
   await openWallet(page, sam);
+  // It is said there as in one's own app.
+  await expect(card(page).locator('h2')).toHaveText('Net Worth · Loading');
+  now.theirs = {status: 'ok', unsettled: 2_000_000};
+  await refresh(page);
   await expect(card(page)).toContainText('20,900 THB');
+  await expect(card(page).locator('h2')).toHaveText('Net Worth');
   await expect(way(page)).toHaveAttribute('href', '#view/net-worth');
   expect(asked.at(-1)).toBe(sam.userId);
   // That it cannot be had is no reason to leave the view.
@@ -378,6 +431,6 @@ for (const language of ['en', 'th'] as const) test(`the card and the page fit at
   await expect(main(page).locator('.row').last().getByRole('button')).toBeVisible();
   await fits('page without loan profit');
   await page.goto('/#overview');
-  await expect(card(page).locator('small.old')).toHaveText(language === 'en' ? 'Incomplete' : 'ยังไม่ครบ');
+  await expect(card(page).locator('h2 .old')).toHaveText(language === 'en' ? ' · Incomplete' : ' · ยังไม่ครบ');
   await fits('card without loan profit');
 });

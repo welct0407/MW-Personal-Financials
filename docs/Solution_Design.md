@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B13 are complete. B13 (several unpaid work entries marked as paid together) has been on DEV since 29 December 2026; it changed the API and the website. B12 (budgets off the screens, Overview by month, search) has been on DEV since 29 December 2026; it changed the API and the website. B11 (automatic updates, glass buttons, bigger day headings, a language row in the other person's app, a title on the net worth group) has been on DEV since 28 December 2026; it changed only the website. B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B13 since 29 December 2026 (database V7), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B13 are complete; B14 (the app opens at once with its saved copy) is built, under review and not online yet. B13 (several unpaid work entries marked as paid together) has been on DEV since 29 December 2026; it changed the API and the website. B12 (budgets off the screens, Overview by month, search) has been on DEV since 29 December 2026; it changed the API and the website. B11 (automatic updates, glass buttons, bigger day headings, a language row in the other person's app, a title on the net worth group) has been on DEV since 28 December 2026; it changed only the website. B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B13 since 29 December 2026 (database V7), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -515,7 +515,7 @@ Archie's design, built by Byte; Echo's spec has the wording. Only the website ch
 
 ### What the device keeps
 
-IndexedDB database `mw-wallet`, version 1, in the app's own origin, written through one wrapper (`device.ts`) so a write counts only when the browser has confirmed it. No encryption: the key would lie in the same storage, and the phone already encrypts app storage. Nothing else is kept: no balances, baht values, net worth, transactions, budgets, estimates, income categories, archived items, the other person's data or tokens.
+IndexedDB database `mw-wallet`, version 1, in the app's own origin, written through one wrapper (`device.ts`) so a write counts only when the browser has confirmed it. No encryption: the key would lie in the same storage, and the phone already encrypts app storage. Until B13 nothing else was kept. From B14 the form record may also hold one saved copy of the last figures (see the B14 section); still no budgets, estimates, loan figures, the other person's data, email or tokens.
 
 | Store | Holds |
 | --- | --- |
@@ -562,7 +562,7 @@ A crash anywhere is safe: before the `maybe` write nothing was sent; after it th
 
 ### Starting without a connection
 
-The service worker already serves the app. Firebase restores the sign-in from the device. With form data on the device, the app opens the expense form, and says so, when the browser reports no connection, when the sign-in has not answered within 5 seconds, or when loading fails without an answer; a device that needs more than 2 seconds to read its form data opens the form when it has it. Every other screen says it needs a connection, and figures show when they were loaded. Without form data the outage screen stays.
+The service worker already serves the app. Firebase restores the sign-in from the device. With form data on the device, the app opens the expense form, and says so, when the browser reports no connection, when the sign-in has not answered within 5 seconds, or when loading fails without an answer; a device that needs more than 2 seconds to read its form data opens the form when it has it. Until B13 every other screen said it needed a connection; from B14 a fresh saved copy shows the last figures instead (see the B14 section). Without form data the outage screen stays.
 
 Why: before this, the app waited for the sign-in to check the token over the network. Measured in browsers with the network refused or hanging: before, the outage screen came after about 2 seconds when refused, 20 to 62 seconds when hanging, and an iPhone-like browser was still "Connecting" after 200 seconds; after, the form is offered after 0.1 to 1.2 seconds offline and about 5.5 seconds when requests hang. Real iPhones are not measured.
 
@@ -744,7 +744,7 @@ Batch B8 (28 December 2026). Online on DEV since 28 December 2026 (API and websi
 - **Answers:** `200 {status: "ok", unsettled}` (can be negative); `200 {status: "none"}` (for one's own figure the loan app answers 403 `access_denied`, or no or two matching rows, so not a loan partner); `200 {status: "off"}` (setting unset); `503 loan_unavailable` (timeout, failure, any other status or other 403, a 403 `access_denied` while viewing the other person, too long, wrong shape).
 - **Other person's app:** `GET /api/loan-profit?as=<userId>` follows the same permission check as every viewed read. The row kept is the one matching the viewed person's email from the wallet's own user table, never the caller's and never an address from the request. The loan app still gets the caller's token. The answer carries `viewing`, no email.
 - **Setting:** `LOAN_READ_ORIGIN`, set by Terraform (`loan_read_origin`, default none = off). In `dev` only the address of the loan app's DEV command service is accepted; in `prod` any value is refused until a later decision; in a test only a loopback address. Anything else stops the API at start.
-- **Website:** loaded after the first load and with each refresh, never delaying the opening. Total = accounts total plus `unsettled`, rounded once. While loading: the accounts total with "Loading loan profit. Not included yet." (on the card "Loading"). On `loan_unavailable`: the accounts total labelled "Loan profit unavailable. Not included." with Try Again (on the card only "Incomplete"); never shown as complete. `none` and `off`: no mention. Offline: net worth is not shown and nothing is kept on the device.
+- **Website:** loaded after the first load and with each refresh, never delaying the opening. Total = accounts total plus `unsettled`, rounded once. While loading: the accounts total in grey (on the card "Loading" beside the name, since B14). On `loan_unavailable`: the accounts total labelled "Loan profit unavailable. Not included." with Try Again (on the card only "Incomplete", beside the name since B14); never shown as complete. `none` and `off`: no mention. Offline: net worth is not shown (the accounts part can come from the saved copy since B14) and nothing of loans is kept on the device.
 - **Limits, told to the owner:** the call is a route the loan app made for its own screens; if its shape changes, the wallet says the loan profit is unavailable and never shows a wrong figure. PROD needs a new decision. A narrower route in the loan app returning only the caller's own figure is recommended first (not decided).
 
 ### Release order, way back, tests
@@ -945,6 +945,37 @@ Payment often comes as a lump sum, so the Income page lets several unpaid entrie
 ### Release and way back
 
 API first, then the website. Way back: the website first, then the API. Nothing stored changes. Results are in the change note.
+
+## B14 build design
+
+Batch B14 (30 December 2026). Website only: no API and no database change. Built, under review, not online yet. DEV only.
+
+### Owner decision, 30 December 2026
+
+Asked why the loan app opens at once and whether this app can do the same. The proposal was approved: the last figures at once with a small "Updating" sign; an expense or income can be added at once and other changes after the sign-in is confirmed; the copy goes on signing out; older than 24 hours is not shown; the same for both people; nothing of the other person's app is saved. Figures then lie on the phone (below).
+
+### The saved copy
+
+- **Where:** an optional field `copy` inside the existing form record (same IndexedDB database, store and key; database version 1 and `SCHEMA` 1 unchanged). A new store would have made the older website fail with "newer". The older website ignores `copy` and drops it at its first write.
+- **What:** `Copy` in `waiting.ts` (`COPY_FORMAT` 1), built field by field (`copyOf`; nothing else comes along): the person's id, name, currency, language and version; the other person's name; currencies; own accounts in full with balance and baht value; categories and their order; net worth of the accounts only; the current month's totals by category; the first 50 transactions of the unfiltered list (amounts, days, merchants, category, account lines). **Not kept:** notes, who entered or changed something, the baht values of transactions, email, token, rates (the form part has them), loan figures, budgets, the Income page, other months, searches, filters, deleted entries, anything of the other person's app.
+- **Written** only by one's own session, never from the other person's app. After a successful load, 2 seconds later, the session reads the month and the first page; when both answer and no later load has answered, it writes the copy. A failure writes nothing; an earlier copy stays. The later answer wins between tabs.
+- **Shown** (`usableCopy`) only when: the format and shape fit; it is the same person the sign-in itself remembers on this device (`rememberedBy`, from the sign-in's own storage, the id only; none in a private window or on first launch, then nothing opens early); it is not older than 24 hours and not more than a minute ahead of the clock. A copy of another month is shown without its month part.
+- **Deleted:** with the whole record on sign-out, on an ended sign-in or no access, and when the sign-in says another person or nobody. At opening, a copy that is too old, from the future, damaged or of another format is dropped alone (`dropCopy`); the forms stay.
+
+### Opening
+
+- With a usable copy the app opens at once with the figures, and "Updating" in the top bar once that takes longer than a second. A phone beside a word button shows only the turning ring. When the first load succeeds, new figures replace the old ones in place and the sign goes. After 15 seconds without an answer, or when the browser is offline, the sign becomes "Offline" with the time. Measured (Chromium, sign-in held 1 s, API 0.2 s): figures after 96 ms with a copy and 1,245 ms without.
+- Without a usable copy it is as before: "Connecting", then the offline forms or "Open once with a connection". A different answer from the sign-in removes the first person's whole tree in the same render; none of their figures can show under another person.
+- **Before the first load:** look at everything in the copy and add an expense, income or work (kept on the device, sent once the same person is confirmed and the load is in). Edit, delete, transfer, mark as paid, changes of accounts, categories, settings and rates, and the other person's app stay in place but switched off; Transfer and a tapped transaction say "Available in a moment". Categories and Exchange Rates can be opened to look. Search, filters, "more", deleted and other months wait for the load. Income shows the usual loader. The loan part is not saved: the card shows its loading look, then the missing note if it cannot be read.
+- No connection at all: a copy under 24 hours old shows the last figures with "Offline" and the time, and the forms work; older or none, as before.
+
+### On the device, in plain form, and the risk
+
+Added: own account names with balances and baht values, net worth of the accounts, the month's totals by category, the last 50 transactions (amounts, days, merchants) and the other person's display name. They are not encrypted. Anyone who can open this browser profile on the unlocked phone, or read its storage, can read them without signing in, for up to 24 hours after the last load and on disk until the next sign-out or load. The phone's lock is the only protection.
+
+### Release and way back
+
+Website only. Way back: publish the earlier website; it ignores and drops the copy. Results are in the change note.
 
 ## Login across the two apps
 

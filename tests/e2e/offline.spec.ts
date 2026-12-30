@@ -1,5 +1,7 @@
 import type {Page, Route} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
+import {age, copied} from './copy.ts';
+import type {FormRecord} from '../../apps/pwa/src/waiting.ts';
 import {add, addTransfer, begin, brokenAmounts, done, goTo, leaveOut, misfits, open, openWallet, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {addCurrency, addPerson, expect, type Person, setSuper, signIn, test, unique} from './people.ts';
 import {month, monthName, seed} from './seed.ts';
@@ -60,10 +62,12 @@ test.describe('with the service worker, as on a phone in flight mode', () => {
     await signIn(page, person.email);
     await expect(page.getByRole('navigation')).toBeVisible();
     await page.waitForFunction(() => navigator.serviceWorker.controller);
-    await expect.poll(async () => (await kept(page)).form?.accounts.length).toBe(1);
+    await copied(page);
     await context.setOffline(true);
     await page.reload();
-    await expect(page.getByRole('heading', {name: 'You’re Offline'})).toBeVisible({timeout: 3_000});
+    // With the figures of the last time and their time.
+    await expect(page.getByRole('main')).toContainText('10,000 THB', {timeout: 3_000});
+    await expect(page.getByRole('main')).toContainText('Figures from');
     await expect(pill(page)).toHaveText('Offline');
     await spend(page, '180');
     await expect(status(page, `180 THB ${SAVED_HERE}`)).toBeVisible();
@@ -109,8 +113,9 @@ test.describe('with the service worker, as on a phone in flight mode', () => {
   });
 });
 
-test('opened without an answer: every screen says so, without a figure and without a failure', async ({page, person}) => {
+test('opened without an answer after more than a day: every screen says so, without a figure and without a failure', async ({page, person}) => {
   const line = await start(page, person, 'overview');
+  await age(page, 25);
   line.mode = 'down';
   await page.reload();
   const main = page.getByRole('main');
@@ -139,10 +144,12 @@ test('opened without an answer: every screen says so, without a figure and witho
   await expect(main).toContainText(monthName(month(-1)));
 });
 
-test('nothing answers: after five seconds the form is there, an open form survives the late answer, and what the device keeps has no balance', async ({page, person}) => {
+test('nothing answers: after five seconds the form is there, an open form survives the late answer, and what the device keeps for the forms has no balance', async ({page, person}) => {
   const line = await start(page, person, 'overview');
   // Not one number that says what the person has or what something is worth.
-  expect(JSON.stringify((await kept(page)).form)).not.toMatch(/1000000|balance|bahtValue|netWorth|email|displayName/i);
+  await age(page, 25);
+  const {copy: _, ...forms} = (await kept(page)).form as FormRecord;
+  expect(JSON.stringify(forms)).not.toMatch(/1000000|balance|bahtValue|netWorth|email|displayName/i);
   line.mode = 'hang';
   await page.reload();
   await expect(page.getByText('Connecting')).toBeVisible();
@@ -567,7 +574,7 @@ test('what the version before this one kept on the device is still there, and is
   await page.evaluate(async () => {
     const request = indexedDB.open('mw-wallet');
     const database = await new Promise<IDBDatabase>(resolve => {request.onsuccess = () => resolve(request.result)}), work = database.transaction(['form', 'waiting'], 'readwrite');
-    for (const [store, added] of [['form', ['defaultAccountId', 'merchants', 'order', 'incomeCategories']], ['waiting', []]] as const) {
+    for (const [store, added] of [['form', ['defaultAccountId', 'merchants', 'order', 'incomeCategories', 'copy']], ['waiting', []]] as const) {
       const all = work.objectStore(store).getAll();
       all.onsuccess = () => {for (const item of all.result) {for (const name of added) delete item[name]; if (item.data) delete item.data.merchant; work.objectStore(store).put(item)}};
     }

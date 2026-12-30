@@ -14,10 +14,10 @@ import {useSay} from './wording.ts';
 /** The row, for when what was tapped to clear the period goes with it. */
 export const DATES = 'dates';
 type DatesProps = {period: Period | null; change: (period: Period | null) => void};
-export function DatesRow({period, change}: DatesProps) {
+export function DatesRow({period, disabled, change}: DatesProps & {disabled?: boolean}) {
   const {language} = useLanguage(), say = useSay(), spoken = useSpoken(), [open, setOpen] = useState(false);
   return <>
-    <button className={period ? 'row fact dates narrowed' : 'row fact dates'} type="button" id={DATES} aria-haspopup="dialog" onClick={() => setOpen(true)}><span className="row-text">{say('dates')}</span>
+    <button className={period ? 'row fact dates narrowed' : 'row fact dates'} type="button" id={DATES} aria-haspopup="dialog" disabled={disabled} onClick={() => setOpen(true)}><span className="row-text">{say('dates')}</span>
       <span className="row-value">{period ? <Spoken text={periodText(period, language)} spoken={spoken(period)}/> : say('allDates')}</span><Icon name="next"/></button>
     {open && <DatesSheet period={period} change={change} close={() => setOpen(false)}/>}
   </>;

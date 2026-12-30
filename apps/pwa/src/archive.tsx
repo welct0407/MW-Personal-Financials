@@ -34,11 +34,11 @@ export function ArchivedGroup<T extends Stored>({items, text}: {items: T[]; text
 }
 function ArchivedRow({item, name, detail, tile}: {item: Stored; name: string; detail: ReactNode; tile?: ReactNode}) {
   const {t} = useLanguage();
-  const saving = useSaving(), {send} = useSession();
+  const saving = useSaving(), {send, copied} = useSession();
   return <li className="row">
     {tile}
     <span className="row-text"><span>{name}</span><small>{detail}</small></span>
-    {send && !saving.problem?.unknown && <button className="secondary-button" type="button" aria-label={t(`Restore ${name}`, `กู้คืน ${name}`)} aria-busy={saving.busy} onClick={() => void saving.save(change(item, 'restore'), () => returnFocus())}>{t('Restore', 'กู้คืน')}</button>}
+    {send && !saving.problem?.unknown && <button className="secondary-button" type="button" disabled={copied !== null} aria-label={t(`Restore ${name}`, `กู้คืน ${name}`)} aria-busy={saving.busy} onClick={() => void saving.save(change(item, 'restore'), () => returnFocus())}>{t('Restore', 'กู้คืน')}</button>}
     <Trouble saving={saving}/>
   </li>;
 }

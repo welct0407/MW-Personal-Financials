@@ -20,12 +20,12 @@ import {useSay} from './wording.ts';
  * What was just done. It stays until the person does something else or goes to another screen than the one it is for. That
  * expenses were refused stays wherever the person goes.
  */
-export type Message = ({text: ReactNode; /** It speaks of what the list shows, and goes when that changes. */ ofList?: boolean} | {deleted: Transaction} | {/** It can be taken back. */ paid: Work} | {/** The same for several at once. */ paidTogether: Work[]; /** So many of them were changed elsewhere since, and are left as they are. */ changed?: number} | {deletedWork: Work} | {archived: Account; /** It was the default account. */ preferred: boolean} | {opened: Opened} | {ended: Budget; amount: number} | {removed: Waiting} | {refused: number; sent: string}) & {on: string | null};
+export type Message = ({text: ReactNode; /** It speaks of what the list shows, and goes when that changes. */ ofList?: boolean; /** Until the new figures are there. It lies over the search, which is shut as long, so no row moves. */ soon?: boolean} | {deleted: Transaction} | {/** It can be taken back. */ paid: Work} | {/** The same for several at once. */ paidTogether: Work[]; /** So many of them were changed elsewhere since, and are left as they are. */ changed?: number} | {deletedWork: Work} | {archived: Account; /** It was the default account. */ preferred: boolean} | {opened: Opened} | {ended: Budget; amount: number} | {removed: Waiting} | {refused: number; sent: string}) & {on: string | null};
 
 /** The card at the top of a screen. */
 export function MessageCard({message, show, check}: {message: Message; show: (message: Message | null) => void; check: () => void}) {
   const {language} = useLanguage(), say = useSay(), about = useFor(), {waiting} = useSession();
-  if ('text' in message) return <div className="card notice"><p>{message.text}</p></div>;
+  if ('text' in message) return <div className={message.soon ? 'card notice soon' : 'card notice'}><p>{message.text}</p></div>;
   if ('archived' in message) return <Archived key={message.archived.accountId} item={message.archived} more={message.preferred ? say('defaultArchived') : undefined} done={() => show(null)}/>;
   if ('removed' in message) return <Removed entry={message.removed} restored={() => show({text: say('waitingRestored'), on: message.on})}/>;
   // Gone as soon as none is left, however that came about.

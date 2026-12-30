@@ -3,7 +3,7 @@ import {flushSync} from 'react-dom';
 import type {Change, Rate} from './api.ts';
 import {type Amount, BAHT, NO_AMOUNT, SATANG} from './amount.ts';
 import {leaveControl, Sheet} from './dialogs.tsx';
-import {AmountField, DayField, dayFits, Group, SelectField, Trouble} from './fields.tsx';
+import {AmountField, DayField, dayFits, Group, SelectField, Still, Trouble} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {dayText, Spoken, useLedger} from './money.tsx';
@@ -29,9 +29,11 @@ export function useRateDay(): (rate: Rate) => string {
 }
 
 const SHOWN = 3;
+/** Those that this device kept have no id of their own, so they are only looked at until the others are there. */
+const isKnown = ({version}: Rate) => version > 0;
 /** Everybody's rates by currency. The trip's currency is on top, because it has the newest rate. */
 export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding: boolean) => void}) {
-  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), {send, rates: {list, failures, load}} = useSession(), {currencyName} = useLedger();
+  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), {send, copied, rates: {list, failures, load}} = useSession(), {currencyName} = useLedger();
   const [editing, setEditing] = useState<Rate | null>(null), [all, setAll] = useState<string[]>([]), [removed, setRemoved] = useState<Rate | null>(null), [text, setText] = useState<ReactNode>(null);
   const groups = byCurrency(list ?? []), today = localDay(), offline = useContext(OfflineContext), failed = failures > 0, away = useAway(failures);
   const open = (rate: Rate) => flushSync(() => {setRemoved(null); setText(null); setEditing(rate)});
@@ -46,13 +48,13 @@ export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding:
     {(offline || away) && !list && <OfflineHere/>}
     {failed && !away && <div className="card notice" role="alert"><p>{say('ratesFailed')}</p><button className="secondary-button" type="button" onClick={() => void load()}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
     {!list && !failed && !offline && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
-    {list && !groups.length && <div className="card empty-state"><h2>{say('noRates')}</h2>{send && <><p>{say('noRatesNote')}</p><button className="primary-button" type="button" onClick={() => flushSync(() => setAdding(true))}>{say('addRate')}</button></>}</div>}
+    {list && !groups.length && <div className="card empty-state"><h2>{say('noRates')}</h2>{send && <><p>{say('noRatesNote')}</p><button className="primary-button" type="button" disabled={copied !== null} onClick={() => flushSync(() => setAdding(true))}>{say('addRate')}</button></>}</div>}
     {groups.map(rates => {
       const [{currency}] = rates, shown = all.includes(currency) ? rates : rates.slice(0, SHOWN), count = String(rates.length);
       return <Group key={currency} title={`${currency} · ${currencyName(currency)}`} list>
         {shown.map((rate, index) => {
           const text = <span className="row-text"><span><RateText rate={rate}/></span><small>{!index && isOld(rate.rateOn, today) ? say('dateOld', {date: dayText(rate.rateOn, language), days: String(daysBetween(rate.rateOn, today))}) : dayText(rate.rateOn, language)}{rate.source === 'bot' && ` · ${say('bankRate')}`}</small></span>;
-          return <li key={rate.rateId}>{send ? <button className="row" type="button" onClick={() => open(rate)}>{text}<Icon name="next"/></button> : <div className="row">{text}</div>}</li>;
+          return <li key={rate.rateId}>{send && !isKnown(rate) ? <Still>{text}</Still> : send ? <button className="row" type="button" onClick={() => open(rate)}>{text}<Icon name="next"/></button> : <div className="row">{text}</div>}</li>;
         })}
         {shown.length < rates.length && <li><button className="row row-action" type="button" onClick={() => setAll([...all, currency])}><Spoken text={say('showAllRates', {count})} spoken={say('showAllSpoken', {count, currency: currencyName(currency)})}/></button></li>}
       </Group>;

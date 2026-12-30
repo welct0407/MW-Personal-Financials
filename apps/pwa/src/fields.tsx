@@ -49,6 +49,10 @@ export function NoteField({value, error, change}: {value: string; error?: string
   </div>;
 }
 
+/** A row that opens something, before it can: as it will be, but without the arrow. */
+export function Still({money, children}: {/** With an amount. */ money?: boolean; children: ReactNode}) {
+  return <div className={money ? 'row money still' : 'row still'}>{children}<Icon name="next"/></div>;
+}
 /** Something to know that cannot be changed now, or not here: nothing to tap. */
 export function Shut({label, value}: {label: string; value?: string}) {
   return <div className="row"><span className="row-text">{label}</span>{value && <span className="row-value">{value}</span>}</div>;

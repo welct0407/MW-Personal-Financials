@@ -1,7 +1,7 @@
 import {type CSSProperties, type ReactNode, useEffect, useRef} from 'react';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {OfflinePill} from './offline.tsx';
+import {StatePill} from './offline.tsx';
 import type {Other} from './session.tsx';
 import {addressIn, APART, type Place, type ScreenId, screens, sidebar, solid, tabs} from './screens.ts';
 import {useTitleCollapsed} from './title.ts';
@@ -53,7 +53,7 @@ export function Shell({place: {id, tab}, wide, at, opener, title: name, named, o
       {/* As in the loan app: on every screen, but not beside Back where the bar is narrow. */}
       <img className="app-icon" src="/icons/icon-192.png" alt=""/>
       <h1 ref={heading} tabIndex={-1}>{name}</h1>
-      <div className="topbar-actions"><OfflinePill/>{actions}</div>
+      <div className="topbar-actions"><StatePill/>{actions}</div>
     </header>
     {buttons}
     <nav aria-label={t('Main', 'หลัก')} style={{'--i': items.indexOf(current), '--n': items.length} as CSSProperties}>

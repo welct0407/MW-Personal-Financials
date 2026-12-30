@@ -2,7 +2,7 @@ import {Fragment, useId, useState} from 'react';
 import type {Category, Kind} from './api.ts';
 import {ArchivedGroup, ArchivedNotice, archiving} from './archive.tsx';
 import {Sheet} from './dialogs.tsx';
-import {Group, Segments, SwitchRow, TextField, Trouble} from './fields.tsx';
+import {Group, Segments, Still, SwitchRow, TextField, Trouble} from './fields.tsx';
 import {type CategoryIcon, iconGroups} from './category-icons.ts';
 import {Drawing, Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
@@ -19,7 +19,7 @@ const partOf = ({kind, work}: Pick<Category, 'kind' | 'work'>): Part => work ? '
 type CategoriesProps = {adding: boolean; setAdding: (adding: boolean) => void; /** The person is putting them in order. */ sorting: boolean; sort: (kind: Kind, categoryIds: string[]) => void};
 /** One list for everybody, in the order of the person whose app this is. */
 export function Categories({adding, setAdding, sorting, sort}: CategoriesProps) {
-  const {language, t} = useLanguage(), say = useSay(), {send} = useSession();
+  const {language, t} = useLanguage(), say = useSay(), {send, copied} = useSession(), still = copied !== null;
   const [kind, setKind] = useState<Part>('expense');
   const [editing, setEditing] = useState<Category | null>(null), [archived, setArchived] = useState<Category | null>(null), [showArchived, setShowArchived] = useState(false);
   const name = (category: Category) => categoryName(category, language);
@@ -41,10 +41,10 @@ export function Categories({adding, setAdding, sorting, sort}: CategoriesProps) 
     <p className="note note-above">{say(send ? 'categoriesShared' : 'sharedOnly')} {say('orderOwn')}</p>
     {sorting && live.length > 0 && <SortList key={kind} items={live.map(category => ({id: category.categoryId, name: name(category), content: content(category)}))} line={say('orderSplit')} sort={sortPart}/>}
     {!sorting && live.length > 0 && <Group list>{live.map((category, index) => <Fragment key={category.categoryId}>
-      <li>{send ? <button className="row" type="button" onClick={() => {setArchived(null); setEditing(category)}}>{content(category)}<Icon name="next"/></button> : <div className="row">{content(category)}</div>}</li>
+      <li>{still ? <Still>{content(category)}</Still> : send ? <button className="row" type="button" onClick={() => {setArchived(null); setEditing(category)}}>{content(category)}<Icon name="next"/></button> : <div className="row">{content(category)}</div>}</li>
       {splits(live.length) && index === CHIPS - 1 && <li className="split">{say('orderSplit')}</li>}
     </Fragment>)}</Group>}
-    {!live.length && <div className="card empty-state"><h2>{t('No Categories', 'ยังไม่มีหมวดหมู่')}</h2>{send && <button className="primary-button" type="button" onClick={() => setAdding(true)}>{t('Add Category', 'เพิ่มหมวดหมู่')}</button>}</div>}
+    {!live.length && <div className="card empty-state"><h2>{t('No Categories', 'ยังไม่มีหมวดหมู่')}</h2>{send && <button className="primary-button" type="button" disabled={still} onClick={() => setAdding(true)}>{t('Add Category', 'เพิ่มหมวดหมู่')}</button>}</div>}
     {!sorting && old.length > 0 && <Group><SwitchRow label={t('Show Archived', 'แสดงหมวดหมู่ที่เก็บถาวร')} on={showArchived} change={setShowArchived}/></Group>}
     {!sorting && showArchived && old.length > 0 && <ArchivedGroup items={old} text={category => ({name: name(category), detail: other(category), tile: <Tile category={category.icon}/>})}/>}
     {(adding || editing) && <CategorySheet category={editing} kind={kind} close={() => {setAdding(false); setEditing(null)}} archived={setArchived}/>}

@@ -1,6 +1,6 @@
 import {createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {type Call, SEARCH, type Search} from './acting.ts';
-import {type Account, type Change, type Changed, type Command, callApi, type Kind, type Merchant, type OtherAccount, type Person, Problem, type Rate, type RateHint, type Transaction, tokenOf, type Work} from './api.ts';
+import {type Account, type Change, type Changed, type Command, callApi, type Kind, type Merchant, type MonthTotals, type OtherAccount, type Person, Problem, type Rate, type RateHint, type Transaction, type TransactionPage, tokenOf, type Work} from './api.ts';
 import {type Listener, useBook} from './book.ts';
 import {NO_ORDER, withTyped} from './choices.ts';
 import type {Data} from './data.ts';
@@ -8,10 +8,10 @@ import {device} from './device.ts';
 import {useHold} from './holds.ts';
 import type {Language, Translate} from './language.tsx';
 import type {Identity} from './sign-in.ts';
-import {type FormRecord, hintFrom, keepForm, keepPair, type Pair, type Run, sendWaiting, withPair} from './waiting.ts';
+import {copyOf, type FormRecord, hintFrom, keepCopy, keepForm, keepPair, type Opening, type Pair, type Run, sendWaiting, withPair} from './waiting.ts';
 import {dropForm, useWaitingList, type WaitingList} from './waiting-list.ts';
 import {type Heard, type Loan, useLoan} from './loan.ts';
-import {localDay} from './months.ts';
+import {localDay, monthOf} from './months.ts';
 import {FIND_WITHIN_MS, isOnline} from './rates.ts';
 import {addressIn} from './screens.ts';
 import {useSayParts, words} from './wording.ts';
@@ -48,11 +48,18 @@ export type Session = Data & {
   watch: (listener: Listener) => () => void;
   /** A transaction was saved, but the balances could not be loaded after it. */
   outdated: boolean;
-  /** The browser says so, or nothing was heard when everything was loaded last. Only a load that succeeds ends it. */
+  /** Nothing can be sent now: the browser says so, nothing was heard when everything was loaded last, or nothing was loaded yet. Only a load that succeeds ends it. */
   offline: boolean;
-  /** Nothing has been loaded yet: there is only what the device keeps for the forms, so no balance and no budget. */
+  /**
+   * What was opened with, for as long as everything on the screen is the copy of the last time. Until the first load nothing in
+   * it can be opened or changed, and nothing else is asked for. Null from then on.
+   */
+  copied: Pick<Opening, 'month' | 'transactions'> | null;
+  /** The new figures are on their way. That is said instead of `offline`, which still decides what can be done. */
+  updating: boolean;
+  /** Nothing has been loaded yet, and there is no copy: there is only what the device keeps for the forms, so no balance and no budget. */
   stored: boolean;
-  /** When everything on the screen was loaded. */
+  /** When everything on the screen was loaded, by this or by the last start. */
   loadedAt: Date | null;
   /** The last exchange between two currencies up to a day: the API's answer or, without one, what the device knows. */
   hint: (from: string, to: string, on: string) => Promise<RateHint | null>;
@@ -89,6 +96,8 @@ export function useFor(): (message: ReactNode) => ReactNode {
 }
 
 const REFRESH_AFTER_MS = 60_000, TRY_AGAIN_MS = 30_000, SEND_LOCK = 'mw-wallet-send';
+/** How long everything rests before a copy of it is kept, and how long new figures are on their way before the app is offline. */
+const KEEP_AFTER_MS = 2_000, LATE_AFTER_MS = 15_000;
 /** Before anything was loaded: `offline` is without an answer, `unavailable` with one that is of no use. */
 export type SessionState = {state: 'loading' | 'not_allowed' | 'unavailable' | 'offline'; waiting: WaitingList; reload: () => void} | {state: 'ready'; session: Omit<Session, 'signOut'>; /** Calls the API as the signed-in person. */ call: Call};
 
@@ -102,14 +111,18 @@ function fromDevice({person, accounts, categories, currencies, defaultAccountId 
 }
 const ratesFromDevice = ({rates}: FormRecord): Rate[] => rates.map(item => ({source: null, ...item, rateId: `${item.currency} ${item.rateOn}`, removedAt: null, version: 0}));
 
-/**
- * Everything the signed-in person sees, held in memory only. It is gone when the component that uses this goes. `form` is
- * what the device keeps for the forms, undefined while that is being read. With `hurry` nobody waits any longer for
- * the first load, and the app opens with that.
- */
-export function useSessionData(origin: string, identity: Identity, form: FormRecord | null | undefined, hurry: boolean, ended: () => void): SessionState {
+type Start = {
+  origin: string; identity: Identity; /** The sign-in has said so. Until then nothing can be asked. */ known: boolean; /** It could not be asked, so nothing will come before the app is opened again. */ broken: boolean;
+  /** What the device keeps for the forms, undefined while that is being read. */ form: FormRecord | null | undefined;
+  /** The figures of the last time. The app opens with them at once. */ copy: Opening | null;
+  /** Nobody waits any longer for the first load, and the app opens with the forms. */ hurry: boolean; ended: () => void;
+};
+/** Everything the signed-in person sees, held in memory. It is gone when the component that uses this goes. */
+export function useSessionData({origin, identity, known: confirmed, broken, form, copy, hurry, ended}: Start): SessionState {
   const [state, setState] = useState<Exclude<SessionState['state'], 'ready'>>('loading');
   const [outdated, setOutdated] = useState(false), [offline, setOffline] = useState(() => !navigator.onLine), [answeredAt, setAnsweredAt] = useState<Date | null>(null);
+  // Why the figures that the app opened with are not said to be on their way any more: no network, no answer for long, or a load that failed.
+  const [away, setAway] = useState(() => !navigator.onLine), [late, setLate] = useState(false), [missed, setMissed] = useState(false), /** They were not this person's to see. */ [refused, setRefused] = useState(false);
   const loadedAt = useRef(0), open = useRef(true), latest = useRef(0), who = useRef(identity);
   /** What the next load that succeeds has to do as well, whichever that is. */
   const next = useRef({tell: false, now: false});
@@ -121,7 +134,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
   const watched = async <T,>(work: Promise<T>): Promise<T> => {
     try { return await work; } catch (error) {
       if (error instanceof Problem && error.status === 401 && open.current) ended();
-      if (error instanceof Problem && error.code === 'not_allowed') {book.clear(); setState('not_allowed'); dropForm()}
+      if (error instanceof Problem && error.code === 'not_allowed') {book.clear(); setRefused(true); setState('not_allowed'); dropForm()}
       throw error;
     }
   };
@@ -141,6 +154,13 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     const turn = ++latest.current, since = book.orders(), losses = lostTimes.current;
     loadedAt.current = Date.now();
     if (now) next.current.now = true;
+    // That nobody could be asked says nothing about the connection.
+    if (!confirmed) {
+      next.current.tell = true;
+      setOffline(true);
+      setState('offline');
+      return 'offline';
+    }
     try {
       const [session, {accounts, netWorth}, {categories, order}] = await Promise.all([
         call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts' | 'netWorth'>>('/api/accounts'), call<Pick<Data, 'categories' | 'order'>>('/api/categories')]);
@@ -164,6 +184,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
       const lost = !answered || error.unknown;
       if (lost) {setOffline(true); next.current.tell = true}
       if (afterSaving) setOutdated(true);
+      setMissed(true);
       // When a refresh fails, what is on the screen stays.
       setState(now => now === 'not_allowed' ? now : answered ? 'unavailable' : 'offline');
       return lost ? 'offline' : 'failed';
@@ -217,6 +238,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
   };
   /** What is on the screen is asked for again only once everything else was heard, so that without a connection it stays. */
   const refresh = async (now = false): Promise<void> => {
+    if (!confirmed) return void load({now});
     void loadRates();
     void loadMerchants();
     next.current.tell = true;
@@ -228,7 +250,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
   latestRefresh.current = refresh;
   // With a connection that was lost, or something that still waits, the app keeps trying.
   const unsent = waiting.entries.some(({state}) => state !== 'refused');
-  trying.current = offline || unsent;
+  trying.current = offline || unsent || (missed && !data);
   // biome-ignore lint/correctness/useExhaustiveDependencies: loads again once the sign-in is there, when the app opened without it
   useEffect(() => {
     open.current = true;
@@ -236,7 +258,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     const seen = () => document.visibilityState === 'visible';
     // The other person may have changed something while the app was in the background.
     const returned = () => {if (seen() && (trying.current || Date.now() - loadedAt.current > REFRESH_AFTER_MS)) void latestRefresh.current()};
-    const lost = () => {lostTimes.current++; setOffline(true)}, back = () => void latestRefresh.current(true), again = setInterval(() => {if (trying.current && seen()) void latestRefresh.current()}, TRY_AGAIN_MS);
+    const lost = () => {lostTimes.current++; setOffline(true); setAway(true)}, back = () => {setAway(false); void latestRefresh.current(true)}, again = setInterval(() => {if (trying.current && seen()) void latestRefresh.current()}, TRY_AGAIN_MS);
     document.addEventListener('visibilitychange', returned);
     addEventListener('offline', lost);
     addEventListener('online', back);
@@ -251,17 +273,37 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
 
   // What the form needs is kept each time something of it was loaded or changed.
   useEffect(() => {if (data && open.current) keepForm(device, who.current.id, {...data, rates: rates.list, merchants}).catch(() => {/* The app works without. */})}, [data, rates.list, merchants]);
+  // So is the copy of the figures, once everything has come to a rest. The month and the first transactions are asked for with it, because
+  // their screens may not have been opened. One that something later has overtaken is not kept.
+  const latestCall = useRef(call);
+  latestCall.current = call;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the time of the answer changes together with what was loaded
+  useEffect(() => {
+    if (!data || !answeredAt) return;
+    let over = false;
+    const keep = async () => {
+      const read = latestCall.current, month = monthOf(localDay()), [totals, {transactions}] = await Promise.all([read<MonthTotals>(`/api/month?${new URLSearchParams({month})}`), read<TransactionPage>('/api/transactions?limit=50')]);
+      if (!over && open.current) await keepCopy(device, who.current.id, copyOf(data, totals, transactions, answeredAt));
+    };
+    const timer = setTimeout(() => {keep().catch(() => {/* The one from before stays, for as long as it may be shown. */})}, KEEP_AFTER_MS);
+    return () => {over = true; clearTimeout(timer)};
+  }, [data]);
   const own = form?.uid === identity.id ? form : null, pairs = useRef<Pair[] | null>(null), kept = useMemo(() => own && {data: fromDevice(own), rates: ratesFromDevice(own)}, [own]);
-  const known = data ?? (state !== 'not_allowed' && (offline || hurry) ? kept?.data : null), stored = !data;
+  const opened = data || refused ? null : copy, known = data ?? opened?.data ?? (state !== 'not_allowed' && (offline || hurry) ? kept?.data : null), stored = !data && !opened, updating = opened !== null && !away && !late && !missed && !(broken && !confirmed);
+  useEffect(() => {
+    if (!opened) return;
+    const timer = setTimeout(() => setLate(true), LATE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [opened]);
   // Opened without a load, the app has only the rates of the device until others have come, or have failed to.
   const lent = useRef(false);
-  if (known && stored) lent.current = true;
+  if (known && !data) lent.current = true;
   const names = merchants ?? own?.merchants, {entries} = waiting;
   const written = useMemo(() => withTyped(names ?? [], entries.flatMap(({data}) => data.merchant ? [{name: String(data.merchant), categoryId: String(data.categoryId), on: String(data.occurredOn)}] : [])), [names, entries]);
   if (!known) return {state: form === undefined && state === 'offline' ? 'loading' : state, waiting, reload: () => {setState('loading'); void refresh()}};
   const send = book.sending((command, within) => call('/api/commands', command, within), afterSaving => void latestLoad.current({afterSaving}));
   const hint = async (from: string, to: string, on: string): Promise<RateHint | null> => {
-    const answer = offline ? null : await call<RateHint | null>(`/api/rate-hint?${new URLSearchParams({from, to, on})}`).catch(() => null);
+    const answer = offline || !data ? null : await call<RateHint | null>(`/api/rate-hint?${new URLSearchParams({from, to, on})}`).catch(() => null);
     const earlier = pairs.current ?? own?.pairs ?? [];
     if (!answer) return hintFrom(earlier, waiting.entries, from, to, on);
     const pair = {from, to, ...answer};
@@ -287,7 +329,7 @@ export function useSessionData(origin: string, identity: Identity, form: FormRec
     restore: async entry => {await waiting.restore(entry); soon()},
   };
   const targets = async (userId: string) => (await call<{accounts: OtherAccount[]}>(`/api/other-accounts?${new URLSearchParams({userId})}`)).accounts.filter(({archivedAt}) => !archivedAt);
-  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (stored || !rates.failures) ? kept.rates : null), load: loadRates}, find: offline || stored ? null : find, finding, merchants: written, loan, send, read: path => call(path), search: wanted => call(SEARCH, wanted), refresh: () => void refresh(), outdated, offline: offline || stored, stored, loadedAt: answeredAt, hint, waiting: list, watch: book.watch}};
+  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (!data || !rates.failures) ? kept.rates : null), load: loadRates}, find: offline || !data ? null : find, finding: finding || updating, merchants: written, loan, send, read: path => call(path), search: wanted => call(SEARCH, wanted), refresh: () => void refresh(), outdated, offline: offline || !data, copied: opened, updating, stored, loadedAt: opened?.answeredAt ?? answeredAt, hint, waiting: list, watch: book.watch}};
 }
 
 /** For a change that can also wait on the device: how long an answer may take, and what to do without one. `sent` is whether any try left the device. Once it is kept, nothing is asked of the person any more. */

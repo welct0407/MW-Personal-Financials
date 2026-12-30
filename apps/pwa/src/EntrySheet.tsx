@@ -86,7 +86,7 @@ const ANSWER_WITHIN_MS = 8_000;
 type EntrySheetProps = {/** What a new one is. */ kind?: EntryKind; transaction?: Transaction; /** Work, instead of a transaction. With `pay` it opens to say what arrived for it. */ work?: Work; pay?: boolean; /** One that waits on this device, instead of a transaction. */ entry?: Waiting; kept?: (text: string) => void; removed?: (entry: Waiting) => void; accountId?: string; close: () => void; saved: (record: Transaction | Work) => void; deleted: (record: Transaction | Work) => void; /** The server has said that the work is paid, or that it is not any more. */ marked?: (work: Work) => void};
 /** Adds or changes an expense, a refund, income, a transfer or work. Work is an income here that need not be paid yet. */
 export function EntrySheet({kind: asked = 'expense', transaction, work: given, pay = false, entry: opened, kept, removed, accountId, close, saved, deleted, marked}: EntrySheetProps) {
-  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), rateDay = useRateDay(), {user, people, other: theirApp, currencies, offline, waiting, rates: {list: rates}} = useSession(), [choosing, setChoosing] = useState<'category' | 'merchant' | null>(null), {accounts, categories, accountOf, nameOf, exact, exponent, toField, keptText, history, defaultAccountId} = useLedger();
+  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), rateDay = useRateDay(), {user, people, other: theirApp, currencies, offline, updating, waiting, rates: {list: rates}} = useSession(), [choosing, setChoosing] = useState<'category' | 'merchant' | null>(null), {accounts, categories, accountOf, nameOf, exact, exponent, toField, keptText, history, defaultAccountId} = useLedger();
   const [base, setBase] = useState(() => opened ? asTransaction(opened, user.userId) : given ? asIncome(given) : transaction ?? null), [job, setJob] = useState(given ?? null), [paying, setPaying] = useState(pay), [newId] = useState(() => crypto.randomUUID()), [asking, setAsking] = useState(false);
   const amountId = useId(), otherId = useId(), bahtId = useId(), noteId = useId(), rateNoteId = useId(), amountProblem = useAmountProblem(), {theirs, last, load, findLast} = useTheirs();
   // One that waits is saved on the device only. `hitch` is why the device could not do what was asked.
@@ -282,7 +282,7 @@ export function EntrySheet({kind: asked = 'expense', transaction, work: given, p
   /** What filled in the other amount, or why nothing did. */
   const currencyNote = ((): ReactNode => {
     if (!two || known === undefined || typedOther) return null;
-    if (!known && offline) return say('noRateOffline', {currency: foreign});
+    if (!known && offline && !updating) return say('noRateOffline', {currency: foreign});
     if (!known) return rates ? say('noRate', {currency: [from, into].find(code => code !== BAHT && !rateOf(rates, code, day)) ?? foreign}) : say('firstTime', {currency: foreign});
     // What it was saved with needs no word.
     if (!amount.units || known.source === 'entry') return null;

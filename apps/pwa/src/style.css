@@ -17,6 +17,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .notice > button { margin-left: auto; }
 /* What was just done stays in view under the top bar, also in a long list. */
 [role=status]:has(> .notice) { position: sticky; z-index: 30; top: calc(max(6px, env(safe-area-inset-top)) + 50px); }
+[role=status]:has(> .soon) { height: 0; }
 [role=status] > .notice { box-shadow: var(--glass-float-shadow); }
 footer { color: var(--label-secondary); font-size: var(--type-footnote); text-align: center; }
 
@@ -51,7 +52,8 @@ nav svg:not(.icon) { flex: none; width: 24px; height: 24px; fill: currentColor; 
 .icon { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon:is(.icon-next, .icon-choose) { width: 18px; height: 18px; color: var(--label-tertiary); }
 .round-button { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--glass-line); border-radius: 50%; background: var(--bar-bg); box-shadow: var(--glass-float-edge), var(--glass-float-shadow); color: var(--tint); cursor: pointer; }
-.round-button:active { background: var(--glass-panel); }
+.round-button:active:not(:disabled) { background: var(--glass-panel); }
+.round-button:disabled { color: var(--label-tertiary); box-shadow: none; opacity: .5; cursor: default; }
 
 /* ---------- Lists and fields ---------- */
 .group { margin: 0 0 24px; }
@@ -74,6 +76,8 @@ nav svg:not(.icon) { flex: none; width: 24px; height: 24px; fill: currentColor; 
 .row-value { flex: none; }
 .row-action { color: var(--tint); }
 .row-destructive { color: var(--negative); }
+/* It opens nothing yet. Its arrow has its place, so nothing moves when it does. */
+.still > .icon-next { visibility: hidden; }
 .row:disabled { color: var(--label-secondary); cursor: default; }
 .row > .secondary-button { margin-block: -4px; }
 .switch, .row > .secondary-button { margin-left: auto; }
@@ -109,7 +113,10 @@ p.row-error, .trouble > p { color: var(--negative); font-size: var(--type-subhea
 .segments span { flex: 1; display: grid; place-items: center; min-height: 44px; padding: 4px 8px; border-radius: 22px; font-size: var(--type-subhead); text-align: center; overflow-wrap: anywhere; }
 .segments :checked + span { background: var(--glass-thumb); color: var(--glass-thumb-label); box-shadow: var(--glass-shadow-contact); font-weight: 600; }
 .segments :focus-visible + span { outline: 3px solid var(--tint); outline-offset: -3px; }
-.segments:disabled { opacity: .7; }
+/* As a choice from a list that is shut. */
+.segments:disabled span { color: var(--label-secondary); }
+.segments:disabled :checked + span { color: var(--glass-thumb-shut); }
+.segments:disabled input { cursor: default; }
 
 .spinner { display: inline-block; flex: none; width: 1em; height: 1em; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -356,6 +363,8 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .search { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 16px; padding: 0 var(--card-inset); border-radius: 22px; background: var(--bg-cell); color: var(--label-secondary) }
 .search>.icon { width: 20px; height: 20px }
 .search input { flex: 1; min-width: 0; align-self: stretch; margin: 0; padding: 0; border: 0; outline: none; appearance: none; background: none; color: var(--label); font: inherit; font-size: max(16px,1em); text-overflow: ellipsis }
+.search input:disabled { opacity: 1; cursor: default }
+.search:has(input:disabled)>.icon,.chooses:has(select:disabled)>.icon { opacity: .4 }
 .search input::placeholder { color: var(--label-secondary); opacity: 1 }
 .search input::-webkit-search-cancel-button,.search input::-webkit-search-decoration { display: none; appearance: none }
 .search:has(input:focus-visible) { outline: 3px solid var(--tint); outline-offset: -3px }
@@ -367,6 +376,9 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .chosen-day { color: var(--label) }
 /* What narrows the list down is seen at once; the words for everything are as quiet as the rest. */
 .dates>.row-value { color: var(--label) }
+.dates:disabled>.row-text { color: var(--label) }
+.dates:disabled>.row-value { color: var(--label-secondary) }
+.dates:disabled>.icon { opacity: .4 }
 .narrowed :is(select,.row-value) { color: var(--tint); font-weight: 600 }
 /* As high as the longest month, so nothing below moves from month to month. */
 .calendar { min-height: 342px; margin: 0 0 24px; padding: 6px 12px 12px; border-radius: 22px; background: var(--bg-cell) }
@@ -460,11 +472,12 @@ main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27
 .summary .main small { font-size: min(var(--type-body),7.2vw); font-weight: 600 }
 .summary small { color: var(--label-secondary); font-size: min(var(--type-subhead),7.2vw); font-variant-numeric: tabular-nums }
 .summary small.over,.summary .main.over { color: var(--negative) }
+.summary .main.quiet { color: var(--label-secondary) }
 .summary .main.good { color: var(--positive) }
 .summary .meter { margin-block: 4px }
 .summary .secondary-button { justify-self: end; margin-top: 4px }
 a.summary:active { background: var(--fill-pressed) }
-.summary small.old { color: var(--label) }
+.summary h2 .old,.summary small.old { color: var(--label) }
 /* A card that leads somewhere and is not one long link for a screen reader: its link lies over everything. */
 .leads { position: relative }
 .leads h2 a { flex: 1; display: flex; align-items: center; color: inherit; text-decoration: none }
@@ -638,14 +651,19 @@ a.summary:active { background: var(--fill-pressed) }
 
 /* ---------- Without a connection ---------- */
 /* In the top bar on every screen, before the round buttons. A state, not a button: flat, neutral, never red. */
-.offline-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px 4px 10px; border-radius: 16px; background: var(--fill-muted); color: var(--label); font-size: min(var(--type-subhead),20px); font-weight: 600; white-space: nowrap }
-.offline-pill .icon { width: 18px; height: 18px }
+.state-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px 4px 10px; border-radius: 16px; background: var(--fill-muted); color: var(--label); font-size: min(var(--type-subhead),20px); font-weight: 600; white-space: nowrap }
+.state-pill .icon { width: 18px; height: 18px }
+@media (prefers-reduced-motion:no-preference) { .updating-pill { animation: appear .2s ease } }
+@keyframes appear { from { opacity: 0 } }
 /* On the narrowest screens the title needs the room once it stands in the bar: the drawing stays, the word is only spoken. */
-@media (max-width:375px) { .app[data-title-collapsed] .offline-pill { padding-inline: 7px }
-.app[data-title-collapsed] .offline-pill>span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
+@media (max-width:375px) { .app[data-title-collapsed] .state-pill { padding-inline: 7px }
+.app[data-title-collapsed] .state-pill>span:not(.spinner) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
+/* Beside a button with a word there is no room for another word on a phone. The spinner stays. */
+@media (max-width:600px) { .topbar-actions:has(.secondary-button) .updating-pill { padding-inline: 7px }
+.topbar-actions:has(.secondary-button) .updating-pill>span:not(.spinner) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
 /* A waiting entry: what happened to it stands below the whole row, inside the button, so it is read with it. */
 .waiting .row-note,.waiting .row-error { flex: 1 0 100%; padding-bottom: 0; text-align: left }
-@media (forced-colors:active) { .offline-pill { border: 1px solid CanvasText } }
+@media (forced-colors:active) { .state-pill { border: 1px solid CanvasText } }
 /* A screen says once that parts of it could not be loaded. */
 .offline-here ~ .offline-here { display: none }
 

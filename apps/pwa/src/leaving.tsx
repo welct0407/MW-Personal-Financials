@@ -1,6 +1,7 @@
-import {type ReactNode, useState} from 'react';
+import {type ReactNode, useContext, useState} from 'react';
 import {ActionSheet} from './dialogs.tsx';
 import {useLanguage} from './language.tsx';
+import {OfflineContext} from './offline.tsx';
 import type {Waiting} from './waiting.ts';
 import type {WaitingList} from './waiting-list.ts';
 import {useSay} from './wording.ts';
@@ -38,7 +39,7 @@ export function useLeaving({waiting, offline, send, plainly, signOut}: {waiting:
     }
     signOut();
   };
-  const waits = counted?.length ?? 0, second = offline ? ` ${say('leaveOffline')}` : '';
+  const waits = counted?.length ?? 0, second = useContext(OfflineContext) ? ` ${say('leaveOffline')}` : '';
   return {ask: () => void ask(), busy, failed, question: counted && <ActionSheet key={waits} title={(waits ? say(waits === 1 ? 'leaveOne' : 'leaveMany', {count: String(waits)}) : t('Sign out on this device?', 'ออกจากระบบบนอุปกรณ์นี้ใช่ไหม')) + second}
     action={waits ? say('deleteAndLeave') : t('Sign Out', 'ออกจากระบบ')} cancel={t('Cancel', 'ยกเลิก')} close={() => setCounted(null)} choose={() => void leave(counted)}/>};
 }

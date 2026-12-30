@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {test} from 'node:test';
 import {initializeApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
+import {rememberedBy} from '../../apps/pwa/src/remembered.ts';
 import {verifyFirebaseClaims} from '../../services/lib/firebase-claims.ts';
 
 const projectId = 'test-project', time = 1_800_000_000;
@@ -55,4 +56,15 @@ test('with the real library a bad token is 401 and a failed key download is 503'
   for (const failure of [new Error('getaddrinfo ENOTFOUND www.googleapis.com'), new Error('Error fetching public keys for Google certs: <!DOCTYPE html>'), Object.assign(new Error('socket hang up'), {code: 'ECONNRESET'})]) {
     assert.deepEqual(await withKeys(() => Promise.reject(failure), signed()), unavailable);
   }
+});
+
+test('whom the sign-in left on the device is read from its own record, by id only, and any doubt is nobody', () => {
+  const user = {uid: 'uid-1', email: 'alex@example.test', stsTokenManager: {accessToken: 'x', refreshToken: 'y'}, apiKey: 'key', appName: '[DEFAULT]'}, at = 'firebase:authUser:key:[DEFAULT]';
+  const by = (items: Record<string, string>) => rememberedBy('key', {getItem: name => items[name] ?? null});
+  assert.equal(by({[at]: JSON.stringify(user)}), 'uid-1');
+  for (const [why, items] of [
+    ['nothing', {}], ['another key', {'firebase:authUser:other:[DEFAULT]': JSON.stringify(user)}], ['of another app', {[at]: JSON.stringify({...user, apiKey: 'other'})}], ['another name', {[at]: JSON.stringify({...user, appName: 'x'})}],
+    ['broken', {[at]: '{"uid":'}], ['a list', {[at]: '["uid-1"]'}], ['nobody', {[at]: 'null'}], ['no id', {[at]: JSON.stringify({...user, uid: 5})}], ['an empty id', {[at]: JSON.stringify({...user, uid: ''})}], ['too long', {[at]: JSON.stringify({...user, uid: 'x'.repeat(129)})}],
+  ] as [string, Record<string, string>][]) assert.equal(by(items), null, why);
+  assert.equal(rememberedBy('key', {getItem: () => {throw new Error('Blocked')}}), null);
 });

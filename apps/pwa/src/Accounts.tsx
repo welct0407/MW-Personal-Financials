@@ -19,14 +19,14 @@ import {useSay} from './wording.ts';
 /** The person's own accounts. A row opens the account. */
 export function Accounts({open}: {open: Open}) {
   const {t} = useLanguage(), say = useSay(), to = useTo(), {balance, defaultAccountId} = useLedger();
-  const {accounts, send, other} = useSession();
+  const {accounts, send, other, copied} = useSession();
   const [showArchived, setShowArchived] = useState(false);
   const live = accounts.filter(account => !account.archivedAt), old = accounts.filter(account => account.archivedAt);
   return <>
     {!live.length && <div className="card empty-state">
       <h2>{t('No Accounts', 'ยังไม่มีบัญชี')}</h2>
       <p>{other ? say('viewNoAccounts', {name: other.person.displayName}) : t('Add your bank accounts, cash and cards.', 'เพิ่มบัญชีธนาคาร เงินสด และบัตรของคุณ')}</p>
-      {send && <button className="primary-button" type="button" onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button>}
+      {send && <button className="primary-button" type="button" disabled={copied !== null} onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button>}
     </div>}
     <AccountLinks accounts={live} address={to('account')} marked={live.length > 1 ? defaultAccountId : null}/>
     {old.length > 0 && <Group><SwitchRow label={t('Show Archived', 'แสดงบัญชีที่เก็บถาวร')} on={showArchived} change={setShowArchived}/></Group>}
@@ -39,26 +39,26 @@ export function Accounts({open}: {open: Open}) {
  * from the other, and none need have it. Without a connection, or for reading, it is a plain fact.
  */
 function DefaultAccount({account: {accountId}}: {account: Account}) {
-  const say = useSay(), {user, send} = useSession(), {accountOf, defaultAccountId} = useLedger(), offline = useContext(OfflineContext), saving = useSaving(), {pending, busy, problem} = saving, noteId = useId();
+  const say = useSay(), {user, send, copied} = useSession(), {accountOf, defaultAccountId} = useLedger(), offline = useContext(OfflineContext), saving = useSaving(), {pending, busy, problem} = saving, noteId = useId();
   const chosen = busy && pending ? pending.data.defaultAccountId : defaultAccountId, on = chosen === accountId, now = accountOf(defaultAccountId ?? '');
   const change = (on: boolean) => {if (!pending) void saving.save({operation: 'settings.update', data: {defaultAccountId: on ? accountId : null}, expectedVersion: user.version})};
   if (!send || (offline && !pending && !problem)) return <Group><Shut label={say('defaultAccount')} value={say(on ? 'yes' : 'no')}/></Group>;
   return <>
     {problem && <div className="card"><Trouble saving={saving} loadLatest={() => {}}/></div>}
     <Group noteId={noteId} note={on ? say('defaultNote') : now && now.accountId !== accountId ? say('defaultOther', {account: now.name}) : say('noDefaultNote')}>
-      <SwitchRow label={say('defaultAccount')} on={on} disabled={Boolean(pending) && !busy} describedBy={noteId} change={change}/>
+      <SwitchRow label={say('defaultAccount')} on={on} disabled={copied !== null || (Boolean(pending) && !busy)} describedBy={noteId} change={change}/>
     </Group>
   </>;
 }
 /** One account: its balance, what can be done about that, and what went in and out. */
 export function AccountDetail({account, open}: {account: Account; open: Open}) {
-  const say = useSay(), {accounts, send, finding} = useSession(), {currency, rateOn} = account, needsRate = !(finding && isOnline(currency)) && (rateOn === null ? currency !== BAHT : rateOn !== undefined && isOld(rateOn, localDay()));
+  const say = useSay(), {accounts, send, finding, copied} = useSession(), still = copied !== null, {currency, rateOn} = account, needsRate = !(finding && isOnline(currency)) && (rateOn === null ? currency !== BAHT : rateOn !== undefined && isOld(rateOn, localDay()));
   return <>
     <BalanceCard account={account}/>
     {send && <Group>
-      {!account.hasOpening && <button className="row row-action" type="button" onClick={() => open({sheet: 'balance', mode: 'opening', account})}>{say('setOpening')}</button>}
-      <button className="row row-action" type="button" onClick={() => open({sheet: 'balance', mode: 'correction', account})}>{say('correctBalance')}</button>
-      {needsRate && <button className="row row-action" type="button" onClick={() => open({sheet: 'rate', currency})}>{say('addRateToday')}</button>}
+      {!account.hasOpening && <button className="row row-action" type="button" disabled={still} onClick={() => open({sheet: 'balance', mode: 'opening', account})}>{say('setOpening')}</button>}
+      <button className="row row-action" type="button" disabled={still} onClick={() => open({sheet: 'balance', mode: 'correction', account})}>{say('correctBalance')}</button>
+      {needsRate && <button className="row row-action" type="button" disabled={still} onClick={() => open({sheet: 'rate', currency})}>{say('addRateToday')}</button>}
     </Group>}
     {/* With one account there is nothing to choose. The two keys differ, because two of the same in one place leave rows behind. */}
     {accounts.filter(({archivedAt}) => !archivedAt).length > 1 && <DefaultAccount key={`default ${account.accountId}`} account={account}/>}

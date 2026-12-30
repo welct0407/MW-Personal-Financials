@@ -5,8 +5,8 @@ import {holdWhile, useHold} from './holds.ts';
 import {deviceLanguage, type Language, LanguageContext, useLanguage, usePageLanguage} from './language.tsx';
 import {useLeaving} from './leaving.tsx';
 import {SessionContext, useSessionData} from './session.tsx';
-import {codeOf, type Identity, type SignIn, startSignIn} from './sign-in.ts';
-import {type FormRecord, listWaiting, readForm} from './waiting.ts';
+import {codeOf, type Identity, rememberedId, type SignIn, startSignIn} from './sign-in.ts';
+import {dropCopy, type FormRecord, listWaiting, type Opening, readForm, usableCopy} from './waiting.ts';
 import {dropForm, type WaitingList} from './waiting-list.ts';
 import {useSay} from './wording.ts';
 import {Workspace} from './Workspace.tsx';
@@ -19,7 +19,8 @@ const later = <T,>(ms: number, value: T) => new Promise<T>(resolve => {setTimeou
 
 /**
  * The person as the device knows them, for as long as the sign-in has not said who is there. On an iPhone that can take
- * minutes when requests hang. It opens the forms for expenses and income and nothing else: without a token nothing can be asked or sent.
+ * minutes when requests hang. It shows the figures of the last time, and opens the forms for expenses and income: without a
+ * token nothing can be asked or sent.
  */
 const asKnown = new Map<string, Identity>();
 function knownPerson(id: string): Identity {
@@ -31,27 +32,38 @@ function knownPerson(id: string): Identity {
 export function App() {
   const [phase, setPhase] = useState<Phase>('starting'), [identity, setIdentity] = useState<Identity | null>(null), [ended, setEnded] = useState<'plain' | 'waiting' | null>(null);
   const [language, setLanguage] = useState<Language>(deviceLanguage);
-  // What the device keeps for the forms, read once. Undefined until then.
-  const [form, setForm] = useState<FormRecord | null | undefined>(undefined), [hurry, setHurry] = useState(false), online = useOnline();
-  const signIn = useRef<SignIn>(null), leaving = useRef(0);
+  // What the device keeps, read once. Undefined until then. With a copy of the figures nobody waits for the sign-in to see them.
+  const [{form, copy}, setKept] = useState<Kept>(UNREAD), [hurry, setHurry] = useState(false), online = useOnline();
+  const signIn = useRef<SignIn>(null), starting = useRef<Promise<SignIn>>(null), leaving = useRef(0), /** Whoever it was about has gone, so what the device still says comes too late. */ over = useRef(false);
   useEffect(() => {
-    if (!__WEB_CONFIG__) return;
+    const config = __WEB_CONFIG__;
+    if (!config) return;
     let stop: (() => void) | undefined, closed = false;
     const read = readForm(device).catch(() => null);
-    void Promise.race([read, later(READ_WITHIN_MS, null)]).then(kept => {if (!closed) setForm(kept)});
+    const take = (form: FormRecord | null) => {
+      if (closed || over.current) return;
+      // Whom the sign-in left here is looked at in the same moment, so nobody sees the figures of someone else.
+      const next = {form, copy: copyFor(form, rememberedId(config))};
+      setKept(now => now.form ? now : next);
+    };
+    void Promise.race([read, later(READ_WITHIN_MS, null)]).then(take);
     // A slow device still gets it, only later. Whose it is, is looked at wherever it is used.
-    void read.then(kept => {if (!closed && kept) setForm(now => now ?? kept)});
-    const timer = setTimeout(() => setHurry(true), OPEN_AFTER_MS);
-    startSignIn(__WEB_CONFIG__).then(started => {
+    void read.then(form => {if (form) take(form)});
+    void read.then(() => dropCopy(device)).catch(() => {/* It is not shown, and is tried again at the next start. */});
+    const timer = setTimeout(() => setHurry(true), OPEN_AFTER_MS), started = startSignIn(config);
+    starting.current = started;
+    started.then(started => {
       if (closed) return;
       signIn.current = started;
       stop = started.watch(next => {
         setIdentity(next);
-        // Form data belongs to who is signed in, and goes with the sign-in.
+        // What the device keeps belongs to who is signed in, and goes with the sign-in.
         dropForm(next?.id);
+        setKept(now => now.form && now.form.uid !== next?.id ? GONE : now);
         if (next) setEnded(null);
         else {
-          setForm(null);
+          over.current = true;
+          setKept(GONE);
           setPhase(now => now === 'sign_out_failed' ? now : 'signed_out');
         }
       }, () => setPhase('unavailable'));
@@ -60,25 +72,32 @@ export function App() {
   }, []);
   /** Removing the identity takes the whole signed-in app, and what it holds in memory, away at once. */
   const signOut = useCallback((after: 'asked' | 'ended', id?: string) => {
+    over.current = true;
     setIdentity(null);
-    setForm(null);
+    setKept(GONE);
     dropForm();
     setPhase('signed_out');
     setEnded(after === 'ended' ? 'plain' : null);
     // What waits stays for this person. That it does is said without a name.
     if (after === 'ended' && id) listWaiting(device, id).then(({entries}) => {if (entries.length) setEnded(now => now && 'waiting')}, () => {});
-    const mine = ++leaving.current, signedOut = holdWhile(signIn.current?.signOut() ?? Promise.reject(new Error('Not started')));
+    const mine = ++leaving.current, signedOut = holdWhile((starting.current ?? Promise.reject(new Error('Not started'))).then(started => started.signOut()));
     // Without a network the sign-in may not even have started. Then the person is told, and not signed out in name only.
     Promise.race([signedOut, later(SIGN_OUT_WITHIN_MS, null).then(() => {throw new Error('Too late')})]).catch(() => {if (mine === leaving.current) setPhase('sign_out_failed')});
     signedOut.then(() => {if (mine === leaving.current) setPhase('signed_out')}, () => {});
   }, []);
 
   // While the sign-in is still looking, the form data says whose device this is: it is removed whenever that person leaves.
-  const person = identity ?? (form && (phase === 'unavailable' || (phase === 'starting' && (!online || hurry))) ? knownPerson(form.uid) : null);
+  const person = identity ?? (form && (phase === 'unavailable' || (phase === 'starting' && (copy || !online || hurry))) ? knownPerson(form.uid) : null);
   return <LanguageContext value={language}>
-    {person && __WEB_CONFIG__ ? <SignedIn key={person.id} origin={__WEB_CONFIG__.apiOrigin} identity={person} form={form} hurry={hurry} signOut={signOut} setLanguage={setLanguage}/>
+    {person && __WEB_CONFIG__ ? <SignedIn key={person.id} origin={__WEB_CONFIG__.apiOrigin} identity={person} known={identity !== null} broken={phase === 'unavailable'} form={form} copy={form?.uid === person.id ? copy : null} hurry={hurry} signOut={signOut} setLanguage={setLanguage}/>
       : <SignedOut phase={__WEB_CONFIG__ ? phase : 'not_configured'} ended={ended} online={online} signIn={() => signIn.current?.signIn() ?? Promise.reject(new Error('Not started'))} signOut={signOut}/>}
   </LanguageContext>;
+}
+type Kept = {form: FormRecord | null | undefined; /** Only of the person whom the sign-in remembers. */ copy: Opening | null};
+const UNREAD: Kept = {form: undefined, copy: null}, GONE: Kept = {form: null, copy: null};
+/** Nothing in it may keep the app from opening as it does without one. */
+function copyFor(form: FormRecord | null, remembered: string | null): Opening | null {
+  try { return usableCopy(form, remembered); } catch { return null; }
 }
 /** Whether the browser thinks that there is a network. It can be wrong when it says yes. */
 function useOnline(): boolean {
@@ -163,10 +182,10 @@ function First({text, retry}: {text: string; retry: () => void}) {
   return <Gate title={say('firstTitle')}><p>{text}</p><button className="primary-button" type="button" onClick={retry}>{t('Try Again', 'ลองอีกครั้ง')}</button></Gate>;
 }
 
-type SignedInProps = {origin: string; identity: Identity; form: FormRecord | null | undefined; hurry: boolean; signOut: (after: 'asked' | 'ended', id?: string) => void; setLanguage: (language: Language) => void};
-function SignedIn({origin, identity, form, hurry, signOut, setLanguage}: SignedInProps) {
+type SignedInProps = {origin: string; identity: Identity; /** The sign-in has said so. */ known: boolean; /** It could not be asked. */ broken: boolean; form: FormRecord | null | undefined; copy: Opening | null; hurry: boolean; signOut: (after: 'asked' | 'ended', id?: string) => void; setLanguage: (language: Language) => void};
+function SignedIn({origin, identity, known, broken, form, copy, hurry, signOut, setLanguage}: SignedInProps) {
   const say = useSay();
-  const current = useSessionData(origin, identity, form, hurry, () => signOut('ended', identity.id));
+  const current = useSessionData({origin, identity, known, broken, form, copy, hurry, ended: () => signOut('ended', identity.id)});
   const language = current.state === 'ready' ? current.session.user.language : null;
   // Before the screen is painted, so it never appears in the wrong language first.
   useLayoutEffect(() => {

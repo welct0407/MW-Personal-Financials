@@ -8,11 +8,17 @@ export function start(): SignIn {
     const email = localStorage.getItem(KEY);
     changed(email ? {id: email, email, token: async () => `synthetic:${email}`} : null);
   };
+  const elsewhere = ({key}: StorageEvent) => {if (key === KEY) report()};
   return {
-    watch: listener => {
+    watch: (listener, failed) => {
       changed = listener;
-      queueMicrotask(report);
-      return () => {changed = () => {}};
+      // A test can keep the first answer back, as a slow network does, or let it fail.
+      Promise.resolve((window as {signInHeld?: Promise<void>}).signInHeld).then(() => {
+        report();
+        // Every tab hears of it, as with Google's.
+        addEventListener('storage', elsewhere);
+      }, failed);
+      return () => {changed = () => {}; removeEventListener('storage', elsewhere)};
     },
     signIn: async () => {
       const email = window.prompt('Test email');

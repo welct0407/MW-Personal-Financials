@@ -1,4 +1,5 @@
 import {connectOwner} from '../db/connections.ts';
+import {age} from './copy.ts';
 import {BUDGETS_APP} from './addresses.ts';
 import {add, atEnd, brokenAmounts, done, goTo, misfits, open, openWallet, press, row, satang, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, expect, signIn, test, unique} from './people.ts';
@@ -157,7 +158,8 @@ test('without a connection: every screen says what is missing, figures stay with
     await expect(main).toContainText('210 THB of 6,000 THB spent');
     await expect(problem).toHaveCount(0);
   }
-  // Opened without an answer.
+  // Opened without an answer, and without the figures of the last time.
+  await age(page, 25);
   line.mode = 'down';
   await page.reload();
   for (const [name, text] of [['Overview', 'Net worth and budgets appear when you are online.'], ['Budgets', 'Budgets appear when you are online.']] as const) {

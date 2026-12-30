@@ -1,5 +1,6 @@
 import type {Page, Request} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
+import {copied} from './copy.ts';
 import {add, addTransfer, balance, done, goTo, open, openWallet, other, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, command, expect, type Person, setSuper, test} from './people.ts';
 import {kept, pill, today, waits, wire} from './wire.ts';
@@ -327,6 +328,8 @@ test('without a connection the other app keeps its figures, says since when, and
   await openWallet(page, sam);
   await page.goto('/#view/accounts');
   await balance(page, 'Purse').toContainText('700 THB');
+  // One's own copy is kept beneath it, and nothing of theirs.
+  await copied(page);
   await line.lose();
   await expect(pill(page)).toBeVisible();
   await expect(main).toContainText(/Figures from \d\d:\d\d\./);
@@ -342,6 +345,9 @@ test('without a connection the other app keeps its figures, says since when, and
   await expect(pill(page)).toBeVisible();
   await expect(strip(page)).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(/Purse|700/);
+  await goTo(page, 'Accounts');
+  await balance(page, 'Own bank').toContainText('10,000 THB');
+  await expect(main).toContainText('Figures from');
 });
 
 test('full control: what is added, changed and deleted is the other person’s, both see by whom, and nothing of it is one’s own', async ({page}) => {
@@ -457,6 +463,8 @@ test('full control needs a connection: no form opens, an open one says so and st
   await openWallet(page, sam, true);
   await expect(page.getByRole('main')).toContainText('2,670 THB');
   await expect.poll(async () => (await kept(page)).form?.accounts.length).toBe(2);
+  // One's own copy is written by then, too.
+  await copied(page);
   const device = await kept(page);
   await add(page).click();
   await page.keyboard.type('250');

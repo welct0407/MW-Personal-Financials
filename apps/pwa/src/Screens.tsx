@@ -1,4 +1,4 @@
-import {type ReactNode, type RefObject, useEffect, useRef, useState} from 'react';
+import {type ReactNode, type RefObject, useContext, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {AccountDetail, AccountSheet, Accounts, type Opened} from './Accounts.tsx';
 import {isWork, type Person, type Transaction, type Work} from './api.ts';
@@ -9,7 +9,7 @@ import {Categories} from './Categories.tsx';
 import {leaveControl, mustGo, returnFocus, useCovered} from './dialogs.tsx';
 import {type EntryKind, EntrySheet} from './EntrySheet.tsx';
 import {BUDGETS} from './features.ts';
-import {Group} from './fields.tsx';
+import {Group, Still} from './fields.tsx';
 import {useHold} from './holds.ts';
 import {Icon} from './Icon.tsx';
 import {Income, incomeMonths} from './Income.tsx';
@@ -21,7 +21,7 @@ import {More, RowStart} from './More.tsx';
 import {type LastOpen, rowId, useMonth} from './Month.tsx';
 import {categoryName, useLedger} from './money.tsx';
 import {isShown, monthOf, monthText} from './months.ts';
-import {FiguresFrom, OfflineCard, OfflineHere} from './offline.tsx';
+import {FiguresFrom, OfflineCard, OfflineContext, OfflineHere} from './offline.tsx';
 import type {Orders} from './orders.ts';
 import {CategoryTotal, Overview, readTotals} from './Overview.tsx';
 import {Rates, RateSheet, RateText} from './Rates.tsx';
@@ -50,7 +50,7 @@ type ScreensProps = {
  * about the person whose app it is. Where there is no `send`, nothing that changes anything is there either.
  */
 export function Screens({place, wide, orders, message, setMessage, speak, own}: ScreensProps) {
-  const {language: spoken, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), about = useFor(), to = useTo(), {user, people, other, send, accounts, categories, outdated, read, refresh, watch, offline, stored, loadedAt, waiting} = useSession(), {savedText} = useLedger();
+  const {language: spoken, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), about = useFor(), to = useTo(), {user, people, other, send, accounts, categories, outdated, read, refresh, watch, offline, copied, updating, stored, loadedAt, waiting} = useSession(), /** Nothing here can be opened or changed yet. */ still = copied !== null, {savedText} = useLedger();
   const [sheet, setSheet] = useState<Sheets | null>(null), [addingCategory, setAddingCategory] = useState(false), [addingRate, setAddingRate] = useState(false), [sortingHere, setSorting] = useState(false), [listed, setListed] = useState(EVERYTHING);
   useHold(Object.keys(filterOf(listed, accounts)).length > 0 || searchOf(listed) !== null, 'seen');
   const unsaved = own && [own.currency, own.language].find(({problem}) => problem), cameFrom = own?.cameFrom;
@@ -61,7 +61,9 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   const category = place.id === 'budget' || place.id === 'category' ? categories.find(item => item.categoryId === place.categoryId && (!planned || item.kind === 'expense')) : undefined, overview = to(month === now ? 'overview' : `overview/${month}`);
   // An account that is archived, or is not one's own, has no screen. Nor has a month too far away, or a category that is not there.
   // Without a load it is not known whether it is there.
-  const missing = stored ? null : place.id === 'account' && !account ? to('accounts') : place.id === 'net-worth' && !accounts.length ? to('overview') : place.id === 'income' && place.month !== undefined && place.month !== month ? to('income') : ((place.id === 'budget' || place.id === 'category') && !category) || (place.month !== undefined && place.month !== month) ? to(planned ? 'budgets' : 'overview') : null;
+  const wrong = stored ? null : place.id === 'account' && !account ? to('accounts') : place.id === 'net-worth' && !accounts.length ? to('overview') : place.id === 'income' && place.month !== undefined && place.month !== month ? to('income') : ((place.id === 'budget' || place.id === 'category') && !category) || (place.month !== undefined && place.month !== month) ? to(planned ? 'budgets' : 'overview') : null;
+  // The copy can be without what was added elsewhere since, so the first load decides.
+  const missing = still ? null : wrong, unknown = still && wrong !== null;
   // Asked again with every change of the address: the next wrong one can come before the last change was heard of.
   useEffect(() => {if (missing && place.hash !== missing) mustGo(missing)}, [missing, place]);
   const here = missing ? placeFromHash(missing, place.tab) : place, {id} = here, screen = screens[id], sorting = sortingHere && id === 'categories' && !offline, at = account?.accountId ?? (category ? `${category.categoryId} ${month}` : id);
@@ -90,10 +92,15 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
     flushSync(() => setSheet(next));
   };
   const tell = (text: ReactNode) => show({text, on: address});
+  /** Over the search, which is shut as well, or above everything else on another screen. */
+  const tellSoon = () => show({text: say('inAMoment'), on: address, soon: id === 'transactions'});
+  // Then the search below it is there again.
+  const past = !updating && message !== null && 'text' in message && message.soon;
+  useEffect(() => {if (past) setMessage(null)}, [past, setMessage]);
   const add = (kind: EntryKind) => {
     if (offline && other) return tell(say('controlOffline', {name: other.person.displayName}));
-    if (offline && !canWait(kind)) return tell(say('transferOffline'));
-    if (!live.length && offline) return tell(say('noAccountOffline'));
+    if (offline && !canWait(kind)) return updating ? tellSoon() : tell(say('transferOffline'));
+    if (!live.length && offline) return updating ? tellSoon() : tell(say('noAccountOffline'));
     open(live.length ? {sheet: 'entry', kind, accountId: account?.accountId} : {sheet: 'account', hint: say('noAccounts')});
   };
   /** What waits is looked at once more first: by now it may be on its way, or gone. */
@@ -149,18 +156,18 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
     show({opened: result, on: next});
     mustGo(next, {replace: false});
   };
-  const reading = {ask: readMonth(read), watch};
+  const reading = {ask: readMonth(read), watch, wait: still};
   const entries = category && <OwnTransactions filter={{categoryId: category.categoryId, month}} inCategory={!planned} open={open} empty={<div className="card empty-state"><p>{say('noneInMonth', {month: monthText(month, spoken)})}</p></div>}/>;
   const seen = own ? people.filter(person => person.canView) : [];
   const actions = send && <>
-    {account && !stored && <button className="secondary-button" type="button" onClick={() => open({sheet: 'account', account})}>{say('editAccount')}</button>}
+    {account && !stored && <button className="secondary-button" type="button" disabled={still} onClick={() => open({sheet: 'account', account})}>{say('editAccount')}</button>}
     {id === 'income' && <button className="round-button" type="button" aria-label={say('addIncome')} onClick={() => add('income')}><Icon name="add"/></button>}
-    {id === 'accounts' && !stored && <button className="round-button" type="button" aria-label={t('Add Account', 'เพิ่มบัญชี')} onClick={() => open({sheet: 'account'})}><Icon name="add"/></button>}
+    {id === 'accounts' && !stored && <button className="round-button" type="button" disabled={still} aria-label={t('Add Account', 'เพิ่มบัญชี')} onClick={() => open({sheet: 'account'})}><Icon name="add"/></button>}
     {id === 'categories' && !stored && (sorting ? <button className="primary-button" type="button" onClick={() => leaveControl(() => setSorting(false))}>{say('doneOrder')}</button> : <>
-      {!offline && <button className="secondary-button" type="button" aria-label={say('editOrder')} onClick={() => leaveControl(() => setSorting(true))}>{say('editList')}</button>}
-      <button className="round-button" type="button" aria-label={t('Add Category', 'เพิ่มหมวดหมู่')} onClick={() => setAddingCategory(true)}><Icon name="add"/></button>
+      {(!offline || still) && <button className="secondary-button" type="button" disabled={still} aria-label={say('editOrder')} onClick={() => leaveControl(() => setSorting(true))}>{say('editList')}</button>}
+      <button className="round-button" type="button" disabled={still} aria-label={t('Add Category', 'เพิ่มหมวดหมู่')} onClick={() => setAddingCategory(true)}><Icon name="add"/></button>
     </>)}
-    {id === 'rates' && !stored && <button className="round-button" type="button" aria-label={say('addRate')} onClick={() => flushSync(() => setAddingRate(true))}><Icon name="add"/></button>}
+    {id === 'rates' && !stored && <button className="round-button" type="button" disabled={still} aria-label={say('addRate')} onClick={() => flushSync(() => setAddingRate(true))}><Icon name="add"/></button>}
   </>;
   // Beside the tabs, not among them: they do something, the tabs lead somewhere.
   const adders = other && !send ? <ExitButton other={other}/> : <fieldset className="adders" aria-label={other ? say('addGroupFor', {name: other.person.displayName}) : say('addGroup')}>
@@ -190,14 +197,14 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
         {(id === 'overview' || id === 'net-worth' || id === 'accounts' || account) && !stored && <FiguresFrom at={loadedAt}/>}
         {id === 'overview' && <WaitingLink/>}
         {(id === 'net-worth' || id === 'accounts' || account) && !stored && <NotCounted accountId={account?.accountId}/>}
-        {id === 'more' && <More transfer={send && (() => add('transfer'))} offline={offline}>
-          {own && seen.length > 0 && <Group title={say('viewGroup')}>{seen.map(person => offline ? <div className="row" key={person.userId}><RowStart icon="view" text={say('openWallet', {name: person.displayName})}/></div>
+        {id === 'more' && <More transfer={send && (() => add('transfer'))}>
+          {own && seen.length > 0 && <Group title={say('viewGroup')}>{seen.map(person => offline ? <Still key={person.userId}><RowStart icon="view" text={say('openWallet', {name: person.displayName})}/></Still>
             : <button className="row" type="button" key={person.userId} id={rowOf(person)} onClick={() => own.go(person)}><RowStart icon="view" text={say('openWallet', {name: person.displayName})}/><Icon name="next"/></button>)}</Group>}
         </More>}
-        {stored ? <Stored id={id} add={() => add('expense')} addWork={() => add('work')} open={openWaiting} send={() => void sendWaiting()}/> : <>
+        {stored || (still && !updating && (id === 'income' || id === 'budgets')) ? <Stored id={id} add={() => add('expense')} addWork={() => add('work')} open={openWaiting} send={() => void sendWaiting()}/> : unknown ? <Unknown/> : <>
           {id === 'overview' && <OwnOverview today={today} month={month} choose={next => location.replace(to(next === now ? 'overview' : `overview/${next}`))} open={open} last={last} speak={speak}/>}
           {id === 'net-worth' && <Worth today={today} open={open} speak={speak} page/>}
-          {id === 'transactions' && <Transactions open={open} add={() => add('expense')} shown={listed} change={next => {setListed(next); if (message && 'text' in message && message.ofList) show(null)}}><WaitingGroup open={openWaiting} send={() => void sendWaiting()}/></Transactions>}
+          {id === 'transactions' && <Transactions open={open} soon={tellSoon} add={() => add('expense')} shown={listed} change={next => {setListed(next); if (message && 'text' in message && message.ofList) show(null)}}><WaitingGroup open={openWaiting} send={() => void sendWaiting()}/></Transactions>}
           {id === 'income' && <><WaitingGroup income open={openWaiting} send={() => void sendWaiting()}/><FiguresFrom at={loadedAt}/>
             <Income month={month} choose={next => location.replace(to(`income/${next}`))} marked={marked} open={(work, pay) => open(send ? {sheet: 'entry', work, pay} : {sheet: 'details', transaction: work})} openIncome={transaction => open(send ? {sheet: 'entry', transaction} : {sheet: 'details', transaction})}/></>}
           {BUDGETS && id === 'budgets' && <Budgets month={month} now={now} reading={reading} last={last} address={to('budget')} choose={next => location.replace(to(`budgets/${next}`))} edit={send ? figures => open({sheet: 'budgets', figures}) : undefined} none={other ? say('viewNoBudgets', {name: other.person.displayName}) : undefined} about={<><FiguresFrom at={loadedAt}/><NotCounted/></>}/>}
@@ -212,6 +219,11 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   </Shell>;
 }
 
+/** Whether this is there, and what is in it, the first load says. */
+function Unknown() {
+  const say = useSay();
+  return useContext(OfflineContext) ? <OfflineHere/> : <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>;
+}
 /** The app without a load: what waits, and a card that says why there is nothing else. */
 function Stored({id, add, addWork, open, send}: {id: string; add: () => void; addWork: () => void; open: (transactionId: string) => void; send: () => void}) {
   const say = useSay(), button = <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>;
@@ -226,26 +238,31 @@ function Stored({id, add, addWork, open, send}: {id: string; add: () => void; ad
 type OwnOverviewProps = {today: string; month: string; choose: (month: string) => void; open: (sheet: Sheets) => void; last: LastOpen; speak: (text: string) => void};
 /** Without an account there is nothing to sum up yet, only where to start. */
 function OwnOverview(props: OwnOverviewProps) {
-  const {open} = props, {t} = useLanguage(), say = useSay(), {accounts, other, send} = useSession();
-  return accounts.length ? <Standing {...props}/> : <div className="card empty-state"><p>{other ? say('viewNoAccounts', {name: other.person.displayName}) : say('startAccount')}</p>{send && <button className="primary-button" type="button" onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button>}</div>;
+  const {open} = props, {t} = useLanguage(), say = useSay(), {accounts, other, send, copied} = useSession();
+  return accounts.length ? <Standing {...props}/> : <div className="card empty-state"><p>{other ? say('viewNoAccounts', {name: other.person.displayName}) : say('startAccount')}</p>{send && <button className="primary-button" type="button" disabled={copied !== null} onClick={() => open({sheet: 'account'})}>{t('Add Account', 'เพิ่มบัญชี')}</button>}</div>;
+}
+/** What every screen about a month has to ask with. */
+function useTotals(month: string) {
+  const {read, watch, copied} = useSession();
+  return useMonth(month, {ask: readTotals(read), watch, wait: copied !== null, first: copied?.month});
 }
 function Standing({today, month, choose, open, last, speak}: OwnOverviewProps) {
-  const to = useTo(), {read, watch} = useSession(), state = useMonth(month, {ask: readTotals(read), watch});
-  return <Overview month={month} now={monthOf(today)} choose={choose} state={state} last={last} address={to('category')} budgets={BUDGETS && <OwnBudgetCards today={today} open={open} last={last}/>} worth={<Worth today={today} open={open} speak={speak}/>}/>;
+  const to = useTo(), {copied} = useSession(), state = useTotals(month);
+  return <Overview month={month} now={monthOf(today)} fixed={copied !== null} choose={choose} state={state} last={last} address={to('category')} budgets={BUDGETS && <OwnBudgetCards today={today} open={open} last={last}/>} worth={<Worth today={today} open={open} speak={speak}/>}/>;
 }
 function OwnBudgetCards({today, open, last}: Pick<OwnOverviewProps, 'today' | 'open' | 'last'>) {
-  const to = useTo(), {read, watch, send} = useSession(), month = monthOf(today), state = useMonth(month, {ask: readMonth(read), watch}), {figures} = state;
+  const to = useTo(), {read, watch, send, copied} = useSession(), month = monthOf(today), state = useMonth(month, {ask: readMonth(read), watch, wait: copied !== null}), {figures} = state;
   return <BudgetCards month={month} state={state} last={last} budgets={to('budgets')} category={to('budget')} setBudgets={send ? () => {if (figures) open({sheet: 'budgets', figures})} : undefined}/>;
 }
 /** A category as Overview counts it, with what is behind the figure. */
 function OwnCategory({categoryId, month, children}: {categoryId: string; month: string; children: ReactNode}) {
-  const {read, watch} = useSession(), state = useMonth(month, {ask: readTotals(read), watch});
+  const state = useTotals(month);
   return <CategoryTotal categoryId={categoryId} month={month} state={state}>{children}</CategoryTotal>;
 }
 /** The net worth as the card on Overview, or as the page behind it. */
 function Worth({today, open, speak, page}: Pick<OwnOverviewProps, 'today' | 'open' | 'speak'> & {page?: boolean}) {
-  const {t} = useLanguage(), say = useSay(), to = useTo(), {netWorth, loan, send, refresh, finding} = useSession();
+  const {t} = useLanguage(), say = useSay(), to = useTo(), {netWorth, loan, send, refresh, finding, copied} = useSession();
   if (!netWorth) return <div className="card notice" role="alert"><p>{say('overviewFailed')}</p><button className="secondary-button" type="button" onClick={refresh}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>;
-  const figures = {worth: netWorth, loan, today, finding, speak, addRate: send ? (currency: string) => open({sheet: 'rate', currency}) : undefined};
+  const figures = {worth: netWorth, loan, today, finding, still: copied !== null, speak, addRate: send ? (currency: string) => open({sheet: 'rate', currency}) : undefined};
   return page ? <WorthPage {...figures}/> : <NetWorthCard worth={netWorth} loan={loan} address={to('net-worth')}/>;
 }

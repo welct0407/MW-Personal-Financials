@@ -1,7 +1,8 @@
 import type {AddressInfo} from 'node:net';
-import type {BrowserContext, Page} from '@playwright/test';
+import type {BrowserContext, Page, Route} from '@playwright/test';
 import {preview} from 'vite';
 import {DEV_APP} from './addresses.ts';
+import {copied} from './copy.ts';
 import {begin, done, open, openWallet, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, expect, type Person, test} from './people.ts';
 import {seed} from './seed.ts';
@@ -52,10 +53,18 @@ test('it is there by itself, on the same screen, and only once', async ({browser
   await start(page, person, 'categories');
   // The first worker took over the page that brought it, and the page stayed.
   expect(opened.count).toBe(1);
+  // The figures of the last time are there for the new build, too.
+  await copied(page);
+  const cut = (route: Route) => route.abort('internetdisconnected');
+  await page.route('**/api/session', cut);
   const seen = loads(page), [first] = await builds(page);
   await publish(context, page, 'next');
   await lookFor(page);
   await comes(page, seen);
+  await page.evaluate(() => {location.hash = 'accounts'});
+  await expect(row(page, 'Bank')).toContainText('9,950 THB');
+  await page.unroute('**/api/session', cut);
+  await page.evaluate(() => {location.hash = 'categories'});
   await expect(page).toHaveURL(/#categories$/);
   await expect(title(page)).toHaveText('Categories');
   // Of the older builds only the last one stays, for a tab that is just opening.

@@ -206,6 +206,8 @@ export const words = {
 
   // ---------- Without a connection ----------
   offline: ['Offline', 'ออฟไลน์'], // the pill in the top bar, on every screen
+  updating: ['Updating', 'กำลังอัปเดต'], // the same pill, while the figures of the last time stand there and new ones are on their way
+  inAMoment: ['Available in a moment', 'ใช้ได้ในอีกสักครู่'], // said meanwhile, when something is chosen that needs them
   offlineSpoken: ['Offline. You can still add expenses and income.', 'ออฟไลน์ ยังเพิ่มรายจ่ายและรายรับได้'], // announced once when it appears; also the pill's spoken text
   onlineSpoken: ['Online again', 'กลับมาออนไลน์แล้ว'], // announced only, nothing to see. Not when `sentOne` or `sentMany` follows.
   offlineTitle: ['You’re Offline', 'คุณออฟไลน์อยู่'], // one card for each tab that has nothing to show

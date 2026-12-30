@@ -27,8 +27,8 @@ function Money({units, income}: {units: number; income: boolean}) {
   return <span className={flow ? `money-${flow}` : undefined}><Spoken text={text} spoken={spoken}/></span>;
 }
 
-type OverviewProps = {/** The net worth, which loads and fails by itself. */ worth: ReactNode; /** In a build that has budgets. */ budgets: ReactNode; month: string; now: string; state: Figures<MonthTotals>; last: LastOpen; choose: (month: string) => void; /** Where a category opens, before its id and the month. */ address: string};
-export function Overview({worth, budgets, month, now, state, last, choose, address}: OverviewProps) {
+type OverviewProps = {/** The net worth, which loads and fails by itself. */ worth: ReactNode; /** In a build that has budgets. */ budgets: ReactNode; month: string; now: string; state: Figures<MonthTotals>; last: LastOpen; /** No other month can be chosen yet. */ fixed: boolean; choose: (month: string) => void; /** Where a category opens, before its id and the month. */ address: string};
+export function Overview({worth, budgets, month, now, state, last, fixed, choose, address}: OverviewProps) {
   const {language} = useLanguage(), say = useSay(), {figures, busy} = state, places = useCategories().map(({categoryId}) => categoryId), [spent, earned] = [useMoney(false), useMoney(true)];
   useBackAtRow(figures, last, 'category');
   const parts = figures && {expenses: partOf(figures.expenses, places), income: partOf(figures.income, places)}, name = monthText(month, language), none = parts && !parts.expenses.lines.length && !parts.income.lines.length;
@@ -36,7 +36,7 @@ export function Overview({worth, budgets, month, now, state, last, choose, addre
   return <>
     {worth}
     {budgets}
-    <Months month={month} now={now} ahead={0} large choose={choose} announced={announced}/>
+    <Months month={month} now={now} ahead={0} large fixed={fixed} choose={choose} announced={announced}/>
     <NoFigures {...state} problem="monthFailed"/>
     {parts && figures && <div className={figures.month === month ? undefined : 'stale'} aria-busy={busy || undefined}>
       {none ? <div className="card empty-state"><p>{say('nothingIn', {month: monthText(figures.month, language)})}</p></div> : <>

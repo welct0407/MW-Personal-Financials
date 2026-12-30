@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import type {Data} from '../../apps/pwa/src/data.ts';
 import type {Account, Category, Command, Rate, Transaction} from '../../apps/pwa/src/records.ts';
-import {asTransaction, beginTry, countPerson, type Device, deleteEntry, editEntry, forgetPerson, formRecord, hintFrom, inOrder, isUnpaid, type Kept, keepEntry, keepForm, keepPair, listWaiting, openEntry, type Pair, readForm, refuseTry, removeForm, restoreEntry, sendWaiting, settleTry, type Waiting, withPair, type Write} from '../../apps/pwa/src/waiting.ts';
+import {asTransaction, beginTry, COPY_FORMAT, type Copy, copyOf, countPerson, type Device, deleteEntry, dropCopy, editEntry, type FormRecord, forgetPerson, formRecord, hintFrom, inOrder, isUnpaid, type Kept, keepCopy, keepEntry, keepForm, keepPair, listWaiting, openEntry, type Pair, readForm, refuseTry, removeForm, restoreEntry, sendWaiting, settleTry, usableCopy, type Waiting, withPair, type Write} from '../../apps/pwa/src/waiting.ts';
 
 /** The same as the database in the browser, in memory: what is decided on is a copy, and a change is done as a whole or not at all. */
 function memoryDevice(): Device & {kept: Kept} {
@@ -169,6 +170,108 @@ test('the form data has exactly what the form needs, whatever else is known', ()
     currencies: [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย'}],
     rates: [{currency: 'JPY', rateOn: '2026-12-20', currencyAmount: 1_000, bahtAmount: 23_500}, {currency: 'JPY', rateOn: '2026-12-18', currencyAmount: 1_000, bahtAmount: 23_500, source: 'bot'}], pairs: [], defaultAccountId: null, incomeCategories: [{categoryId: 'Salary', nameEn: 'Salary', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2}, {categoryId: 'Work one', nameEn: 'Work one', nameTh: null, icon: 'food', sortOrder: 1, recentCount: 2, work: true}]});
 });
+/* ---------- The copy of the figures ---------- */
+
+const NOW = new Date(2026, 11, 24, 12), ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1_000), DAY = 24 * 3_600;
+/** Everything the app knows after a load, with what must never be kept: marked so that a test finds it wherever it ends up. */
+const loaded = {
+  user: {userId: 'u1', displayName: 'Pat', email: 'SECRET@example.test', defaultCurrency: 'JPY', defaultAccountId: 'a1', language: 'en', isSuper: true, version: 3, token: 'SECRET'}, people: [{userId: 'u2', displayName: 'Sam', canView: true, email: 'SECRET'}], viewers: [{displayName: 'SECRET'}],
+  currencies: [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย', rate: 'SECRET'}],
+  accounts: [{accountId: 'a1', name: 'Card', accountType: 'card', ownerUserId: 'u1', currency: 'THB', archivedAt: null, version: 2, balance: -4_200, bahtValue: -4_200, rateOn: null, lastUsedAt: '2026-12-24T10:00:00Z', hasOpening: false, extra: 'SECRET'}],
+  categories: [{categoryId: 'c1', kind: 'expense', nameEn: 'Food', nameTh: null, sortOrder: 1, work: false, icon: 'food', archivedAt: null, version: 1, recentCount: 2, extra: 'SECRET'}], order: {expense: ['c1'], income: [], other: ['SECRET']},
+  netWorth: {total: -4_200, rateOn: null, withoutRate: [], loan: 'SECRET'}, loan: {profit: 'SECRET'}, budgets: 'SECRET',
+} as unknown as Data;
+const month = {month: '2026-12', expenses: [{categoryId: 'c1', amount: 4_200, count: 1}], income: [], extra: 'SECRET'};
+const bought = {transactionId: 't1', kind: 'expense', ownerUserId: 'u1', counterpartyUserId: null, occurredOn: '2026-12-24', categoryId: 'c1', originalCurrency: 'THB', originalAmount: 4_200, bahtAmount: 4_200, isEstimate: false, merchant: 'Tea', note: 'SECRET', voidedAt: null, version: 1, createdAt: '2026-12-24T10:00:00Z',
+  entries: [{lineNo: 1, accountId: 'a1', amount: -4_200, extra: 'SECRET'}], enteredBy: 'SECRET', changedBy: 'SECRET'} as unknown as Transaction;
+const copied = (at = NOW) => copyOf(loaded, month, [bought], at);
+/** What the device has of this person, with this copy. */
+const holding = (copy: unknown, more: Partial<FormRecord> = {}): FormRecord => ({...formRecord('alex', source, null), defaultAccountId: 'a1', copy: copy as Copy, ...more});
+
+test('the copy has exactly what the first screens show, whatever else is known', () => {
+  const copy = copied();
+  assert.deepEqual(copy, {
+    format: COPY_FORMAT, answeredAt: NOW.toISOString(), user: {userId: 'u1', displayName: 'Pat', defaultCurrency: 'JPY', defaultAccountId: 'a1', language: 'en', isSuper: true, version: 3}, people: [{userId: 'u2', displayName: 'Sam', canView: true}],
+    currencies: [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย'}],
+    accounts: [{accountId: 'a1', name: 'Card', accountType: 'card', ownerUserId: 'u1', currency: 'THB', archivedAt: null, version: 2, balance: -4_200, bahtValue: -4_200, rateOn: null, lastUsedAt: '2026-12-24T10:00:00Z', hasOpening: false}],
+    categories: [{categoryId: 'c1', kind: 'expense', nameEn: 'Food', nameTh: null, sortOrder: 1, work: false, icon: 'food', archivedAt: null, version: 1, recentCount: 2}], order: {expense: ['c1'], income: []},
+    netWorth: {total: -4_200, rateOn: null, withoutRate: []}, month: {month: '2026-12', expenses: [{categoryId: 'c1', amount: 4_200, count: 1}], income: []},
+    transactions: [{transactionId: 't1', kind: 'expense', ownerUserId: 'u1', counterpartyUserId: null, occurredOn: '2026-12-24', categoryId: 'c1', originalCurrency: 'THB', originalAmount: 4_200, merchant: 'Tea', version: 1, createdAt: '2026-12-24T10:00:00Z', entries: [{lineNo: 1, accountId: 'a1', amount: -4_200}]}],
+  });
+  assert.doesNotMatch(JSON.stringify(copy), /SECRET/);
+});
+test('the copy is shown for a day, to the person whom the sign-in remembers, and never under the name of another month', () => {
+  const shown = (form: FormRecord | null, remembered: string | null = 'alex', now = NOW) => usableCopy(form, remembered, now);
+  const opened = shown(holding(copied()));
+  assert.deepEqual([opened?.answeredAt, opened?.month?.month, opened?.data.netWorth.total, opened?.data.user.email, opened?.data.viewers, opened?.transactions.map(({merchant, note, voidedAt}) => [merchant, note, voidedAt])], [NOW, '2026-12', -4_200, '', [], [['Tea', null, null]]]);
+  assert.ok(shown(holding(copied(ago(DAY)))));
+  assert.ok(shown(holding(copied(ago(-60)))));
+  for (const [why, form, remembered] of [
+    ['more than a day old', holding(copied(ago(DAY + 1))), 'alex'], ['from the future', holding(copied(ago(-61))), 'alex'], ['another person', holding(copied()), 'sam'], ['nobody is remembered', holding(copied()), null], ['nobody is remembered', holding(copied()), ''],
+    ['nothing there', null, 'alex'], ['no copy', {...formRecord('alex', source, null)}, 'alex'], ['another version of the rest', holding(copied(), {schema: 2}), 'alex'],
+  ] as const) assert.equal(shown(form, remembered), null, why);
+  // Another month than it was: everything but that month.
+  const later = shown(holding(copied()), 'alex', new Date(2027, 0, 1, 0, 30));
+  assert.equal(later, null, 'more than a day later');
+  const eve = new Date(2026, 11, 31, 23, 50), next = shown(holding(copied(eve)), 'alex', new Date(2027, 0, 1, 0, 10));
+  assert.deepEqual([next?.month, next?.data.accounts.length, next?.transactions.length], [null, 1, 1]);
+});
+test('a copy that is damaged or of another form is no copy, and nothing goes wrong over it', () => {
+  const good = copied(), wrong: [string, unknown][] = [
+    ['another format', {...good, format: COPY_FORMAT + 1}], ['no person', {...good, user: null}], ['no id', {...good, user: {...good.user, userId: undefined}}], ['no list', {...good, accounts: {}}], ['nothing in a list', {...good, transactions: [null]}],
+    ['a text for an amount', {...good, accounts: [{...good.accounts[0], balance: '1'}]}], ['no day', {...good, transactions: [{...good.transactions[0], occurredOn: 'soon'}]}], ['no lines', {...good, transactions: [{...good.transactions[0], entries: undefined}]}], ['no time', {...good, answeredAt: 'x'}], ['a text', 'x'], ['a number', 1], ['nothing', null],
+  ];
+  for (const [why, copy] of wrong) assert.equal(usableCopy(holding(copy), 'alex', NOW), null, why);
+});
+test('a setting that was changed last counts, also when the copy is from before', () => {
+  const form = holding(copied(), {defaultAccountId: null, order: {income: ['i1']}});
+  form.person = {...form.person, defaultCurrency: 'EUR', language: 'th'};
+  const opened = usableCopy(form, 'alex', NOW);
+  assert.deepEqual([opened?.data.user.defaultCurrency, opened?.data.user.language, opened?.data.user.defaultAccountId, opened?.data.order], ['EUR', 'th', null, {expense: ['c1'], income: ['i1']}]);
+});
+test('only the latest copy of the person whose device it is stays, and one that is too old goes without the rest', async () => {
+  const device = memoryDevice(), form = () => device.kept.form, at = () => form()?.copy?.answeredAt;
+  // Without form data the person has been signed out.
+  await keepCopy(device, 'alex', copied());
+  assert.equal(device.kept.form, null);
+  await keepForm(device, 'alex', source);
+  await keepCopy(device, 'alex', copied(ago(60)));
+  await keepCopy(device, 'alex', copied(ago(120)));
+  assert.equal(at(), ago(60).toISOString());
+  await keepCopy(device, 'sam', copied());
+  assert.equal(at(), ago(60).toISOString());
+  await keepCopy(device, 'alex', copied());
+  assert.equal(at(), NOW.toISOString());
+  await dropCopy(device, NOW);
+  assert.equal(at(), NOW.toISOString());
+  const {copy: _, ...rest} = form() as FormRecord;
+  await dropCopy(device, new Date(NOW.getTime() + (DAY + 1) * 1_000));
+  assert.deepEqual(device.kept.form, rest);
+  // Nor does one stay that nobody can read.
+  device.kept.form = {...rest, copy: 'broken' as unknown as Copy};
+  await dropCopy(device, NOW);
+  assert.deepEqual(device.kept.form, rest);
+  // It is the person's own, and goes with everything else of theirs.
+  await keepCopy(device, 'alex', copied());
+  await keepForm(device, 'sam', source);
+  assert.equal(at(), undefined);
+  await keepCopy(device, 'sam', copied());
+  await forgetPerson(device, 'sam', []);
+  assert.equal(device.kept.form, null);
+});
+test('the version before the copy reads what is kept, writes it without the copy, and sends what waits', async () => {
+  const device = memoryDevice();
+  await keepForm(device, 'alex', source);
+  await keepCopy(device, 'alex', copied());
+  await keepEntry(device, 'alex', typed('a'), 'waiting');
+  /** Its record, field by field, as that version writes it. */
+  const before = (was: FormRecord): FormRecord => {const {uid, schema, savedAt, person, accounts, categories, currencies, rates, pairs, defaultAccountId, merchants, order, incomeCategories} = was; return {uid, schema, savedAt, person, accounts, categories, currencies, rates, pairs, defaultAccountId, ...(merchants && {merchants}), ...(order && {order}), incomeCategories}};
+  await device.change(({form}) => ({form: form && form.schema === 1 ? before(form) : null, result: undefined}));
+  assert.deepEqual([device.kept.form && 'copy' in device.kept.form, device.kept.form?.accounts.length], [false, 1]);
+  assert.equal((await send(device)).sent.length, 1);
+  assert.equal(usableCopy(device.kept.form, 'alex', NOW), null);
+});
+
 const pair = (from: string, to: string, occurredOn: string, more: Partial<Pair> = {}): Pair => ({from, to, fromAmount: 1_000, toAmount: 23_000, occurredOn, ...more});
 test('form data is replaced by each load, but keeps the pairs, and the rates when they could not be loaded', async () => {
   const device = memoryDevice();
@@ -180,6 +283,10 @@ test('form data is replaced by each load, but keeps the pairs, and the rates whe
   await keepForm(device, 'alex', {...source, accounts: [], rates: null});
   const form = await readForm(device);
   assert.deepEqual([form?.accounts, form?.rates.length, form?.pairs], [[], 2, [pair('JPY', 'THB', '2026-12-20')]]);
+  // Nor does the copy of the figures go: it is written less often.
+  await keepCopy(device, 'alex', copied());
+  await keepForm(device, 'alex', source);
+  assert.deepEqual(device.kept.form?.copy, copied());
   // Another person's form data takes nothing over, and there is one at a time.
   await keepForm(device, 'sam', {...source, rates: null});
   assert.deepEqual([device.kept.form?.uid, device.kept.form?.rates, device.kept.form?.pairs], ['sam', [], []]);
@@ -187,6 +294,19 @@ test('form data is replaced by each load, but keeps the pairs, and the rates whe
   assert.ok(device.kept.form);
   await removeForm(device, 'alex');
   assert.equal(device.kept.form, null);
+});
+test('the form data goes, and the copy with it, although the device fails once', async () => {
+  const device = memoryDevice(), change = device.change;
+  let fails = 1, asked = 0;
+  await keepForm(device, 'alex', {...source, rates: null});
+  device.change = async decide => {asked++; if (fails-- > 0) throw new Error('No'); return change(decide)};
+  await removeForm(device);
+  assert.deepEqual([device.kept.form, asked], [null, 2]);
+  // Not for ever: the next start tries again.
+  await keepForm(device, 'alex', {...source, rates: null});
+  fails = 9; asked = 0;
+  await assert.rejects(removeForm(device), /No/);
+  assert.equal(asked, 2);
 });
 test('at most twenty pairs are kept, the last ones asked about, each with its latest exchange', () => {
   let pairs: Pair[] = [];
