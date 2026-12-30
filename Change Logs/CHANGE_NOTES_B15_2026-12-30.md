@@ -58,6 +58,8 @@ Subtotal of each day: `npm run check` 194 unit tests; on the computer the six fi
 
 Solid label for the subtotal (owner, 30 December 2026, chosen from a mock-up of three; before, it was a green or red text like the amounts): green or red, grey for 0. `npm run check` 194 unit tests; what depends on the screen, on all four, 146 passed. GitHub run [52731677536](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52731677536) on `4687671` failed: an amount in the billions in large text at 320 px made the label wider than the screen; its text is now smaller there. GitHub run [52734214317](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52734214317) on `dc884f5` passed at the first try in 11:31 (194 unit, 182 database, 937 browser tests, 66 skipped). On DEV since 30 December 2026: Hosting version `dec89ad751b6ee5b`, build `1e68b755ad184212305fffe3`; it replaced `87564b9f1cc93d5f`. The same checks after the release were fine.
 
+New versions on opening (owner, 30 December 2026: follow the loan app): the app asks for a newer build before it shows anything, shows "Updating" and opens in the new build; it waits at most 1 second for the answer and 10 for the build. While it is open it asks every minute instead of every 15. Measured on the build machine with a copy on the device: about 0.1 s until the figures plus the time of the answer (0.15 to 0.45 s from DEV); 1.4 s without an answer; 2.1 s with a new build. `npm run check` 194 unit tests; opening, offline, sign-in and updates on all four screens 221 passed. GitHub run and release: to be filled in.
+
 ## Limits
 
 - "Today" and "Yesterday" go by midnight, as in Transactions, while the day of the work changes at 12 noon (B9). So work entered before noon stands under Yesterday once it is paid.
@@ -74,4 +76,4 @@ Solid label for the subtotal (owner, 30 December 2026, chosen from a mock-up of 
 
 ## Remaining work
 
-- None.
+- The release of new versions on opening.

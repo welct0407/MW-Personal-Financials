@@ -1,6 +1,6 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
-import {App} from './App.tsx';
+import {App, Updating} from './App.tsx';
 import {keepUpToDate} from './update.ts';
 import './tokens.css';
 import './style.css';
@@ -13,5 +13,6 @@ probe.remove();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing root element');
-keepUpToDate();
-createRoot(root).render(<StrictMode><App/></StrictMode>);
+const screen = createRoot(root);
+await keepUpToDate(() => screen.render(<StrictMode><Updating/></StrictMode>));
+screen.render(<StrictMode><App/></StrictMode>);

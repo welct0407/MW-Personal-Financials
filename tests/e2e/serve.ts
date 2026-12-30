@@ -1,6 +1,7 @@
 // Serves a build as Firebase Hosting does, with the headers and the security policy that are published:
 //   node tests/e2e/serve.ts <mode> <address>
 // A browser with the cookie "next-build" gets the worker of another build, which is called what the cookie says.
+// The worker of a build called slow… takes its time.
 import {preview} from 'vite';
 import {hostingConfig} from '../../scripts/publish-hosting.mjs';
 import {API_ORIGIN} from './addresses.ts';
@@ -17,6 +18,7 @@ await preview({mode, preview: {host: '127.0.0.1', port: Number(new URL(address).
     const build = request.url === '/sw.js' && request.headers.cookie?.match(/next-build=(\w+)/)?.[1];
     if (!build) return next();
     const worker = await (await fetch(`${address}/sw.js`)).text();
+    if (build.startsWith('slow')) await new Promise(resolve => {setTimeout(resolve, 3_000)});
     response.setHeader('Content-Type', 'text/javascript');
     response.end(worker.replace(/VERSION = '\w+'/, `VERSION = '${build}'`));
   });

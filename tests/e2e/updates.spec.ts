@@ -6,7 +6,7 @@ import {copied} from './copy.ts';
 import {begin, done, open, openWallet, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, expect, type Person, test} from './people.ts';
 import {seed} from './seed.ts';
-import {builds, hide, loads, lookFor, publish, ready} from './updates.ts';
+import {builds, hide, loads, lookFor, publish, ready, sights} from './updates.ts';
 import {today} from './wire.ts';
 import {begun, day, unpaid} from './work.ts';
 
@@ -83,8 +83,62 @@ test('it is also looked for while the app stays open', async ({browserName, page
   await start(page, person);
   const seen = loads(page);
   await publish(context, page, 'next');
-  await page.clock.fastForward(15 * 60_000 + 1_000);
+  await page.clock.fastForward(61_000);
   await comes(page, seen);
+});
+
+test('opened when there is a new version, the app comes up in it and never shows the one before', async ({browserName, page, context, person}) => {
+  test.skip(browserName !== 'chromium', COOKIE);
+  await start(page, person);
+  await copied(page);
+  await publish(context, page, 'next');
+  const opened = await context.newPage(), seen = await sights(opened, 'Noodles');
+  await page.close();
+  await opened.goto('/#transactions');
+  await expect.poll(() => seen).toEqual(['load', 'updating', 'load', 'Noodles']);
+  await expect(opened).toHaveURL(/#transactions$/);
+  expect((await builds(opened)).at(-1)).toBe('next');
+  // Opened once more there is nothing new, and nothing is said.
+  await opened.reload();
+  await expect.poll(() => seen.slice(4)).toEqual(['load', 'Noodles']);
+});
+
+test('opening does not wait long: not for an answer, not for a build that is not there, and not for a slow one', async ({browserName, page, context, person}) => {
+  test.skip(browserName !== 'chromium', COOKIE);
+  await start(page, person);
+  await copied(page);
+  const again = async () => {
+    const opened = await context.newPage();
+    await opened.clock.install();
+    return {opened, seen: await sights(opened, 'Noodles')};
+  };
+  const silent = await again();
+  await silent.opened.route('**/build-version.json', () => {/* No answer. */});
+  const asked = silent.opened.waitForRequest('**/build-version.json');
+  await silent.opened.goto('/#transactions');
+  await asked;
+  await silent.opened.clock.fastForward(1_100);
+  await expect.poll(() => silent.seen).toEqual(['load', 'Noodles']);
+  await silent.opened.close();
+
+  const missing = await again();
+  await missing.opened.route('**/build-version.json', route => route.fulfill({json: {build: 'elsewhere'}}));
+  await missing.opened.goto('/#transactions');
+  await expect.poll(() => missing.seen.filter(what => what !== 'updating')).toEqual(['load', 'Noodles']);
+  await missing.opened.close();
+
+  await publish(context, page, 'slow');
+  await page.close();
+  const {opened, seen} = await again();
+  await opened.goto('/#transactions');
+  await expect.poll(() => seen).toEqual(['load', 'updating']);
+  await opened.clock.fastForward(10_100);
+  await expect.poll(() => seen).toEqual(['load', 'updating', 'Noodles']);
+  // It comes after all, like any other that is found while the app is open.
+  await ready(opened, 'slow');
+  await expect.poll(async () => {await opened.clock.fastForward(1_100).catch(() => {}); return seen.filter(what => what === 'load').length}).toBe(2);
+  await expect.poll(() => seen.at(-1)).toBe('Noodles');
+  expect((await builds(opened)).at(-1)).toBe('slow');
 });
 
 test('a form with something in it is not taken away, and it comes after that', async ({browserName, page, context, person}) => {
@@ -203,14 +257,18 @@ test('of two tabs the idle one takes it, and the one with a form keeps it, saves
 test.describe('signed out', () => {
   test.use({baseURL: DEV_APP});
   const first = async (page: Page) => {await page.clock.install(); await page.goto('/'); await controlled(page); return loads(page)};
-  test('it comes there, too, once, in every engine', async ({page}) => {
-    let published = false;
+  test('it comes there, too, once, in every engine, and at once when the app is opened', async ({page, context}) => {
+    let published = '';
     const server = await preview({mode: 'dev', logLevel: 'silent', preview: {host: '127.0.0.1', port: 0}, plugins: [{name: 'next-build', configurePreviewServer({middlewares}) {
       middlewares.use(async (request, response, next) => {
+        if (published && request.url === '/build-version.json') {
+          response.setHeader('Content-Type', 'application/json');
+          return response.end(JSON.stringify({build: published}));
+        }
         if (!published || request.url !== '/sw.js') return next();
         const worker = await (await fetch(`${base}/sw.js?current`)).text();
         response.setHeader('Content-Type', 'text/javascript');
-        response.end(worker.replace(/VERSION = '\w+'/, "VERSION = 'next'"));
+        response.end(worker.replace(/VERSION = '\w+'/, `VERSION = '${published}'`));
       });
     }}]});
     const base = `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`;
@@ -219,10 +277,16 @@ test.describe('signed out', () => {
       await page.goto(base);
       await controlled(page);
       const seen = loads(page);
-      published = true;
+      published = 'next';
       await lookFor(page);
       await comes(page, seen);
       await expect(title(page)).toHaveText('Sign-In Is Not Set Up');
+      published = 'third';
+      const opened = await context.newPage(), sight = await sights(opened, 'Sign-In Is Not Set Up');
+      await page.close();
+      await opened.goto(base);
+      await expect.poll(() => sight).toEqual(['load', 'updating', 'load', 'Sign-In Is Not Set Up']);
+      expect((await builds(opened)).at(-1)).toBe('third');
     } finally { await server.close(); }
   });
   test('the browser goes on saying that a build waits, and nothing may be stored: still only once', async ({browserName, page, context}) => {

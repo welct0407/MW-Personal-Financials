@@ -1,10 +1,13 @@
-import {cameBack, isFree, touched} from './holds.ts';
+import {cameBack, hold, isFree, touched} from './holds.ts';
 
-/* New versions apply by themselves: the new worker takes over, and the page is loaded again, as soon as nothing holds it
-   up (holds.ts). Until then the old version goes on working, in every tab that has it. */
+/* New versions apply by themselves: the new worker takes over, and the page is loaded again. When the app is opened that is
+   done before anything is shown, as in the loan app. While it is open it is done as soon as nothing holds it up (holds.ts).
+   Until then the old version goes on working, in every tab that has it. */
 
-/** Coming back asks for a new version at most this often. While the app is on the screen it is asked for by itself. */
-const ASK_AGAIN_MS = 60_000, ASK_MS = 15 * 60_000, TRY_MS = 1_000, ANSWER_MS = 2_000;
+/** While the app is on the screen a new version is asked for every minute. Coming back asks too, but not right after that. */
+const ASK_MS = 60_000, ASK_AGAIN_MS = 50_000, TRY_MS = 1_000, ANSWER_MS = 2_000;
+/** How long opening waits to hear whether there is a new version, and then for the new version itself. After that the one on the device opens. */
+const HEAR_MS = 1_000, FETCH_MS = 10_000;
 
 /** The build that a worker belongs to. An older one does not know the question. */
 const buildOf = (worker: ServiceWorker) => new Promise<string>(resolve => {
@@ -21,14 +24,28 @@ const buildOf = (worker: ServiceWorker) => new Promise<string>(resolve => {
  */
 const written = (): string[] => {const {builds} = history.state ?? {}; return Array.isArray(builds) ? builds : []};
 const applied = written();
-function loadAgain(build: string) {
+function loadAgain(build: string): boolean {
   applied.push(build);
-  try { history.replaceState({builds: applied}, ''); } catch { return; }
-  if (written().includes(build)) location.reload();
+  try { history.replaceState({builds: applied}, ''); } catch { return false; }
+  if (!written().includes(build)) return false;
+  location.reload();
+  return true;
 }
+const within = <T>(ms: number, work: Promise<T>) => Promise.race([work, new Promise<never>((_, reject) => {setTimeout(() => reject(new Error('Too late')), ms)})]);
+async function newestBuild(): Promise<string> {
+  const answer = await fetch('/build-version.json', {cache: 'no-store', credentials: 'omit'}), {build} = await answer.json();
+  if (!answer.ok || typeof build !== 'string') throw new Error('No build');
+  return build;
+}
+/** Resolves once `look` is true, looking again at every `event`. */
+const until = (target: EventTarget, event: string, look: () => boolean) => new Promise<void>(resolve => {
+  const check = () => {if (look()) {target.removeEventListener(event, check); resolve()}};
+  target.addEventListener(event, check);
+  check();
+});
 
-/** Called once. It also hears every touch, without which an iPhone does not show that a button is pressed (:active). */
-export function keepUpToDate() {
+/** Called once. What it returns resolves when the app may be shown; before that, `updating` is called if there is a new version. It also hears every touch, without which an iPhone does not show that a button is pressed (:active). */
+export async function keepUpToDate(updating: () => void): Promise<void> {
   const finger = ({touches}: TouchEvent) => touched(touches.length);
   for (const name of ['touchstart', 'touchend', 'touchcancel'] as const) addEventListener(name, finger, {capture: true, passive: true});
   for (const name of ['pointerdown', 'pointerup', 'click', 'keydown', 'input', 'wheel'] as const) addEventListener(name, () => touched(), {capture: true, passive: true});
@@ -77,7 +94,8 @@ export function keepUpToDate() {
     ask();
     soon();
   });
-  workers.register('/sw.js', {updateViaCache: 'none'}).then(value => {
+  const registered = workers.register('/sw.js', {updateViaCache: 'none'});
+  registered.then(value => {
     registration = value;
     askedAt = Date.now(); // Opening the page has just made the browser ask.
     const watch = () => value.installing?.addEventListener('statechange', soon);
@@ -86,4 +104,37 @@ export function keepUpToDate() {
     soon();
     watch();
   }).catch(() => {/* The app still works online without the worker. */});
+
+  // Without a worker in charge the page has just come from the network, so it is the newest.
+  const running = workers.controller;
+  if (!running || !navigator.onLine) return;
+  /** The new version has taken over and the page is being loaded again. */
+  const bring = async (build: string): Promise<boolean> => {
+    const value = await registered;
+    await value.update();
+    const coming = value.installing;
+    if (coming) await until(coming, 'statechange', () => coming.state !== 'installing');
+    const next = value.waiting;
+    if (next) {
+      if (await buildOf(next) !== build || late) return false;
+      told.add(next);
+      next.postMessage({type: 'ACTIVATE_UPDATE'});
+    }
+    // Not there yet. Otherwise another tab has let it take over just now.
+    else if (value.active === running) return false;
+    await until(workers, 'controllerchange', () => workers.controller !== running);
+    return !late && workers.controller !== null && await buildOf(workers.controller) === build && !late && loadAgain(build);
+  };
+  const release = hold();
+  let late = false;
+  try {
+    const [newest, mine] = await within(HEAR_MS, Promise.all([newestBuild(), buildOf(running)]));
+    if (newest === mine || applied.includes(newest)) return;
+    updating();
+    // Nothing is shown any more by this page: the new one comes.
+    if (await within(FETCH_MS, bring(newest))) await new Promise(() => {});
+  } catch {/* What is on the device opens, and the new version comes later. */} finally {
+    late = true;
+    release();
+  }
 }

@@ -164,9 +164,16 @@ function signInProblem(code: string, t: ReturnType<typeof useLanguage>['t']): st
   if (code === 'auth/network-request-failed') return t('There is no connection. Connect to the internet, then try again.', 'ไม่มีการเชื่อมต่อ เชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง');
   return t(`Sign-in did not finish. Try again. (${code})`, `ลงชื่อเข้าใช้ไม่สำเร็จ ลองอีกครั้ง (${code})`);
 }
+function Busy({children}: {children: ReactNode}) {
+  return <Gate title={__APP_NAME__}><p className="connecting" role="status"><span className="spinner" aria-hidden="true"/>{children}</p></Gate>;
+}
 function Connecting() {
   const {t} = useLanguage();
-  return <Gate title={__APP_NAME__}><p className="connecting" role="status"><span className="spinner" aria-hidden="true"/>{t('Connecting', 'กำลังเชื่อมต่อ')}</p></Gate>;
+  return <Busy>{t('Connecting', 'กำลังเชื่อมต่อ')}</Busy>;
+}
+/** In place of the app, while a new version is on its way. */
+export function Updating() {
+  return <LanguageContext value={deviceLanguage}><Busy>{deviceLanguage === 'th' ? 'กำลังอัปเดต' : 'Updating'}</Busy></LanguageContext>;
 }
 function Outage({retry}: {retry: () => void}) {
   const {t} = useLanguage();
