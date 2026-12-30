@@ -170,6 +170,22 @@ resource "google_cloud_run_v2_service" "api" {
   depends_on = [google_project_iam_member.api_database, google_project_iam_member.api_sign_in]
 }
 
+# Cloud Run stops a copy that nobody calls for about 15 minutes, and the next launch then waits seconds for a new one.
+resource "google_cloud_scheduler_job" "keep_awake" {
+  count            = var.api_image == null ? 0 : 1
+  name             = "mw-pf-api-${var.environment}-keep-awake"
+  description      = "Keeps the ${local.app_name} API running: a call of /health, without data"
+  region           = local.region
+  schedule         = "*/2 * * * *"
+  time_zone        = "Asia/Bangkok"
+  attempt_deadline = "30s"
+  retry_config { retry_count = 0 }
+  http_target {
+    http_method = "GET"
+    uri         = "https://${google_cloud_run_v2_service.api[0].name}-737787224638.${local.region}.run.app/health"
+  }
+}
+
 data "google_firebase_web_app_config" "web" {
   provider   = google-beta
   web_app_id = google_firebase_web_app.web.app_id

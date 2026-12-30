@@ -10,7 +10,7 @@ import {pathToFileURL} from 'node:url';
 
 const WITHOUT_BROWSER = [
   /^[^/]+\.md$/, /^(Change Logs|docs)\/.+\.md$/, /^(database|infrastructure)\/README\.md$/, // notes
-  /^infrastructure\/(app|shared)\/[^/]+\.(tf|tfvars|hcl)$/, /^cloudbuild\.yaml$/, // settings of the online services
+  /^infrastructure\/(app|dns|shared)\/[^/]+\.(tf|tfvars|hcl)$/, /^cloudbuild\.yaml$/, // settings of the online services
   /^services\/lib\/loan-address\.ts$/, // an address that is only used online
   /^tests\/(unit|db)\/[^/]+\.test\.ts$/, /^scripts\/live-database(\.test)?\.sh$/, // these run in the other jobs
 ];

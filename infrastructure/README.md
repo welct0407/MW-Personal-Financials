@@ -5,7 +5,8 @@
 | Root | State prefix | Owns |
 | --- | --- | --- |
 | `shared/` | `shared` | State bucket, API image repository, image builder (login, source bucket, 3 rights), role that reads sign-in status: 8 resources |
-| `app/` | `dev` (later `prod`) | Web app, Hosting site, address, API login (3 rights), database login, API service: 9 resources |
+| `app/` | `dev` (later `prod`) | Web app, Hosting site, address, API login (3 rights), database login, API service, timer that keeps the API running: 10 resources |
+| `dns/` | `dns` | The two records of `dev-wallet.mw-credit.com` in the zone `mw-credit.com`; nothing else of the zone |
 
 The database is made by [`scripts/live-database.sh`](../scripts/live-database.sh), because Terraform would create it open to every login of the shared server. No secret is needed: the API signs in to the database with its own Google identity. No bucket for files: version one stores none.
 
@@ -17,7 +18,7 @@ From B7 the API makes one outgoing call: `https://api.frankfurter.dev/v2/provide
 
 From B10 a second page of the same service can be read for one person (cash position, with the same token and limits), only when `loan_cash_person` (a wallet user id) is also set in `app/dev.tfvars`; it is off by default, accepted only in `dev` and only together with `loan_read_origin`, and switched on for DEV since B10. Remove it from `dev.tfvars` and apply to switch it off; `loan-cash-person.tftest.hcl` in `app/` is run by `terraform test`. From B8 the API can make a second outgoing call, only in DEV and only when `loan_read_origin` is set in `app/dev.tfvars`: one GET to the loan app's DEV command service (`mw-credit-app-command-dev`; the reading service does not have the partner list), with the signed-in person's own token, to read that person's unsettled loan profit (owner decision, 28 December 2026; see [AGENTS.md](../AGENTS.md)). It is off by default. The variable accepts only that one DEV address and only with `environment = "dev"`; the API refuses to start with any other value, and in `prod` with any value. No IAM change is needed, because the call goes with the person's token, not the service's. To switch it off, remove `loan_read_origin` from `dev.tfvars` and apply: the plan changes the API service only. `terraform test` in `app/` (file `loan-read-origin.tftest.hcl`, invented providers, no credentials) checks that the setting is passed on only when set and that other values are refused.
 
-Shared parts stay in MW-Credit-App and are changed there: the server, the DNS zone and the sign-in settings. No step here restarts the server.
+Shared parts stay in MW-Credit-App and are changed there: the server, the DNS zone with every other record, and the sign-in settings. The sign-in has one list of addresses for both apps, so it can only have one owner. No step here restarts the server.
 
 ## First set-up, in order
 
@@ -31,7 +32,7 @@ export GOOGLE_OAUTH_ACCESS_TOKEN=$(gcloud auth print-access-token)   # lasts one
 2. **App root without the API.** In `app/`: `terraform init -backend-config=prefix=dev`, then plan with `-var-file=dev.tfvars` (8 to add) and apply.
 3. **Database.** Open the Credit App's tunnel (`scripts/database/cloud-db-tunnel.sh` there). Give the `postgres` password from its Secret Manager entry in `DB_ADMIN_PASSWORD`, and `gcloud sql generate-login-token` in `DB_MIGRATOR_PASSWORD`, without printing them. Then, with `scripts/live-database.sh personal_financials_dev`: `bootstrap`; `migrate <commit> 0 2`; `people <private file>`; `check`. The two sign-in addresses are in the Credit App's PROD capability policy; its DEV policy holds a test account in place of the second person.
 4. **API.** Build the image and deploy it as in the next section (1 to add).
-5. **DNS** (MW-Credit-App, `infrastructure/dev-dns/main.tf`): a CNAME `dev-wallet.mw-credit.com` to `mw-personal-financials-dev-737787224638.web.app`, `proxied = false`, plus the certificate's TXT record `_acme-challenge.dev-wallet`. Its value is in `cert[0].verification[0].dns` of `terraform state show google_firebase_hosting_custom_domain.web`, a minute after the domain is made and refreshed; `dns_records` names the CNAME only.
+5. **DNS** (`dns/`, moved here on 30 December 2026; the key to the zone is the Credit App's secret `mw-credit-app-dev-cloudflare-dns-token`, given to one command as `CLOUDFLARE_API_TOKEN` and never printed or stored): a CNAME `dev-wallet.mw-credit.com` to `mw-personal-financials-dev-737787224638.web.app`, `proxied = false`, plus the certificate's TXT record `_acme-challenge.dev-wallet`. Its value is in `cert[0].verification[0].dns` of `terraform state show google_firebase_hosting_custom_domain.web`, a minute after the domain is made and refreshed; `dns_records` names the CNAME only.
 6. **Sign-in** (MW-Credit-App, `infrastructure/dev/auth-read.tf`): add `dev-wallet.mw-credit.com` and `mw-personal-financials-dev-737787224638.web.app` to the fixed list in `authorized_domains`. Plan with `-target=google_identity_platform_config.dev`. **The plan must show exactly these two additions.** `additional_authorized_domains` has to be given its present two values, or the loan app's PROD addresses are removed and nobody can sign in there.
 7. **Web.** Build and publish as below, then the smoke checks.
 
@@ -65,7 +66,7 @@ IMAGE=asia-southeast1-docker.pkg.dev/clever-oasis-508610-n7/mw-personal-financia
 
 ## Undoing DEV completely
 
-1. Remove the two sign-in addresses and the two DNS records (MW-Credit-App).
+1. Remove the two sign-in addresses (MW-Credit-App) and destroy `dns/`.
 2. In `app/`: set `deletion_protection = false` and apply, then `terraform destroy`. This also ends the API's connections to the database.
 3. As `postgres`, connected to the `postgres` database through the tunnel. The first line is needed because `bootstrap` takes the owner's rights away from the administrator.
    ```sql

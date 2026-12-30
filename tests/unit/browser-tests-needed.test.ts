@@ -8,7 +8,7 @@ import {changedSince, lastPassed, needing} from '../../scripts/browser-tests-nee
 
 test('notes, settings of the online services, the loan address and other tests need no browser', () => {
   assert.deepEqual(needing(['README.md', 'AGENTS.md', 'docs/Solution_Design.md', 'Change Logs/CHANGE_NOTES_X.md', 'infrastructure/README.md', 'infrastructure/app/dev.tfvars',
-    'infrastructure/app/main.tf', 'infrastructure/app/loan-read-origin.tftest.hcl', 'services/lib/loan-address.ts', 'tests/unit/config.test.ts', 'tests/db/api.test.ts', 'scripts/live-database.sh']), []);
+    'infrastructure/app/main.tf', 'infrastructure/dns/main.tf', 'infrastructure/app/loan-read-origin.tftest.hcl', 'services/lib/loan-address.ts', 'tests/unit/config.test.ts', 'tests/db/api.test.ts', 'scripts/live-database.sh']), []);
 });
 test('everything else does, what nobody thought of too', () => {
   const files = ['apps/pwa/src/App.tsx', 'apps/pwa/pwa/licences.txt', 'apps/pwa/README.md', 'index.html', 'vite.config.ts', 'package.json', 'package-lock.json', '.nvmrc', 'services/lib/config.ts', 'services/api/server.ts',
