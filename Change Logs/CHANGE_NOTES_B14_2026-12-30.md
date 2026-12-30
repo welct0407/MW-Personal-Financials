@@ -46,8 +46,8 @@ Request (owner, 30 December 2026): "why Loan app opens immediately? can we have 
 | Real Google build with a made-up remembered person and held answers | Figures before Google's first answer; a renamed key fails the tests |
 | Safety review | No High or Medium. No frame with another person's figures; late writes after a sign-out or a switch of person change nothing; an entry added before the sign-in, over a reload and in two tabs, was saved once; 20 kinds of damaged copy opened without an error. One Low fixed (failed removal), one kept: accounts and list in the copy can be 2 seconds apart |
 | Use and look review | No must; five suggestions taken, among them the one-second wait of "Updating" and the grey net worth |
-| GitHub run | To be filled in |
-| DEV release | To be filled in |
+| GitHub run [52681050186](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52681050186) on `fa1ac63` | Passed at the first try: 185 unit, 182 database and 1,230 browser tests, 66 skipped |
+| DEV release, 30 December 2026, website only | Hosting version `2582bf0ba437f41d`, build `d80d5d05a9f651c11cd631c1`; it replaced `b8856f36aec03741` (B13). New text in the live file, sign-in page and start without a connection fine, loan app addresses 200 |
 
 ## Limits
 
@@ -58,7 +58,7 @@ Request (owner, 30 December 2026): "why Loan app opens immediately? can we have 
 
 ## Recovery
 
-- Website only: publish the earlier website. It ignores `copy` and drops it at its first write. Nothing else changes.
+- Website only: `node scripts/publish-hosting.mjs rollback b8856f36aec03741`. It ignores `copy` and drops it at its first write. Nothing else changes.
 
 ## Open questions
 
@@ -66,4 +66,4 @@ Request (owner, 30 December 2026): "why Loan app opens immediately? can we have 
 
 ## Remaining work
 
-- The release on DEV.
+- None.
