@@ -56,7 +56,7 @@ Under the day of the work, after the green amounts: `npm run check` 193 unit tes
 
 Subtotal of each day: `npm run check` 194 unit tests; on the computer the six files about lists, dates, opening, work, search and Overview 111 passed; on the iPhone and both iPads what depends on the screen 46 passed. GitHub run [52717327450](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52717327450) on `92eef77` passed at the first try in 10:25 (194 unit, 182 database, 937 browser tests, 66 skipped); a run on the commit before it was stopped, because one unit test had to follow what the saved copy keeps. On DEV since 30 December 2026: Hosting version `87564b9f1cc93d5f`, build `1cdafeeba7e6ab23adc2c61c`; it replaced `098485f4f791ce76`. The same checks after the release were fine.
 
-Solid label for the subtotal (owner, 30 December 2026, chosen from a mock-up of three; before, it was a green or red text like the amounts): green or red, grey for 0. `npm run check` 194 unit tests; what depends on the screen, on all four, passed. GitHub run and release: to be filled in.
+Solid label for the subtotal (owner, 30 December 2026, chosen from a mock-up of three; before, it was a green or red text like the amounts): green or red, grey for 0. `npm run check` 194 unit tests; what depends on the screen, on all four, 146 passed. GitHub run [52731677536](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52731677536) on `4687671` failed: an amount in the billions in large text at 320 px made the label wider than the screen; its text is now smaller there. GitHub run and release: to be filled in.
 
 ## Limits
 
