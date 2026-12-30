@@ -161,8 +161,9 @@ resource "google_cloud_run_v2_service" "api" {
       }
       startup_probe {
         http_get { path = "/health" }
-        period_seconds    = 3
-        failure_threshold = 20
+        # A new copy listens after about 1.5 s. Requests wait until this has seen it, so it looks often, for a minute.
+        period_seconds    = 1
+        failure_threshold = 60
       }
     }
   }
