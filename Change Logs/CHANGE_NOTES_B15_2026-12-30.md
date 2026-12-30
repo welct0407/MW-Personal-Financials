@@ -49,7 +49,7 @@ The per-test list is in the batch's working notes, not here.
 
 Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 of which 4 minutes one slow download, iPad upright 12:43, on its side 16:56). After (six machines): 8:47 in total (computer 6:25 and 6:35, iPhone 7:33 and 8:20, iPad upright 8:16, on its side 7:36), 45 machine minutes instead of 62.
 
-Green amounts, after the first release: `npm run check` 193 unit tests, and work and work-together on all four screens 161 passed, 3 skipped. GitHub run and release: to be filled in.
+Green amounts, after the first release: `npm run check` 193 unit tests, and work and work-together on all four screens 161 passed, 3 skipped. GitHub run [52695910486](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52695910486) on `ab4795f` passed at the first try in 10:34 (193 unit, 182 database, 933 browser tests, 66 skipped). On DEV since 30 December 2026: Hosting version `2bebfac0fe12455d`, build `cea18f9ac0e909152c3c8717`; it replaced `2ef8c270d32ae7b1`. The same checks after the release were fine.
 
 ## Limits
 
@@ -59,7 +59,7 @@ Green amounts, after the first release: `npm run check` 193 unit tests, and work
 
 ## Recovery
 
-- Income page: `node scripts/publish-hosting.mjs rollback 2582bf0ba437f41d`. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
+- Income page: `node scripts/publish-hosting.mjs rollback 2582bf0ba437f41d` (B14), or `2ef8c270d32ae7b1` for B15 without the green amounts. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
 
 ## Open questions
 
@@ -67,4 +67,4 @@ Green amounts, after the first release: `npm run check` 193 unit tests, and work
 
 ## Remaining work
 
-- The release of the green amounts.
+- None.
