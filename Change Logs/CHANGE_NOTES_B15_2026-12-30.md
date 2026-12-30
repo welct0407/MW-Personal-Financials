@@ -54,7 +54,7 @@ Green amounts, after the first release: `npm run check` 193 unit tests, and work
 
 Under the day of the work, after the green amounts: `npm run check` 193 unit tests, and work and work-together on all four screens 161 passed, 3 skipped. GitHub run [52702897106](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52702897106) on `627ba2b` passed at the first try in 9:32 (193 unit, 182 database, 933 browser tests, 66 skipped). On DEV since 30 December 2026: Hosting version `098485f4f791ce76`, build `93729987a71aad0fa9924052`; it replaced `2bebfac0fe12455d`. The same checks after the release were fine.
 
-Subtotal of each day: `npm run check` 194 unit tests; on the computer the six files about lists, dates, opening, work, search and Overview 111 passed; on the iPhone and both iPads what depends on the screen 46 passed. GitHub run and release: to be filled in.
+Subtotal of each day: `npm run check` 194 unit tests; on the computer the six files about lists, dates, opening, work, search and Overview 111 passed; on the iPhone and both iPads what depends on the screen 46 passed. GitHub run [52717327450](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52717327450) on `92eef77` passed at the first try in 10:25 (194 unit, 182 database, 937 browser tests, 66 skipped); a run on the commit before it was stopped, because one unit test had to follow what the saved copy keeps. On DEV since 30 December 2026: Hosting version `87564b9f1cc93d5f`, build `1cdafeeba7e6ab23adc2c61c`; it replaced `098485f4f791ce76`. The same checks after the release were fine.
 
 ## Limits
 
@@ -64,7 +64,7 @@ Subtotal of each day: `npm run check` 194 unit tests; on the computer the six fi
 
 ## Recovery
 
-- Income page: `node scripts/publish-hosting.mjs rollback 2582bf0ba437f41d` (B14), or `2ef8c270d32ae7b1` for B15 without the green amounts, or `2bebfac0fe12455d` for B15 by the day of the payment. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
+- Income page: `node scripts/publish-hosting.mjs rollback 2582bf0ba437f41d` (B14), or `2ef8c270d32ae7b1` for B15 without the green amounts, or `2bebfac0fe12455d` for B15 by the day of the payment, or `098485f4f791ce76` for B15 without the subtotals. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
 
 ## Open questions
 
@@ -72,4 +72,4 @@ Subtotal of each day: `npm run check` 194 unit tests; on the computer the six fi
 
 ## Remaining work
 
-- The release of the subtotals.
+- None.
