@@ -46,3 +46,12 @@ resource "cloudflare_dns_record" "dev_certificate" {
   ttl     = 1
   comment = "MW Wallet DEV certificate, a public value; managed by MW-Personal-Financials Terraform"
 }
+
+resource "cloudflare_dns_record" "prod_certificate" {
+  zone_id = local.zone_id
+  name    = "_acme-challenge.wallet.mw-credit.com"
+  type    = "TXT"
+  content = "2X3YYsYkBcxNrBR4khgmlAJEYURvkm31OjZwuv_vp5s"
+  ttl     = 1
+  comment = "MW Wallet PROD certificate, a public value; managed by MW-Personal-Financials Terraform"
+}
