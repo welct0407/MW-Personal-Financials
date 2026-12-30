@@ -350,7 +350,8 @@ test("another person's accounts and transactions are answered like ones that do 
     assert.deepEqual(said(await runAs(me, 'transaction.create', {...myEntry, transactionId: theirEntry.transactionId})), [400, 'invalid_request', 'transactionId']);
     assert.deepEqual(await state(), before);
     assert.equal((await list(`accountId=${theirAccount}`, me)).transactions.length, 0);
-    for (const path of ['accounts', 'categories', 'session', 'transactions?limit=100', 'transactions?show=deleted', 'transactions?show=estimates']) assert.doesNotMatch(JSON.stringify((await call(`/api/${path}`, {}, me)).body), new RegExp(String(amount)), path);
+    // Ids are left out: they hold every number by chance sooner or later.
+    for (const path of ['accounts', 'categories', 'session', 'transactions?limit=100', 'transactions?show=deleted', 'transactions?show=estimates']) assert.doesNotMatch(JSON.stringify((await call(`/api/${path}`, {}, me)).body).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'id'), new RegExp(String(amount)), path);
   }
 });
 test("whatever the owner does in an account, a super user's lists and answers stay the same outside the view", async () => {

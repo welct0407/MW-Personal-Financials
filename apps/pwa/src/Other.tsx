@@ -97,7 +97,7 @@ function useOtherSession({own, call, person, control, exit, speakIn, ended}: Oth
     return () => {open.current = false; latest.current++; stop()};
   }, []);
 
-  const takeRates = useRef(book.takeRates);
+  const takeRates = useRef(book.takeRates), /** Which were taken in here. One that has gone from the list since was deleted, and does not come back. */ taken = useRef(new Set<string>());
   takeRates.current = book.takeRates;
   const other: Other = {person, control, exit, speakIn, over}, reload = () => all();
   if (!data) return {session: null, other, failures, reload};
@@ -122,7 +122,9 @@ function useOtherSession({own, call, person, control, exit, speakIn, ended}: Oth
   // The rates are everybody's, so one's own session gets them.
   const {find: ownFind} = own, find: Session['find'] = post && ownFind && (async (currencies, on) => {
     const found = await ownFind(currencies, on);
-    await takeRates.current(found);
+    const fresh = found.filter(({rateId}) => !taken.current.has(rateId));
+    for (const {rateId} of fresh) taken.current.add(rateId);
+    if (fresh.length) await takeRates.current(fresh);
     return found;
   });
   // Seen from here the signed-in person is someone else, whose accounts are known already.

@@ -604,7 +604,8 @@ type Row = {rateId: string; currency: string; rateOn: string; currencyAmount: nu
 /** The bank's rates as the server would find them: `day` is the day they were published, and without any it fails. What was found is among all rates from then on. */
 async function bank(page: Page, rates: Record<string, [day: string, amount: number, baht: number]>) {
   const asked: string[] = [], found = new Map<string, Row>(), now = {rates, wait: Promise.resolve() as Promise<unknown>}, headers = {'access-control-allow-origin': '*'};
-  await page.route('**/api/rates', async route => {
+  // The other person's app asks for the same list.
+  await page.route(/\/api\/rates(\?|$)/, async route => {
     const response = await route.fetch(), body = await response.json();
     await route.fulfill({response, json: {...body, rates: [...(body.rates ?? []).filter(({currency}: Row) => currency in now.rates && !found.has(currency)), ...found.values()]}});
   });
@@ -783,6 +784,31 @@ test.describe('rates of the Bank of Thailand', () => {
     await done(page);
     await expect(mine.locator('.rate')).toHaveText('1,000 MYR = 11,300 THB');
     await expect(mine.locator('small')).not.toContainText('Bank of Thailand');
+  });
+
+  test('in the other person’s app one that was deleted after it came is not asked for without end', {tag: '@desktop-iphone'}, async ({page}, {repeatEachIndex, project}) => {
+    const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
+    // Rates are everybody's, so each browser has a day of its own.
+    const day = new Date(Date.UTC(2003, project.name.startsWith('desktop') ? 6 : 9, 1 + repeatEachIndex)).toISOString().slice(0, 10), mine = page.getByRole('listitem').filter({hasText: shortDay(day)});
+    await seed(sam, async at => {await at.account('Bank')});
+    await open(page, alex, 'more', [sam], ['MYR']);
+    await openWallet(page, sam, true);
+    const type = async () => {await goTo(page, 'Transactions'); await spend(page, 'MYR', '100', 'Bank'); await sheet(page).getByLabel('Date').fill(day)};
+    await type();
+    await expect(sheet(page).getByLabel('Charged to Bank')).toHaveValue('1,124');
+    await press(page, 'Cancel');
+    await tap(page.getByRole('button', {name: 'Discard Changes'}));
+    await goTo(page, 'Settings');
+    await page.getByRole('link', {name: 'Exchange Rates'}).click();
+    await mine.getByRole('button').click();
+    await press(page, 'Delete Rate');
+    await done(page);
+    let asked = 0;
+    page.on('request', request => {if (/\/api\/rates(\?|$)/.test(request.url())) asked++});
+    await type();
+    await page.waitForTimeout(1_500);
+    expect(asked).toBeLessThan(4);
+    await expect(sheet(page)).not.toContainText(`from ${shortDay(day)}`);
   });
 
   test('in the other person’s app only the form asks, and only with full control', {tag: '@desktop-iphone'}, async ({page}) => {
