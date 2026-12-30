@@ -6,6 +6,7 @@ import {signedInUser, type User} from '../../services/api/people.ts';
 import {createDatabase} from '../../services/lib/database.ts';
 import {account, startApi} from './api-server.ts';
 import {apiSettings, ownerRole} from './connections.ts';
+import {address, jpegHead, LOGO, png} from './pictures.ts';
 
 // Sam is the super user, which changes nothing in what Sam may write.
 const alex = 'alex@example.test', sam = 'sam@example.test';
@@ -63,7 +64,7 @@ test('an account is added, changed, archived and restored, with its history', as
   assert.equal(added.status, 200);
   assert.equal(added.body.replayed, false);
   const {createdAt, updatedAt, ...rest} = added.body.record;
-  assert.deepEqual(rest, {accountId: data.accountId, name: 'Main bank', accountType: 'bank', ownerUserId: alexId, currency: 'THB', archivedAt: null, version: 1});
+  assert.deepEqual(rest, {accountId: data.accountId, name: 'Main bank', accountType: 'bank', ownerUserId: alexId, currency: 'THB', logo: '', archivedAt: null, version: 1});
   assert.ok(createdAt && updatedAt);
   const changed = await run('account.update', {accountId: data.accountId, name: 'New bank', accountType: 'card'}, 1);
   assert.deepEqual([changed.body.record.name, changed.body.record.accountType, changed.body.record.version], ['New bank', 'card', 2]);
@@ -119,6 +120,33 @@ test("a super user keeps the details of other people's accounts, and everybody e
     assert.deepEqual(said, {code: 'not_found'}, operation);
   }
   assert.equal(await count("accounts WHERE account_id = $1 AND version = 1 AND name = 'Sam only'", [sams.accountId]), 1);
+});
+test('an account has a logo of its own, which stays until it is changed or taken away', async () => {
+  const data = account('With a logo', {logo: LOGO}), {accountId} = data, name = {accountId, name: 'With a logo', accountType: 'bank'}, second = address(jpegHead(144), 'jpeg');
+  const own = async () => (await call('/api/accounts')).body.accounts.find(item => item.accountId === accountId)?.logo;
+  assert.equal((await run('account.create', data)).body.record.logo, LOGO);
+  assert.equal(await own(), LOGO);
+  // The website of 1.0.0 sends none, and so does anyone who changes only the name.
+  assert.equal((await run('account.update', {...name, name: 'With the same logo'}, 1)).body.record.logo, LOGO);
+  assert.equal((await run('account.update', {...name, logo: second}, 2)).body.record.logo, second);
+  // Someone else was first: what is there now comes with its logo.
+  const late = await run('account.update', {...name, logo: LOGO}, 2);
+  assert.deepEqual([late.status, late.body.current.logo], [409, second]);
+  for (const [operation, version] of [['account.archive', 3], ['account.restore', 4]] as const) assert.equal((await run(operation, {accountId}, version)).body.record.logo, second);
+  assert.equal((await run('account.update', {...name, logo: ''}, 5)).body.record.logo, '');
+  assert.equal(await own(), '');
+  assert.equal(await count("audit_log WHERE record_id = $1 AND after->>'logo' = $2 AND before->>'logo' = $3 AND user_id = $4", [accountId, second, LOGO, alexId]), 1);
+
+  // A super user changes it as they change the name; for anyone else the account is not there.
+  assert.equal((await runAs(sam, 'account.update', {...name, logo: LOGO}, 6)).status, 200);
+  assert.equal(await own(), LOGO);
+  assert.equal((await call(`/api/accounts?as=${alexId}`, {}, sam)).body.accounts.find(item => item.accountId === accountId)?.logo, LOGO);
+  const listed = (await call(`/api/other-accounts?userId=${alexId}`, {}, sam)).body.accounts.find(item => item.accountId === accountId);
+  assert.ok(listed && !('logo' in listed));
+  const sams = account('Sam with a logo', {logo: LOGO});
+  await runAs(sam, 'account.create', sams);
+  assert.deepEqual((({status, body}) => [status, body.code])(await run('account.update', {accountId: sams.accountId, name: 'Mine', accountType: 'bank', logo: ''}, 1)), [404, 'not_found']);
+  assert.equal(await count('accounts WHERE account_id = $1 AND version = 1 AND logo = $2', [sams.accountId, LOGO]), 1);
 });
 test('an account belongs to the person it was added for, for good, and each person has their own names', async () => {
   const forAlex = account('Pocket', {accountType: 'cash', ownerUserId: alexId}), added = await runAs(sam, 'account.create', forAlex);
@@ -300,6 +328,8 @@ test('badly formed requests are refused with the field', async () => {
     ['account.create', {...good, createdBy: alexId}, 'data'], ['account.create', {...good, accountId: 'x'}, 'accountId'],
     ['account.create', {...good, version: 9}, 'data'], ['account.create', [], 'data'], ['account.create', good, 'expectedVersion', 1],
     ['account.update', {...id, name: 'A', accountType: 'bank', currency: 'USD'}, 'data', 1],
+    ...[address(png(32, 31)), address(png(8)), address(png(600)), address(png(16), 'jpeg'), address(Buffer.concat([png(16), Buffer.alloc(12_300)])), `data:image/svg+xml;base64,${btoa('<svg/>')}`, 'https://example.test/logo.png', `${LOGO} `, `${LOGO}=`, null, 5]
+      .flatMap((logo): [string, unknown, string, unknown?][] => [['account.create', {...good, logo}, 'logo'], ['account.update', {...id, name: 'A', accountType: 'bank', logo}, 'logo', 1]]),
     ['account.archive', id, 'expectedVersion'], ['account.archive', id, 'expectedVersion', '1'], ['account.archive', id, 'expectedVersion', 0],
     ['category.create', {categoryId: randomUUID(), kind: 'expense'}, 'nameEn'], ['category.update', {categoryId: randomUUID(), nameEn: 'Only one'}, 'nameTh', 1],
     ['settings.update', {}, 'data', 1], ['settings.update', {defaultCurrency: 'XXX'}, 'defaultCurrency', (await call('/api/session')).body.user.version], ['toString', {}, 'operation'], ['constructor', {}, 'operation'],
@@ -324,6 +354,6 @@ test('the body must be JSON of at most 32 KiB, and other routes do not exist', a
 });
 test('the log has no emails, names or payloads', () => {
   assert.ok(logged.length > 50);
-  assert.doesNotMatch(logged.join('\n'), /example\.test|Alex|Sam|Once only|Taken|Pets|synthetic:/);
+  assert.doesNotMatch(logged.join('\n'), /example\.test|Alex|Sam|Once only|Taken|Pets|synthetic:|data:|base64|iVBOR/);
   assert.doesNotMatch(logged.join('\n'), /internal_error|service_unavailable/);
 });

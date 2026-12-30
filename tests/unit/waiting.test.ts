@@ -177,7 +177,7 @@ const NOW = new Date(2026, 11, 24, 12), ago = (seconds: number) => new Date(NOW.
 const loaded = {
   user: {userId: 'u1', displayName: 'Pat', email: 'SECRET@example.test', defaultCurrency: 'JPY', defaultAccountId: 'a1', language: 'en', isSuper: true, version: 3, token: 'SECRET'}, people: [{userId: 'u2', displayName: 'Sam', canView: true, email: 'SECRET'}], viewers: [{displayName: 'SECRET'}],
   currencies: [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย', rate: 'SECRET'}],
-  accounts: [{accountId: 'a1', name: 'Card', accountType: 'card', ownerUserId: 'u1', currency: 'THB', archivedAt: null, version: 2, balance: -4_200, bahtValue: -4_200, rateOn: null, lastUsedAt: '2026-12-24T10:00:00Z', hasOpening: false, extra: 'SECRET'}],
+  accounts: [{accountId: 'a1', name: 'Card', accountType: 'card', ownerUserId: 'u1', currency: 'THB', logo: 'data:image/png;base64,AAAA', archivedAt: null, version: 2, balance: -4_200, bahtValue: -4_200, rateOn: null, lastUsedAt: '2026-12-24T10:00:00Z', hasOpening: false, extra: 'SECRET'}],
   categories: [{categoryId: 'c1', kind: 'expense', nameEn: 'Food', nameTh: null, sortOrder: 1, work: false, icon: 'food', archivedAt: null, version: 1, recentCount: 2, extra: 'SECRET'}], order: {expense: ['c1'], income: [], other: ['SECRET']},
   netWorth: {total: -4_200, rateOn: null, withoutRate: [], loan: 'SECRET'}, loan: {profit: 'SECRET'}, budgets: 'SECRET',
 } as unknown as Data;
@@ -193,7 +193,7 @@ test('the copy has exactly what the first screens show, whatever else is known',
   assert.deepEqual(copy, {
     format: COPY_FORMAT, answeredAt: NOW.toISOString(), user: {userId: 'u1', displayName: 'Pat', defaultCurrency: 'JPY', defaultAccountId: 'a1', language: 'en', isSuper: true, version: 3}, people: [{userId: 'u2', displayName: 'Sam', canView: true}],
     currencies: [{code: 'THB', exponent: 2, nameEn: 'Thai baht', nameTh: 'บาทไทย'}],
-    accounts: [{accountId: 'a1', name: 'Card', accountType: 'card', ownerUserId: 'u1', currency: 'THB', archivedAt: null, version: 2, balance: -4_200, bahtValue: -4_200, rateOn: null, lastUsedAt: '2026-12-24T10:00:00Z', hasOpening: false}],
+    accounts: [{accountId: 'a1', name: 'Card', accountType: 'card', ownerUserId: 'u1', currency: 'THB', logo: 'data:image/png;base64,AAAA', archivedAt: null, version: 2, balance: -4_200, bahtValue: -4_200, rateOn: null, lastUsedAt: '2026-12-24T10:00:00Z', hasOpening: false}],
     categories: [{categoryId: 'c1', kind: 'expense', nameEn: 'Food', nameTh: null, sortOrder: 1, work: false, icon: 'food', archivedAt: null, version: 1, recentCount: 2}], order: {expense: ['c1'], income: []},
     netWorth: {total: -4_200, rateOn: null, withoutRate: []}, month: {month: '2026-12', expenses: [{categoryId: 'c1', amount: 4_200, count: 1}], income: []},
     transactions: [{transactionId: 't1', kind: 'expense', ownerUserId: 'u1', counterpartyUserId: null, occurredOn: '2026-12-24', categoryId: 'c1', originalCurrency: 'THB', originalAmount: 4_200, bahtAmount: 4_200, merchant: 'Tea', version: 1, createdAt: '2026-12-24T10:00:00Z', entries: [{lineNo: 1, accountId: 'a1', amount: -4_200}]}],
@@ -207,6 +207,10 @@ test('the copy is shown for a day, to the person whom the sign-in remembers, and
   // One from before the value in baht was kept is still a copy. What it was worth is not known.
   const {bahtAmount, ...without} = copied().transactions[0], before = {...copied(), transactions: [without]} as unknown as ReturnType<typeof copied>;
   assert.deepEqual([bahtAmount, opened?.transactions[0].bahtAmount, shown(holding(before))?.transactions[0].bahtAmount], [4_200, 4_200, null]);
+  // Nor does one from before the logos lose anything else.
+  const {logo, ...plain} = copied().accounts[0];
+  assert.deepEqual([opened?.data.accounts[0].logo, shown(holding({...copied(), accounts: [plain]}))?.data.accounts], [logo, [plain]]);
+  assert.equal(shown(holding({...copied(), accounts: [{...plain, logo: 5}]})), null);
   assert.ok(shown(holding(copied(ago(DAY)))));
   assert.ok(shown(holding(copied(ago(-60)))));
   for (const [why, form, remembered] of [

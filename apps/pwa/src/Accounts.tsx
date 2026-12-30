@@ -1,6 +1,7 @@
-import {type ReactNode, useContext, useId, useState} from 'react';
+import {type ReactNode, useContext, useId, useRef, useState} from 'react';
 import {ACCOUNT_TYPES, type Account, type Command, Problem} from './api.ts';
 import {AccountLinks, BalanceCard, TYPES} from './AccountList.tsx';
+import {AccountLogo} from './AccountLogo.tsx';
 import {type Amount, BAHT, NO_AMOUNT, settleAmount, shownUnits} from './amount.ts';
 import {ArchivedGroup, archiving} from './archive.tsx';
 import {type Sign, SignChoice, signOf, withSign} from './BalanceSheet.tsx';
@@ -11,6 +12,7 @@ import {useLanguage} from './language.tsx';
 import {isDebt, marks, useLedger} from './money.tsx';
 import {OfflineContext} from './offline.tsx';
 import {localDay} from './months.ts';
+import {logoFrom} from './picture.ts';
 import {isOld, isOnline} from './rates.ts';
 import {problemText, useSaving, useSession, useTo} from './session.tsx';
 import {cleanName} from './typed.ts';
@@ -30,7 +32,7 @@ export function Accounts({open}: {open: Open}) {
     </div>}
     <AccountLinks accounts={live} address={to('account')} marked={live.length > 1 ? defaultAccountId : null}/>
     {old.length > 0 && <Group><SwitchRow label={t('Show Archived', 'แสดงบัญชีที่เก็บถาวร')} on={showArchived} change={setShowArchived}/></Group>}
-    {showArchived && old.length > 0 && <ArchivedGroup items={old} text={account => ({name: account.name, detail: <span className="figure">{[balance(account).text, balance(account).word].filter(Boolean).join(' · ')}</span>})}/>}
+    {showArchived && old.length > 0 && <ArchivedGroup items={old} text={account => ({name: account.name, tile: <AccountLogo account={account}/>, detail: <span className="figure">{[balance(account).text, balance(account).word].filter(Boolean).join(' · ')}</span>})}/>}
   </>;
 }
 
@@ -66,6 +68,42 @@ export function AccountDetail({account, open}: {account: Account; open: Open}) {
   </>;
 }
 
+/** The logo, large, with the way to choose another. A picture that cannot be used leaves the logo as it is. */
+function LogoField({account, shut, change, wait}: {account: Pick<Account, 'logo' | 'accountType'>; shut: boolean; change: (logo: string) => void; /** A picture is being made ready. */ wait: (waits: boolean) => void}) {
+  const say = useSay(), id = useId(), input = useRef<HTMLInputElement>(null), button = useRef<HTMLButtonElement>(null), latest = useRef(change), turn = useRef(0);
+  const [failed, setFailed] = useState(false), [said, setSaid] = useState('');
+  latest.current = change;
+  const choose = async (file: File) => {
+    const own = ++turn.current;
+    setFailed(false);
+    setSaid('');
+    wait(true);
+    const logo = await logoFrom(file).catch(() => null);
+    // Another one was chosen meanwhile.
+    if (own !== turn.current) return;
+    wait(false);
+    if (logo === null) return setFailed(true);
+    latest.current(logo);
+    setSaid(say('pictureChosen'));
+  };
+  const remove = () => {change(''); setFailed(false); setSaid(say('pictureRemoved')); button.current?.focus({preventScroll: true})};
+  return <div className="logo-field">
+    <AccountLogo account={account} large/>
+    {failed && <p className="row-error" id={id} role="alert">{say('pictureFailed')}</p>}
+    <div>
+      <button ref={button} type="button" disabled={shut} aria-describedby={failed ? id : undefined} onClick={() => input.current?.click()}>{say('choosePicture')}</button>
+      {account.logo && <button className="row-destructive" type="button" disabled={shut} onClick={remove}>{say('removePicture')}</button>}
+    </div>
+    <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={({target}) => {
+      const file = target.files?.[0];
+      if (file && !shut) void choose(file);
+      // So that the same file can be chosen again.
+      target.value = '';
+    }}/>
+    <span className="visually-hidden" role="status">{said}</span>
+  </div>;
+}
+
 /** What became of the opening balance of a new account. A command that got no answer can be sent once more. */
 export type Opened = {accountId: string; amount: number; currency: string; saved: boolean; command: Command | null};
 type AccountSheetProps = {
@@ -76,8 +114,8 @@ export function AccountSheet({account, hint, close, archived, opened}: AccountSh
   const {currencies, user, send} = useSession();
   const [asking, setAsking] = useState(false), [opening, setOpening] = useState<{amount: Amount; sign: Sign | null; date: string}>({amount: NO_AMOUNT, sign: null, date: localDay()}), [sendingOpening, setSendingOpening] = useState(false);
   // `base` is what the person is changing. It moves to a later version only when they ask for it, so nothing typed is lost.
-  const [base, setBase] = useState(account), [newId] = useState(() => crypto.randomUUID());
-  const start = (from: Account | null) => ({name: from?.name ?? '', accountType: from?.accountType ?? 'bank' as Account['accountType'], currency: from?.currency ?? user.defaultCurrency});
+  const [base, setBase] = useState(account), [preparing, setPreparing] = useState(false), [newId] = useState(() => crypto.randomUUID());
+  const start = (from: Account | null) => ({name: from?.name ?? '', accountType: from?.accountType ?? 'bank' as Account['accountType'], currency: from?.currency ?? user.defaultCurrency, logo: from?.logo ?? ''});
   const [values, setValues] = useState(() => start(base));
   const saving = useSaving(), {problem} = saving;
   const settled = !saving.pending && problem?.code !== 'version_conflict', busy = saving.busy || sendingOpening;
@@ -88,9 +126,10 @@ export function AccountSheet({account, hint, close, archived, opened}: AccountSh
   const nameProblem = problem?.field === 'name' ? problem : null;
   const submit = () => {
     if (base && !changed) return close();
-    const {accountType, currency} = values;
-    void saving.save(base ? {operation: 'account.update', data: {accountId: base.accountId, name, accountType}, expectedVersion: base.version}
-      : {operation: 'account.create', data: {accountId: newId, name, accountType, currency}}, () => {if (openingUnits && opened) void saveOpening(opened); else close()});
+    // Only a logo that was changed is sent.
+    const {accountType, currency} = values, logo: Record<string, string> = values.logo === (base?.logo ?? '') ? {} : {logo: values.logo};
+    void saving.save(base ? {operation: 'account.update', data: {accountId: base.accountId, name, accountType, ...logo}, expectedVersion: base.version}
+      : {operation: 'account.create', data: {accountId: newId, name, accountType, currency, ...logo}}, () => {if (openingUnits && opened) void saveOpening(opened); else close()});
   };
   /** The account is there. Whatever happens to its opening balance, that stays, so the sheet closes. */
   const saveOpening = async (tell: (opening: Opened) => void) => {
@@ -112,9 +151,10 @@ export function AccountSheet({account, hint, close, archived, opened}: AccountSh
   // An account that shows 0 is not asked about.
   const own = base ? accountOf(base.accountId) : undefined, held = own ? shownUnits(own.balance ?? 0, own.currency) : 0;
   const question = own && held ? say(isDebt(own) && held < 0 ? 'archiveWithDebt' : 'archiveWithBalance', {account: own.name, amount: balance(own).text}) : null;
-  return <><Sheet title={base ? t('Edit Account', 'แก้ไขบัญชี') : t('Add Account', 'เพิ่มบัญชี')} action={t('Save', 'บันทึก')} ready={name !== '' && openingFits && settled || busy} busy={busy} changed={changed && !saving.pending} close={close} submit={submit}>
+  return <><Sheet title={base ? t('Edit Account', 'แก้ไขบัญชี') : t('Add Account', 'เพิ่มบัญชี')} action={t('Save', 'บันทึก')} ready={name !== '' && openingFits && settled && !preparing || busy} busy={busy} changed={changed && !saving.pending} close={close} submit={submit}>
     {!nameProblem && <Trouble saving={saving} loadLatest={latest}/>}
     {hint && <p className="note note-above">{hint}</p>}
+    <LogoField account={values} shut={Boolean(saving.pending) || busy} change={logo => change({logo})} wait={setPreparing}/>
     <Group note={base && say('currencyFixed')}>
       <TextField label={t('Name', 'ชื่อ')} value={values.name} maxLength={60} first={!base} error={nameProblem && problemText(nameProblem, t)} change={value => change({name: value})}/>
       <SelectField label={t('Type', 'ประเภท')} value={values.accountType} options={ACCOUNT_TYPES.map(type => [type, t(...TYPES[type])])} change={value => change({accountType: value as Account['accountType']})}/>
@@ -126,7 +166,7 @@ export function AccountSheet({account, hint, close, archived, opened}: AccountSh
       {openingUnits > 0 && <DayField label={say('asOf')} value={opening.date} change={value => changeOpening({date: value})}/>}
     </Group>}
     {!base && opened && openingUnits > 0 && <SignChoice accountType={values.accountType} sign={opening.sign} change={value => changeOpening({sign: value})}/>}
-    {base && <Group><button className="row row-action" type="button" disabled={!settled || busy} onClick={() => question ? setAsking(true) : archive()}>{t('Archive Account', 'เก็บบัญชีถาวร')}</button></Group>}
+    {base && <Group><button className="row row-action" type="button" disabled={!settled || busy || preparing} onClick={() => question ? setAsking(true) : archive()}>{t('Archive Account', 'เก็บบัญชีถาวร')}</button></Group>}
   </Sheet>
   {asking && question && <ActionSheet title={question} action={say('archive')} cancel={say('cancel')} close={() => setAsking(false)} choose={archive}/>}</>;
 }

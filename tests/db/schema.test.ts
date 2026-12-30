@@ -148,6 +148,13 @@ test('badly formed values are refused', async () => {
   await refused(owner, '23502', draw, [health, null]);
   for (const icon of ['x'.repeat(32), 'a-2', '']) await owner.query(draw, [health, icon]);
   await refused(owner, BROKEN_RULE, "UPDATE app.categories SET icon = 'meal' WHERE category_id = $1", [health]);
+  // Of a logo the database checks what its address looks like, and how long it is.
+  const holder = await addPerson(), {rows: [{logo, account_id: held}]} = await owner.query("INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by) VALUES (gen_random_uuid(), 'Held', 'bank', 'THB', $1, $1, $1) RETURNING account_id, logo", [holder]);
+  assert.equal(logo, '');
+  const show = 'UPDATE app.accounts SET logo = $2, version = version + 1 WHERE account_id = $1', start = 'data:image/png;base64,';
+  for (const wrong of [' ', 'x', 'https://example.test/x.png', start, `${start}AAA\n`, `${start}AA A`, `${start}A===`, `${start}A-_A`, 'data:image/svg+xml;base64,AAAA', 'data:text/html;base64,AAAA', `x${start}AAAA`, `${start}${'A'.repeat(16_385 - start.length)}`]) await refused(owner, CHECK, show, [held, wrong]);
+  await refused(owner, '23502', show, [held, null]);
+  for (const right of [`${start}${'A'.repeat(16_384 - start.length)}`, 'data:image/jpeg;base64,AA==', '']) await owner.query(show, [held, right]);
   // A rate comes from the bank, or nothing is said about it.
   const typist = await addPerson(), add = (day: string, source: string | null): [string, unknown[]] => ["INSERT INTO app.fx_rates (rate_id, currency, rate_on, currency_amount, baht_amount, source, created_by, updated_by) VALUES (gen_random_uuid(), 'TWD', $1, 1000, 110000, $2, $3, $3)", [day, source, typist]];
   // On days of its own: the other test files store rates at the same time.

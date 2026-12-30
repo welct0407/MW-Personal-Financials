@@ -12,6 +12,7 @@ export const ACCOUNT_TYPES = ['cash', 'bank', 'card', 'loan', 'other'] as const;
  * The value goes by the latest rate, which is of the day in rateOn; it is null without one.
  */
 export type Account = {accountId: string; name: string; accountType: (typeof ACCOUNT_TYPES)[number]; ownerUserId: string; currency: string; archivedAt: string | null; version: number;
+  /** The address of a small square image, or empty. Not there in a copy from before 1.0.1. */ logo?: string | null;
   balance?: number; bahtValue?: number | null; rateOn?: string | null; lastUsedAt?: string | null; hasOpening?: boolean};
 /**
  * What all the accounts come to in baht; null when that is too large to be exact. `rateOn` is the oldest day of a rate that

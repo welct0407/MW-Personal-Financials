@@ -3,7 +3,7 @@ import {invalid, Refusal} from '../lib/refusal.ts';
 import {isCurrency, isDate, isMonth, isUuid} from './formats.ts';
 import type {User} from './people.ts';
 
-export const ACCOUNT_COLUMNS = 'account_id AS "accountId", name, account_type AS "accountType", owner_user_id AS "ownerUserId", currency, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
+export const ACCOUNT_COLUMNS = 'account_id AS "accountId", name, account_type AS "accountType", owner_user_id AS "ownerUserId", currency, logo, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
 export const CATEGORY_COLUMNS = 'category_id AS "categoryId", kind, name_en AS "nameEn", name_th AS "nameTh", sort_order AS "sortOrder", icon, work, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
 /** For use with app.users. Null while the account is archived, so it is the default again once it is back. */
 export const DEFAULT_ACCOUNT = '(SELECT a.account_id FROM app.accounts a WHERE a.account_id = users.default_account_id AND a.archived_at IS NULL) AS "defaultAccountId"';

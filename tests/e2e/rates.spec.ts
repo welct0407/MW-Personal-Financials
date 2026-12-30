@@ -428,7 +428,7 @@ for (const language of ['en', 'th'] as const) {
     };
     const account = async (on: Page, name: string, type: string, currency: string, opening: string) => {
       await on.locator('.topbar-actions .round-button').click();
-      await on.locator('dialog input').first().fill(name);
+      await on.locator('dialog input[type=text]').first().fill(name);
       await on.locator('dialog select').first().selectOption(type);
       await on.locator('dialog select').nth(1).selectOption(currency);
       if (opening) await on.locator('dialog .amount-value input').fill(opening);

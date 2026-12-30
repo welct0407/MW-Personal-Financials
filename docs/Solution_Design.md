@@ -82,7 +82,7 @@ Purpose and key columns only. Baht is a constant, so there is no settings table.
 | `users` | Allowed list: Google identity, default_currency, active, default_account_id (V5, B6) |
 | `currencies` | code, exponent |
 | `fx_rates` | currency, date, currency amount and whole-baht amount of one proportion, removed_at, version (V3, B3); source: `bot` for the Bank of Thailand, empty for typed (V6, B7) |
-| `accounts` | name, type, owner (one person, never changes), currency (never changes; archive and add again), archived_at, version |
+| `accounts` | name, type, owner (one person, never changes), currency (never changes; archive and add again), logo (V8), archived_at, version |
 | `categories` | name, kind, icon (V4), work mark (V7, B9), archived_at |
 | `work_entries` | owner, work day, work category, account, amount as typed, note, its one transaction once paid, deleted_at, version (V7, B9) |
 | `category_orders` | owner, kind, ordered category ids, version: each person's own order of the categories (V5, B6) |
@@ -1003,6 +1003,16 @@ Segment the Income page by date under the displayed month, as Transactions does;
 ### Release and way back
 
 Website only for the Income page; the CI change has no release. Way back: publish the earlier website, and restore the earlier workflow. Results are in the change note.
+
+## Account logos (release 1.0.1)
+
+Owner, 30 December 2026: store a round logo for each account, let each account have its own uploaded, and draw a picture of cash for cash.
+
+- **Database (`V8__account_logos.sql`):** `app.accounts.logo text NOT NULL DEFAULT ''`: empty, or a `data:image/png` or `data:image/jpeg` address of at most 16,384 characters. It has the rights, versions and history of the rest of the account.
+- **API:** `logo` comes with the account, not with `/api/other-accounts`. `account.create` and `account.update` take it optionally: left out, it stays; `''` removes it. The API reads the picture's own header: really PNG or JPEG, square, 16 to 512 px. Whoever may change the account's name may change its logo.
+- **Website:** a circle in Accounts, the account, Net Worth and archived accounts, and large at the top of Add and Edit Account, with Choose Picture and Remove Picture. The picture is cut to its middle square and made 144 px on the device; the original goes nowhere. Without a logo there is a drawn one for the type: banknotes and a coin for cash. The saved copy holds the logo too.
+- **Bank logos are data.** They are trademarks and this repository is public, so none is in it.
+- **Release and way back:** V8, API, website, then the logos. The 1.0.0 API and website work on V8. The 1.0.0 API refuses a command with a `logo`, so to go back, take the website back first.
 
 ## Login across the two apps
 
