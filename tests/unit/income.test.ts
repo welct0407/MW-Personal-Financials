@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {asIncome, paidSum, paidTogether, paymentFor, ratesFor, unpaidSum, withWork, workOf} from '../../apps/pwa/src/income.ts';
+import {allTicks, asIncome, MOST, paidSum, paidTogether, paymentFor, ratesFor, unpaidSum, withWork, workOf} from '../../apps/pwa/src/income.ts';
 import {lastWorkDay, workDay} from '../../apps/pwa/src/months.ts';
 import {withRecord} from '../../apps/pwa/src/data.ts';
 import {type IncomeMonth, isWork, type Rate, type Transaction, type Work, worksOf} from '../../apps/pwa/src/records.ts';
@@ -71,6 +71,28 @@ test('several are paid together, each with what arrives for it, or none and it s
   assert.deepEqual(paidTogether([yen], 'THB', [rate('JPY', '2026-01-01', 23_000)], day), {payments: null, without: 1, lacking: ['JPY']});
   // Less than the smallest unit of the account.
   assert.deepEqual(paidTogether([make('e', {originalAmount: 1})], 'JPY', [rate('JPY', day, 90_000_000)], day), {payments: null, without: 1, lacking: ['THB']});
+});
+test('one box ticks all that can be paid together, or none, and says when it is only some', () => {
+  const [a, b, c, won] = [make('a'), make('b'), make('c'), make('won', {originalCurrency: 'KRW'})], alone = ({originalCurrency}: Work) => originalCurrency === 'KRW', all = (ticked: string[], unpaid = [a, won, b, c]) => allTicks(unpaid, ticked, alone);
+  assert.deepEqual(all([]), {state: 'none', next: ['a', 'b', 'c']});
+  assert.deepEqual(all(['b']), {state: 'some', next: ['a', 'b', 'c']});
+  // One that has to be marked alone is left out. It is not ticked, so these are not all.
+  assert.deepEqual(all(['a', 'b', 'c']), {state: 'some', next: []});
+  assert.deepEqual(all(['a', 'b', 'c'], [a, b, c]), {state: 'all', next: []});
+  // Ticked by hand, it goes when the others are ticked.
+  assert.deepEqual(all(['won']), {state: 'some', next: ['a', 'b', 'c']});
+  assert.deepEqual(all(['c', 'won', 'b', 'a']), {state: 'all', next: []});
+  // It takes two for it.
+  for (const unpaid of [[], [a], [a, won], [won, won]]) assert.equal(all([], unpaid), null);
+});
+test('of more than can be paid at once the box ticks the first ones as they are shown, and then none', () => {
+  const many = Array.from({length: MOST + 20}, (_, at) => make(`w${at}`)), ids = many.map(({workId}) => workId), first = ids.slice(0, MOST), all = (ticked: string[], unpaid = many) => allTicks(unpaid, ticked, () => false);
+  assert.equal(MOST, 100);
+  assert.deepEqual(all([]), {state: 'none', next: first});
+  assert.deepEqual(all(ids.slice(20)), {state: 'some', next: first});
+  // Not all of them are ticked, and it does not say so.
+  assert.deepEqual(all(first), {state: 'some', next: []});
+  assert.deepEqual(all(first, many.slice(0, MOST)), {state: 'all', next: []});
 });
 test('a record says which work was changed, one or several', () => {
   const [one, two] = [make('one'), make('two')];

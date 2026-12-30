@@ -234,7 +234,7 @@ test('what the loan business owes is a row of its own, in the total, and what is
   await expect(card(page)).not.toContainText('Incomplete');
 });
 
-for (const status of ['none', 'off'] as const) test(`without loan profit nothing is said about it (${status})`, async ({page, person}) => {
+for (const status of ['none', 'off'] as const) test(`without loan profit nothing is said about it (${status})`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   await simple(person);
   await loans(page, {status});
   await open(page, person, 'overview');
@@ -246,7 +246,7 @@ for (const status of ['none', 'off'] as const) test(`without loan profit nothing
   await expect(main(page)).not.toContainText(/loan|rounded/i);
 });
 
-test('the API of this app is asked, and without a loan app it says that there is nothing', async ({page, person}) => {
+test('the API of this app is asked, and without a loan app it says that there is nothing', {tag: '@desktop'}, async ({page, person}) => {
   await simple(person);
   const answer = page.waitForResponse(/\/api\/loan-profit$/);
   await open(page, person, 'overview');
@@ -254,7 +254,7 @@ test('the API of this app is asked, and without a loan app it says that there is
   await expect(card(page)).not.toContainText(/loan|incomplete/i);
 });
 
-test('offline the figure stays with its day, nothing is asked, and it is nowhere on the device', async ({page, context, person}) => {
+test('offline the figure stays with its day, nothing is asked, and it is nowhere on the device', {tag: '@desktop-iphone'}, async ({page, context, person}) => {
   await simple(person);
   const {asked} = await loans(page, {status: 'ok', unsettled: 7_654_300}), said: string[] = [];
   page.on('console', message => said.push(message.text()));
@@ -289,7 +289,7 @@ test('offline the figure stays with its day, nothing is asked, and it is nowhere
   await expect.poll(() => asked.length).toBeGreaterThan(before);
 });
 
-test('an answer that was on its way when the connection went does not say that it is back', async ({page, context, person}) => {
+test('an answer that was on its way when the connection went does not say that it is back', {tag: '@desktop-iphone'}, async ({page, context, person}) => {
   await simple(person);
   await loans(page, {status: 'ok', unsettled: 1_000_000});
   await open(page, person, 'overview');
@@ -308,7 +308,7 @@ test('an answer that was on its way when the connection went does not say that i
   await expect(page.locator('.offline-pill')).toHaveCount(0);
 });
 
-test('in the view it is the loan profit of the other person, and one’s own afterwards', async ({page}) => {
+test('in the view it is the loan profit of the other person, and one’s own afterwards', {tag: '@desktop-iphone'}, async ({page}) => {
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
   await simple(alex);
   await simple(sam);
@@ -337,7 +337,7 @@ test('in the view it is the loan profit of the other person, and one’s own aft
   await expect(card(page)).toContainText('10,900 THB');
 });
 
-test('what has no rate is not counted, says so, and gets one from here; archived accounts count while they hold something', async ({page, person}) => {
+test('what has no rate is not counted, says so, and gets one from here; archived accounts count while they hold something', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const code = await addCurrency();
   const {full, empty} = await seed(person, async at => {await at.account('Bank', {opening: 100_000}); await at.account('Purse', {type: 'cash', currency: code, opening: 1_000}); return {full: await at.account('Old full', {opening: 5_000}), empty: await at.account('Old empty')}});
   // Archived on another device, with money in one of them.

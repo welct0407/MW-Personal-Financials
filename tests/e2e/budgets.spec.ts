@@ -221,7 +221,7 @@ test.describe('while several budgets are saved', () => {
   const saved = (person: Person) => seed(person, async at => {const budgets = await at.budgets(); return THREE.map(name => budgets[name].join(', ').replaceAll(`${month()} `, ''))});
   const complete = (page: Page) => status(page, 'Budgets saved from');
 
-  test('a lost answer: the same request goes again, then the others, and each is saved once', async ({page, person}) => {
+  test('a lost answer: the same request goes again, then the others, and each is saved once', {tag: '@desktop-iphone'}, async ({page, person}) => {
     await start(page, person);
     const commands = sent(page);
     let turn = 0;
@@ -248,7 +248,7 @@ test.describe('while several budgets are saved', () => {
     expect(await saved(person)).toEqual(['200000', '200100', '200200']);
   });
 
-  test('a refusal in the middle: the first is saved, the rest waits, and the present amount is shown before it is changed', async ({page, person}) => {
+  test('a refusal in the middle: the first is saved, the rest waits, and the present amount is shown before it is changed', {tag: '@desktop-iphone'}, async ({page, person}) => {
     await start(page, person);
     // Meanwhile on another device of the same person.
     await other(page, async phone => {
@@ -279,7 +279,7 @@ test.describe('while several budgets are saved', () => {
     expect(await saved(person)).toEqual(['200000', '550000', '200200']);
   });
 
-  test('a budget that another device set for the same month first is shown, not replaced unseen', async ({page, person}) => {
+  test('a budget that another device set for the same month first is shown, not replaced unseen', {tag: '@desktop-iphone'}, async ({page, person}) => {
     await seed(person, async at => {await at.account('Bank'); await at.budget(month(-1), 100_000)});
     await open(page, person, 'budgets');
     await page.getByRole('button', {name: 'Edit Budgets'}).click();
@@ -338,7 +338,7 @@ test.describe('while several budgets are saved', () => {
     expect(await saved(person)).toEqual(['200000', '200100', '200200']);
   });
 
-  test('ending a budget without an answer: trying again ends it, once', async ({page, person}) => {
+  test('ending a budget without an answer: trying again ends it, once', {tag: '@desktop-iphone'}, async ({page, person}) => {
     await seed(person, async at => {await at.account('Bank'); await at.budget(month(-1), 100_000)});
     await open(page, person, 'budgets');
     await link(page, 'Food').click();
@@ -364,7 +364,7 @@ test.describe('while several budgets are saved', () => {
   });
 });
 
-test('figures that do not load are not shown, and net worth stands without them', async ({page, person}) => {
+test('figures that do not load are not shown, and net worth stands without them', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await seed(person, async at => {const account = await at.account('Bank', {opening: 5_000_000}); await at.budget(month(-1), 600_000); await at.spend(account, 100_000, `${month(-1)}-05`)});
   await page.route('**/api/budget?*', route => route.abort('connectionreset'));
   await open(page, person, 'overview');
@@ -526,7 +526,7 @@ test('on the screen of a category each fact has its own line, and an archived on
 
 test.describe('on a device in another time zone', () => {
   test.use({timezoneId: 'Pacific/Kiritimati'});
-  test('this month is the one of the device, and follows it at midnight at the turn of the year', async ({page, person}) => {
+  test('this month is the one of the device, and follows it at midnight at the turn of the year', {tag: '@desktop-iphone'}, async ({page, person}) => {
     await seed(person, async at => {
       const account = await at.account('Bank');
       await at.budget('2024-06', 600_000);
@@ -558,7 +558,7 @@ test.describe('on a device in another time zone', () => {
   });
 });
 
-test('the month of the other person is for reading only', async ({page}) => {
+test('the month of the other person is for reading only', {tag: '@desktop-iphone'}, async ({page}) => {
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'}), own = unique('Own'), code = await addCurrency();
   await seed(alex, async at => {const account = await at.account(own, {opening: 77_700}); await at.budget(month(), 123_400, 'Groceries'); await at.spend(account, 45_600, `${month()}-01`)});
   await seed(sam, async at => {
@@ -615,7 +615,7 @@ test('the month of the other person is for reading only', async ({page}) => {
   await expect(page.locator('body')).not.toContainText('Ramen');
 });
 
-test('Overview shows three budgets at most, and an entry with the old mark is counted without a word', async ({page, person}) => {
+test('Overview shows three budgets at most, and an entry with the old mark is counted without a word', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await seed(person, async at => {const account = await at.account('Bank'); await at.spend(account, 10_000, `${month()}-01`, {estimate: true}); await at.budget(month(), 50_000, 'Transport'); for (const name of ['Groceries', 'Housing', 'Health', 'Travel']) {await at.budget(month(), 10_000, name); await at.spend(account, 9_500, `${month()}-01`, {category: name})}});
   await open(page, person, 'overview');
   // Three at most, then the way to all of them.

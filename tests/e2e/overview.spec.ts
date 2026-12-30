@@ -246,7 +246,7 @@ test('the focus is not lost with Try Again or with Undo, also on a slow device',
 
 test.describe('on a device in another time zone', () => {
   test.use({timezoneId: 'Pacific/Kiritimati'});
-  test('this month is the one of the device, and follows it at midnight at the turn of the year', async ({page, person}) => {
+  test('this month is the one of the device, and follows it at midnight at the turn of the year', {tag: '@desktop-iphone'}, async ({page, person}) => {
     await seed(person, async at => {const account = await at.account('Bank'); await at.spend(account, 100_000, '2024-12-31', {merchant: 'Last'}); await at.spend(account, 250_000, '2025-01-01', {merchant: 'First'})});
     // Half a minute before midnight on this island. In Bangkok, and at the API, it is still the afternoon.
     await page.clock.install({time: new Date('2024-12-31T09:59:30Z')});
@@ -303,7 +303,7 @@ test('the month of the other person is their own, and goes with the role', async
   await expect(status(page, `You can no longer open ${sam.name}’s wallet.`)).toBeVisible();
 });
 
-test('what net worth cannot say, it says in words, never as nothing', async ({page, person}) => {
+test('what net worth cannot say, it says in words, never as nothing', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const names = ['One', 'Two', 'Three'].map(unique), code = await addCurrency();
   await seed(person, async at => {for (const name of names) await at.account(name, {currency: code, opening: 100})});
   await open(page, person, 'overview');

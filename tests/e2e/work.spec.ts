@@ -1,9 +1,9 @@
 import type {Locator, Page} from '@playwright/test';
 import {add, balance, brokenAmounts, choose, done, goTo, misfits, open, openWallet, other, press, row, sheet, status, tap, title} from './ledger.ts';
 import {addPerson, expect, type Person, test, unique} from './people.ts';
-import {month, seed} from './seed.ts';
+import {month, monthName, seed} from './seed.ts';
 import {group, kept, pill, stored, waits, wire} from './wire.ts';
-import {begun, day, drag, faint, got, item, lastMonth, left, paid, unpaid, works} from './work.ts';
+import {begun, day, dayName, drag, faint, got, item, lastMonth, left, paid, shortDay, unpaid, works} from './work.ts';
 import {workDay} from '../../apps/pwa/src/months.ts';
 
 test.use({serviceWorkers: 'block'});
@@ -142,7 +142,7 @@ test('a button that is pressed lights up and gives a little, without moving anyt
   await expect(sheet(page)).toHaveCount(0);
 });
 
-test('work that was paid at once is in the account, among the transactions, and opens as work from there', async ({page, person}) => {
+test('work that was paid at once is in the account, among the transactions, and opens as work from there', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const name = await begun(person);
   await open(page, person, 'overview');
   await add(page, 'Work').click();
@@ -175,7 +175,7 @@ test('work that was paid at once is in the account, among the transactions, and 
   await balance(page, 'Bank').toContainText('1,000 THB');
 });
 
-test('deleting asks first, takes the work and its payment, and both come back', async ({page, person}) => {
+test('deleting asks first, takes the work and its payment, and both come back', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const name = await begun(person, async (at, bank, category) => {await at.work(bank, 70_000, day(0), {category, paid: [70_000, 70_000]})});
   await open(page, person, 'income');
   await got(page, name).getByRole('button').click();
@@ -191,7 +191,7 @@ test('deleting asks first, takes the work and its payment, and both come back', 
   expect(await works(person)).toEqual([`${day(0)} 70000 THB, paid ${day(0)} 70000`]);
 });
 
-test('income that is not for work is added on its screen, without the categories for work, and opens as income', async ({page, person}) => {
+test('income that is not for work is added on its screen, without the categories for work, and opens as income', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const name = await begun(person);
   await open(page, person, 'income');
   await add(page, 'Income').click();
@@ -207,7 +207,7 @@ test('income that is not for work is added on its screen, without the categories
   await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText('Edit Income');
 });
 
-test('a month has its own income, what is unpaid stays, and a month that has not begun is not there', async ({page, person}) => {
+test('a month has its own income, what is unpaid stays, and a month that has not begun is not there', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const before = `${month(-1)}-15`, name = await begun(person, async (at, bank, category) => {
     await at.work(bank, 20_000, before, {category, paid: [20_000, 20_000]});
     await at.work(bank, 30_000, before, {category});
@@ -264,7 +264,8 @@ test.describe('a swipe', () => {
     await expect(title(page)).toBeFocused();
     await page.getByRole('button', {name: 'Undo'}).click();
     await expect(item(page, '600 THB')).toBeVisible();
-    await expect(got(page, name)).toContainText(`Paid ${new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'}).format(new Date(`${day(0)}T00:00:00Z`))}`);
+    await expect(paid(page).getByRole('heading', {level: 3})).toHaveText([dayName(day(0))]);
+    await expect(got(page, name)).toHaveText(new RegExp(`Worked ${shortDay(day(1))}500 THB.*Paid$`));
     expect(await works(person)).toEqual([`${day(1)} 50000 THB, paid ${day(0)} 50000`, `${day(0)} 60000 THB`]);
   });
   test('a long one pays when the finger is lifted, and not when it goes back before', async ({page, person}) => {
@@ -396,7 +397,7 @@ test('work in another currency is paid by the rate of the day, and without one t
   expect((await works(person))[1]).toBe(`${today} 5000 USD, paid ${today} 170000`);
 });
 
-test('work that another device has marked as paid meanwhile is not paid again, and the latest is shown', async ({page, person}) => {
+test('work that another device has marked as paid meanwhile is not paid again, and the latest is shown', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const name = await begun(person, async (at, bank, category) => {await at.work(bank, 50_000, day(0), {category})});
   await open(page, person, 'income');
   await item(page, name).getByRole('button').click();
@@ -414,7 +415,42 @@ test('work that another device has marked as paid meanwhile is not paid again, a
   expect(await works(person)).toEqual([`${day(0)} 50000 THB, paid ${day(0)} 50000`]);
 });
 
-test('both parts have the latest work first, whenever it was paid, and a change of the day moves it', async ({page, person}) => {
+test('what was paid in a month stands under the day on which it was paid, the latest first, and says the day of the work only when that is another', {tag: '@desktop-iphone'}, async ({page, person}) => {
+  const [early, middle, late] = ['03', '05', '12'].map(date => `${month(-1)}-${date}`), name = await begun(person, async (at, bank, category) => {
+    for (const [amount, on] of [[100, middle], [200, late], [300, middle]] as const) await at.work(bank, amount * 100, on, {category, paid: [amount * 100, amount * 100]});
+    await at.earn(bank, 40_000, late);
+    await at.work(bank, 50_000, early, {category});
+    await at.work(bank, 60_000, early, {category});
+  });
+  await open(page, person, `income/${month(-1)}`);
+  const rows = (text: string) => paid(page).locator('.day').filter({has: page.getByRole('heading', {level: 3, name: text, exact: true})}).getByRole('listitem');
+  await expect(paid(page).getByRole('heading', {level: 2})).toHaveText(`Paid in ${monthName(month(-1))}`);
+  await expect(paid(page).getByRole('heading', {level: 3})).toHaveText([shortDay(late), shortDay(middle)]);
+  await expect(paid(page).locator('.total')).toHaveText('1,000 THB1,000 Thai baht');
+  await expect(rows(shortDay(late))).toHaveCount(2);
+  await expect(rows(shortDay(middle))).toHaveText([/300 THB/, /100 THB/]);
+  // Work and any other income alike: the heading has said the day.
+  for (const text of ['Salary', '200 THB']) await expect(got(page, text)).toHaveText(new RegExp(`^(Salary|${name})\\d00 THB.*Paid$`));
+  // What is not paid yet is one list, as before, and says the day of the work.
+  await expect(unpaid(page).getByRole('heading')).toHaveCount(1);
+  await expect(item(page, '500 THB')).toContainText(shortDay(early));
+  await item(page, '500 THB').getByRole('button').click();
+  await press(page, 'Mark as Paid');
+  await done(page);
+  // Paid today, it is in this month. Then its day is changed to one of the last month.
+  await page.evaluate(() => {location.hash = 'income'});
+  await got(page, '500 THB').getByRole('button').click();
+  await sheet(page).getByLabel('Paid On').fill(middle);
+  await press(page, 'Save 500 THB');
+  await done(page);
+  await expect(got(page, '500 THB')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Previous Month'}).click();
+  // Of one day, the latest work comes first.
+  await expect(rows(shortDay(middle))).toHaveText([/300 THB/, /100 THB/, new RegExp(`${name}Worked ${shortDay(early)}500 THB.*Paid$`)]);
+  await expect(paid(page).getByRole('heading', {level: 3})).toHaveText([shortDay(late), shortDay(middle)]);
+});
+
+test('both parts have the latest work first, of what was paid on one day, and a change of the day moves it', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const month_ = day(0).slice(0, 7), on = (date: number) => `${month_}-0${date}`;
   await begun(person, async (at, bank, category) => {
     for (const [amount, date] of [[100, 1], [200, 3], [300, 2], [400, 3]]) await at.work(bank, amount * 100, `2025-03-0${date}`, {category});
@@ -526,7 +562,7 @@ test('the work of the other person is only looked at, and with full control it i
   expect(await works(alex)).toEqual([]);
 });
 
-test('categories for work have a part of their own, where one is added', async ({page, person}) => {
+test('categories for work have a part of their own, where one is added', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const name = unique('Work two');
   await seed(person, async at => {await at.account('Bank')});
   await open(page, person, 'categories');
@@ -545,7 +581,7 @@ test('categories for work have a part of their own, where one is added', async (
   await choose(page, name);
 });
 
-test('work and other income are sorted apart and saved as one list, work first', async ({page, person}) => {
+test('work and other income are sorted apart and saved as one list, work first', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const [one, two] = [unique('Work one'), unique('Work two')], ids = await seed(person, async at => {await at.account('Bank'); return {one: await at.category(one, {work: true}), two: await at.category(two, {work: true}), salary: await at.idOf('Salary')}});
   await open(page, person, 'categories');
   const line = await wire(page), sent = () => (line.sent.at(-1)?.data.categoryIds ?? []) as string[], at = (id: string) => sent().indexOf(id);
@@ -564,7 +600,7 @@ test('work and other income are sorted apart and saved as one list, work first',
   expect([at(ids.two), at(ids.salary)]).toEqual([0, sent().length - 1]);
 });
 
-test('a deleted payment is restored from the transactions, and its work with it', async ({page, person}) => {
+test('a deleted payment is restored from the transactions, and its work with it', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const name = await begun(person, async (at, bank, category) => {await at.work(bank, 70_000, day(0), {category, paid: [70_000, 70_000]})});
   await open(page, person, 'transactions');
   await row(page, name).getByRole('button').click();

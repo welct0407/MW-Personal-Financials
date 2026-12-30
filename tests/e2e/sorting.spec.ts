@@ -140,7 +140,7 @@ test('near the end of the screen the list goes on by itself while a row is held'
   await expect.poll(async () => (await names(page).allTextContents()).indexOf('Food & dining')).toBeGreaterThan(5);
 });
 
-test('without a connection the order cannot be changed', async ({page, person}) => {
+test('without a connection the order cannot be changed', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await open(page, person, 'categories');
   const line = await wire(page);
   await expect(page.getByRole('button', {name: 'Edit order'})).toBeVisible();

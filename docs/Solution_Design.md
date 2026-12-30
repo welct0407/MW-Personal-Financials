@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposal approved on 26 December 2026. Batches B1 to B14 are complete. B14 (the app opens at once with its saved copy) has been on DEV since 30 December 2026; it changed only the website. B13 (several unpaid work entries marked as paid together) has been on DEV since 29 December 2026; it changed the API and the website. B12 (budgets off the screens, Overview by month, search) has been on DEV since 29 December 2026; it changed the API and the website. B11 (automatic updates, glass buttons, bigger day headings, a language row in the other person's app, a title on the net worth group) has been on DEV since 28 December 2026; it changed only the website. B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B14 since 30 December 2026 (database V7), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
+Proposal approved on 26 December 2026. Batches B1 to B14 are complete; B15 (the Income page by day, Select All, faster browser tests in CI) is built, under review and not online yet. B14 (the app opens at once with its saved copy) has been on DEV since 30 December 2026; it changed only the website. B13 (several unpaid work entries marked as paid together) has been on DEV since 29 December 2026; it changed the API and the website. B12 (budgets off the screens, Overview by month, search) has been on DEV since 29 December 2026; it changed the API and the website. B11 (automatic updates, glass buttons, bigger day headings, a language row in the other person's app, a title on the net worth group) has been on DEV since 28 December 2026; it changed only the website. B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B14 since 30 December 2026 (database V7), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
 Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
 
@@ -755,7 +755,7 @@ Tests: the form sends `isEstimate: false`; the order of suggestions and the fall
 
 ### CI
 
-Since commit 33fff83 the browser tests run as four parallel jobs (desktop Chromium, iPhone WebKit, upright and sideways iPad), each with its own throwaway database and only its browser. A full run went from about 30 to about 11 minutes (run 52217188655: 689 passed, 27 skipped).
+Since commit 33fff83 the browser tests ran as four parallel jobs (desktop Chromium, iPhone WebKit, upright and sideways iPad; B15 below splits them into six machines), each with its own throwaway database and only its browser. A full run went from about 30 to about 11 minutes (run 52217188655: 689 passed, 27 skipped).
 
 ## B9 build design
 
@@ -976,6 +976,31 @@ Added: own account names with balances and baht values, net worth of the account
 ### Release and way back
 
 Website only. Way back: publish the earlier website; it ignores and drops the copy. Results are in the change note.
+
+## B15 build design
+
+Batch B15 (30 December 2026). Website and CI only: no API and no database change. Built, under review, not online yet. DEV only.
+
+### Owner decisions, 30 December 2026
+
+Segment the Income page by date under the displayed month, as Transactions does; a way to select all unpaid work to receive it at once; faster tests on GitHub, in the way of the loan app.
+
+### Income page
+
+- **Paid part:** under "Paid in <month>", income is grouped under the day it was paid, newest first, with day headings as in Transactions (the same size and kind). A row says "Paid"; the day of the work is shown only when it is another day ("Worked 18 Dec"). This replaces the B9 "Paid <day>" row text.
+- **Select All:** one box above the boxes of the rows in "Not Paid Yet", shown when at least two unpaid entries can be ticked together. It leaves out those that must be marked alone (for example one with no fresh rate), ticks at most 100 (the first in the order shown), and shows a dash unless every row is ticked. A tap on it with everything ticked clears the ticks. It is shut offline and while updating. The rest is as in B13 (one window, one Save, one Undo).
+
+### Faster browser tests
+
+- **Marks:** a test may have the tag `@desktop-iphone` (not run on either iPad) or `@desktop` (run on the computer only); `grepInvert` in `playwright.config.ts` does it. **No mark means every device.** A mark is for a test that surely does not depend on the screen: it checks data, sending, storage or words, and no size, colour, touch, scrolling, focus or tabs. Each iPad now starts 172 of 328 tests (before 324), the iPhone 327, the computer 328.
+- **Parts:** `scripts/browser-test-part.ts` splits the files of a project over machines by their measured seconds (`tests/e2e/seconds.json`), the longest file first, each to the part with the least so far; a file stays whole. CI runs six machines instead of four: the computer and the iPhone in two parts, each iPad in one. Renew the seconds with `node scripts/browser-test-part.ts --measure <log files>` from the logs of all parts of a project.
+- **Install:** a slow package server is left after 90 seconds and the next one tried.
+- **Cost accepted:** a fault that only an iPad shows, in a test about data, could be missed.
+- Before: about 21 minutes in total (computer 11:51, iPhone 20:33 of which 4 minutes one slow download, iPad upright 12:43, on its side 16:56). After: to be filled in.
+
+### Release and way back
+
+Website only for the Income page; the CI change has no release. Way back: publish the earlier website, and restore the earlier workflow. Results are in the change note.
 
 ## Login across the two apps
 

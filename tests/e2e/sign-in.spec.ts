@@ -69,7 +69,7 @@ async function leave(page: Page, user: object, form: object) {
 }
 
 // This is what tells when a later Firebase keeps the sign-in under another name: the app would then never open at once, and nobody would be told.
-for (const expired of [false, true]) test(`with ${expired ? 'an expired' : 'a valid'} token and a copy, the figures are there before Google or the API has answered, and Firebase keeps the sign-in where the app looks`, async ({page}) => {
+for (const expired of [false, true]) test(`with ${expired ? 'an expired' : 'a valid'} token and a copy, the figures are there before Google or the API has answered, and Firebase keeps the sign-in where the app looks`, {tag: '@desktop-iphone'}, async ({page}) => {
   const asked: string[] = [], answered = Promise.withResolvers<void>(), now = new Date();
   const holding = (balance: number) => ({accounts: [{...form.accounts[0], ownerUserId: 'u1', archivedAt: null, version: 1, balance, bahtValue: balance, rateOn: null, hasOpening: false}], netWorth: {total: balance, rateOn: null, withoutRate: []}});
   await page.route(url => url.origin !== base, async route => {
@@ -98,7 +98,7 @@ for (const expired of [false, true]) test(`with ${expired ? 'an expired' : 'a va
   if (expired) expect(stsTokenManager.expirationTime).toBeGreaterThan(Date.now());
 });
 
-for (const expired of [false, true]) for (const network of ['refuses', 'hangs'] as const) test(`with ${expired ? 'an expired' : 'a valid'} token and a network that ${network}, the expense form is there soon, and the app goes on with an open form`, async ({page, isMobile}) => {
+for (const expired of [false, true]) for (const network of ['refuses', 'hangs'] as const) test(`with ${expired ? 'an expired' : 'a valid'} token and a network that ${network}, the expense form is there soon, and the app goes on with an open form`, {tag: '@desktop-iphone'}, async ({page, isMobile}) => {
   const held: Route[] = [];
   let up = false;
   await page.route(url => url.origin !== base, async route => {

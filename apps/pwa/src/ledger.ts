@@ -15,6 +15,12 @@ export type Loaded = {rows: Transaction[]; next: string | null; changed: {record
 export const belongs = ({voidedAt, entries, categoryId: category, occurredOn}: Transaction, {accountId, show, from, to, categoryId, month}: Filter): boolean =>
   (voidedAt !== null) === (show === 'deleted') && (!accountId || entries.some(entry => entry.accountId === accountId))
   && (!categoryId || category === categoryId) && (!month || monthOf(occurredOn) === month) && (!from || occurredOn >= from) && (!to || occurredOn <= to);
+/** By the day on which the money moved, the latest first. Those of one day keep the order they had. */
+export function inDays(transactions: readonly Transaction[]): [day: string, inDay: Transaction[]][] {
+  const days = new Map<string, Transaction[]>();
+  for (const item of transactions) {const known = days.get(item.occurredOn); if (known) known.push(item); else days.set(item.occurredOn, [item])}
+  return [...days].sort(([a], [b]) => b.localeCompare(a));
+}
 /** The order of the API: by day, then by when it was entered, the newest first. */
 function compare(a: Transaction, b: Transaction): number {
   for (const [one, other] of [[a.occurredOn, b.occurredOn], [a.createdAt, b.createdAt], [a.transactionId, b.transactionId]]) if (one !== other) return one < other ? 1 : -1;

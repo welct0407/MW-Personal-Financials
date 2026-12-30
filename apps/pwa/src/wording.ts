@@ -304,10 +304,12 @@ export const words = {
   work: ['Work', 'งาน'], addWork: ['Add Work', 'เพิ่มงาน'], editWork: ['Edit Work', 'แก้ไขงาน'], // `work` is also the button in the bar and the part of Categories
   paidSwitch: ['Already Paid', 'ได้รับเงินแล้ว'], workDay: ['Work Day', 'วันที่ทำงาน'], paidOn: ['Paid On', 'วันที่ได้รับเงิน'],
   notPaidYet: ['Not Paid Yet', 'ยังไม่ได้รับเงิน'], notPaid: ['Not Paid', 'ยังไม่ได้รับ'], // the block, and the label on each row in it
-  paidIn: ['Paid in {month}', 'ได้รับเงินในเดือน{month}'], paid: ['Paid', 'ได้รับแล้ว'], paidDay: ['Paid {day}', 'ได้รับ {day}'], // paidDay: when that was another day than the work
+  paidIn: ['Paid in {month}', 'ได้รับเงินในเดือน{month}'], paid: ['Paid', 'ได้รับแล้ว'],
+  workedDay: ['Worked {day}', 'ทำงาน {day}'], // under what was paid on another day
   markPaid: ['Mark as Paid', 'บันทึกว่าได้รับเงินแล้ว'], markUnpaid: ['Mark as Not Paid', 'เปลี่ยนเป็นยังไม่ได้รับเงิน'],
   markedPaid: ['Marked as paid', 'บันทึกแล้วว่าได้รับเงิน'], markedUnpaid: ['Marked as not paid', 'เปลี่ยนกลับเป็นยังไม่ได้รับเงิน'],
   // Several at once: the sum of what is ticked, beside that of everything, and its count under it. The button and the title of its window (`markPaid` for one), and what is said after it.
+  selectAll: ['Select All', 'เลือกทั้งหมด'],
   ticked: ['{count} selected', 'เลือกแล้ว {count} รายการ'], tickedUnknown: ['{count} without a rate', '{count} รายการไม่มีอัตรา'],
   payMany: ['Mark {count} as Paid', 'บันทึกว่าได้รับเงินแล้ว {count}\u00a0รายการ'],
   markedPaidMany: ['{count} marked as paid', 'บันทึกแล้วว่าได้รับเงิน {count} รายการ'], markedUnpaidMany: ['{count} marked as not paid', 'เปลี่ยนกลับเป็นยังไม่ได้รับเงิน {count} รายการ'],

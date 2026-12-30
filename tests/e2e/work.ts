@@ -1,7 +1,7 @@
 import type {Locator, Page} from '@playwright/test';
 import {type Person, unique} from './people.ts';
 import {monthName, seed} from './seed.ts';
-import {workDay} from '../../apps/pwa/src/months.ts';
+import {localDay, workDay} from '../../apps/pwa/src/months.ts';
 
 /* What the tests about work share. All names and figures are made up. */
 
@@ -9,6 +9,9 @@ export const unpaid = (page: Page) => page.locator('section.unpaid'), paid = (pa
 export const item = (page: Page, text: string) => unpaid(page).getByRole('listitem').filter({hasText: text}), got = (page: Page, text: string) => paid(page).getByRole('listitem').filter({hasText: text});
 export const works = (person: Person) => seed(person, at => at.works());
 export const lastMonth = () => monthName(workDay().slice(0, 7)), day = (back: number) => workDay(new Date(Date.now() - back * 86_400_000));
+/** The heading over what moved on a day, in English. */
+export const dayName = (day: string) => day === localDay() ? 'Today' : day === localDay(new Date(), -1) ? 'Yesterday' : shortDay(day);
+export const shortDay = (day: string) => new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC', ...(day.slice(0, 4) !== localDay().slice(0, 4) && {year: 'numeric'})}).format(new Date(`${day}T00:00:00Z`));
 /** An account in baht with 1,000 in it, a category for work, and what else is asked for. */
 export async function begun(person: Person, use: (at: Parameters<Parameters<typeof seed>[1]>[0], bank: string, category: string) => Promise<unknown> = async () => {}) {
   const name = unique('Work one');

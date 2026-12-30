@@ -5,7 +5,7 @@ import {Said} from './Choosing.tsx';
 import {Group, Still} from './fields.tsx';
 import {Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {extended, type Filter, type Loaded, refreshed, shown, without} from './ledger.ts';
+import {extended, type Filter, inDays, type Loaded, refreshed, shown, without} from './ledger.ts';
 import {dayText, Spoken, useLedger} from './money.tsx';
 import {localDay} from './months.ts';
 import {OfflineContext, OfflineHere, useAway, useNotYet} from './offline.tsx';
@@ -104,17 +104,20 @@ type ListProps = Asked & {
   control?: (transaction: Transaction) => ReactNode;
   empty: ReactNode;
 };
+/** What moved on one day, under its name. */
+export function Day({day, under, children}: {day: string; /** The list has a title of its own above. */ under?: boolean; children: ReactNode}) {
+  const {language} = useLanguage(), say = useSay();
+  return <Group title={day === localDay() ? say('today') : day === localDay(new Date(), -1) ? say('yesterday') : dayText(day, language)} day under={under} list>{children}</Group>;
+}
 /** Transactions by day, the newest first, and below them what is still to come. */
 export function TransactionList({inAccount, inCategory, open, soon, control, empty, ...asked}: ListProps) {
-  const {still, items, searched, stale, waiting, more, failed, away, busy, retry} = useTransactions(asked), {language} = useLanguage(), say = useSay(), days = new Map<string, Transaction[]>();
-  for (const item of items ?? []) days.set(item.occurredOn, [...days.get(item.occurredOn) ?? [], item]);
-  const heading = (day: string) => day === localDay() ? say('today') : day === localDay(new Date(), -1) ? say('yesterday') : dayText(day, language);
+  const {still, items, searched, stale, waiting, more, failed, away, busy, retry} = useTransactions(asked), {language} = useLanguage(), say = useSay();
   return <>
     <div className={stale ? 'stale' : undefined} aria-busy={waiting || undefined}>
     {items && !items.length && !more && !failed && (searched ? <div className="card empty-state"><h2>{say('noResults')}</h2></div> : empty)}
-    {[...days].map(([day, inDay]) => <Group key={day} title={heading(day)} day list>
+    {inDays(items ?? []).map(([day, inDay]) => <Day key={day} day={day}>
       {inDay.map(item => <Item key={item.transactionId} transaction={item} inAccount={inAccount} inCategory={inCategory} tap={open?.(item) ?? null} still={still} soon={soon} control={control?.(item)}/>)}
-    </Group>)}
+    </Day>)}
     </div>
     {away && <OfflineHere/>}
     {failed && !away && <div className="card notice" role="alert"><p>{say('loadFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={retry}>{language === 'th' ? 'ลองอีกครั้ง' : 'Try Again'}</button></div>}

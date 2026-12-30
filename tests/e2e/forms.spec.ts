@@ -37,7 +37,7 @@ async function starts(page: Page, name: string) {
   await goTo(page, 'Accounts');
 }
 
-test('without a default account new entries start with the last one, and with the default once it is chosen in its account', async ({page, person}) => {
+test('without a default account new entries start with the last one, and with the default once it is chosen in its account', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await three(person);
   await open(page, person, 'accounts');
   // It is set in the account, and the list only shows it.
@@ -56,7 +56,7 @@ test('without a default account new entries start with the last one, and with th
   await starts(page, 'Alpha');
 });
 
-test('one account takes the default from the other, and none need have it', async ({page, person}) => {
+test('one account takes the default from the other, and none need have it', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const {Alpha} = await three(person);
   await seed(person, at => at.prefer(Alpha));
   await open(page, person, 'accounts');
@@ -81,7 +81,7 @@ test('one account takes the default from the other, and none need have it', asyn
   await starts(page, 'Beta');
 });
 
-test('an entry starts with the account it is opened from, and an archived account is no default until it is restored', async ({page, person}) => {
+test('an entry starts with the account it is opened from, and an archived account is no default until it is restored', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const {Gamma} = await three(person);
   await seed(person, at => at.prefer(Gamma));
   await open(page, person, 'accounts');
@@ -106,7 +106,7 @@ test('an entry starts with the account it is opened from, and an archived accoun
   await expect(row(page, 'Gamma').locator('.mark')).toBeVisible();
 });
 
-test('from account to account there is one row for the default, and it changes the default of the person whose account it is', async ({page}) => {
+test('from account to account there is one row for the default, and it changes the default of the person whose account it is', {tag: '@desktop-iphone'}, async ({page}) => {
   test.slow();
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'}), mine = await three(alex), theirs = await three(sam);
   const facts = page.getByRole('main').locator('.row').filter({hasText: 'Default Account'}), leave = async () => {await page.locator('.view-exit, .strip-exit').click(); await expect(page.locator('.view-strip')).toHaveCount(0)}, to = (hash: string) => page.evaluate(next => {location.hash = next}, hash);
@@ -145,7 +145,7 @@ test('from account to account there is one row for the default, and it changes t
   expect(await default_(alex)).toBe(mine.Alpha);
 });
 
-test('a default account that could not be saved is not shown as saved, and with one account there is none to choose', async ({page, context, person}) => {
+test('a default account that could not be saved is not shown as saved, and with one account there is none to choose', {tag: '@desktop-iphone'}, async ({page, context, person}) => {
   const first = await seed(person, at => at.account('Alpha')), alert = page.getByRole('main').getByRole('alert');
   await open(page, person, 'accounts');
   await row(page, 'Alpha').getByRole('link').click();
@@ -342,7 +342,7 @@ test('a category behind More stands on the form once it is chosen, and stays cho
   await expect(sheet(page).getByRole('switch')).toHaveCount(0);
 });
 
-test('a saved refund is opened, changed and deleted, and nothing offers a new one', async ({page, person}) => {
+test('a saved refund is opened, changed and deleted, and nothing offers a new one', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await seed(person, async at => {await at.refund(await at.account('Bank', {opening: 100_000}), 5_000, {note: 'Shoes back'})});
   await open(page, person, 'transactions');
   await expect(row(page, 'Refund')).toContainText('+50 THB');
@@ -368,7 +368,7 @@ test('a saved refund is opened, changed and deleted, and nothing offers a new on
   }
 });
 
-test('without a connection an expense keeps its new merchant and its lines, is offered both kinds of help, and is saved once', async ({page, person}) => {
+test('without a connection an expense keeps its new merchant and its lines, is offered both kinds of help, and is saved once', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await seed(person, async at => {const bank = await at.account('Bank'); await at.account('Cash'); await at.prefer(bank)});
   await open(page, person, 'transactions');
   const line = await wire(page), shop = unique('Shop');

@@ -96,7 +96,7 @@ test('accounts, categories and settings are kept', async ({page, person}) => {
   await expect(row(page, purse)).toContainText('JPY');
 });
 
-test('nobody sees what another person has entered', async ({page, person, browser}) => {
+test('nobody sees what another person has entered', {tag: '@desktop-iphone'}, async ({page, person, browser}) => {
   const name = unique('Private');
   await open(page, person.email, 'accounts');
   await addAccount(page, name);
@@ -224,7 +224,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     expect(await rowsNamed(name)).toBe(1);
   });
 
-  test('a form left without an answer shows what was really saved', async ({page, person}) => {
+  test('a form left without an answer shows what was really saved', {tag: '@desktop-iphone'}, async ({page, person}) => {
     const name = unique('Left');
     await open(page, person.email, 'accounts');
     await page.route('**/api/commands', async route => {await route.fetch(); await route.abort('connectionreset')});
@@ -235,7 +235,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     await expect(row(page, name)).toBeVisible();
   });
 
-  test('a change on another device is shown before the person changes it again', async ({page, person, browser}) => {
+  test('a change on another device is shown before the person changes it again', {tag: '@desktop-iphone'}, async ({page, person, browser}) => {
     const name = unique('Shared'), theirs = unique('Theirs'), mine = unique('Mine');
     await open(page, person.email, 'accounts');
     await addAccount(page, name);
@@ -289,7 +289,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     await expect(currency).toHaveValue('USD');
   });
 
-  test('a setting that fails after leaving Settings is reported, and tried again', async ({page, person}) => {
+  test('a setting that fails after leaving Settings is reported, and tried again', {tag: '@desktop-iphone'}, async ({page, person}) => {
     await open(page, person.email, 'settings');
     let gate = Promise.withResolvers<void>(), answer: 'lost' | 'refused' | 'saved' = 'lost';
     await page.route('**/api/commands', async route => {
@@ -327,7 +327,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
-  test('a setting that saves clears the error of the other one', async ({page, person}) => {
+  test('a setting that saves clears the error of the other one', {tag: '@desktop-iphone'}, async ({page, person}) => {
     await open(page, person.email, 'settings');
     let refuse = true;
     await page.route('**/api/commands', route => refuse ? route.fulfill({status: 409, json: {code: 'request_id_reused', requestId: 'x'}, headers: {'access-control-allow-origin': '*'}}) : route.continue());
@@ -357,7 +357,7 @@ test.describe('with a broken connection or a change elsewhere', () => {
   });
 });
 
-test('someone who is not on the list gets no further', async ({page}) => {
+test('someone who is not on the list gets no further', {tag: '@desktop-iphone'}, async ({page}) => {
   await page.goto('/');
   // Closing the Google window is explained.
   page.once('dialog', dialog => dialog.dismiss());
@@ -372,7 +372,7 @@ test('someone who is not on the list gets no further', async ({page}) => {
 
 test.describe('on a device in Thai', () => {
   test.use({locale: 'th-TH'});
-  test('the sign-in is in Thai', async ({page}) => {
+  test('the sign-in is in Thai', {tag: '@desktop-iphone'}, async ({page}) => {
     await page.goto('/');
     await expect(page.getByRole('button', {name: 'ลงชื่อเข้าใช้ด้วย Google'})).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'th');
@@ -428,7 +428,7 @@ for (const language of ['en', 'th'] as const) {
   });
 }
 
-test('an address that changes while the app is being drawn is followed', async ({page, person}) => {
+test('an address that changes while the app is being drawn is followed', {tag: '@desktop-iphone'}, async ({page, person}) => {
   // The moment before the app listens for the next one. Nothing says that it changed.
   await page.addInitScript(() => {
     const listen = window.addEventListener.bind(window);

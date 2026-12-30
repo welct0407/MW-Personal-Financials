@@ -13,7 +13,7 @@ test('notes, settings of the online services, the loan address and other tests n
 test('everything else does, what nobody thought of too', () => {
   const files = ['apps/pwa/src/App.tsx', 'apps/pwa/pwa/licences.txt', 'apps/pwa/README.md', 'index.html', 'vite.config.ts', 'package.json', 'package-lock.json', '.nvmrc', 'services/lib/config.ts', 'services/api/server.ts',
     'services/api/loan-profit.ts', 'database/migrations/V7__x.sql', 'database/toolchain.json', 'tests/e2e/app.spec.ts', 'tests/db/connections.ts', 'playwright.config.ts', 'scripts/db-test.sh', 'scripts/publish-hosting.mjs',
-    'scripts/browser-tests-needed.ts', '.github/workflows/ci.yml', 'Dockerfile', 'infrastructure/app/new.sh', 'something/new.md', 'services/lib/loan-address.ts.tsx'];
+    'scripts/browser-tests-needed.ts', 'scripts/browser-test-part.ts', 'tests/e2e/seconds.json', 'tests/e2e/new.spec.ts', '.github/workflows/ci.yml', '.github/actions/database-tools/action.yml', 'Dockerfile', 'infrastructure/app/new.sh', 'something/new.md', 'services/lib/loan-address.ts.tsx'];
   assert.deepEqual(needing(files), files);
   assert.deepEqual(needing(['README.md', 'apps/pwa/src/App.tsx']), ['apps/pwa/src/App.tsx']);
 });

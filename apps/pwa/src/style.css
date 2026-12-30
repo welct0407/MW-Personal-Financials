@@ -57,9 +57,9 @@ nav svg:not(.icon) { flex: none; width: 24px; height: 24px; fill: currentColor; 
 
 /* ---------- Lists and fields ---------- */
 .group { margin: 0 0 24px; }
-.group > h2, .note { margin: 0 16px 6px; color: var(--label-secondary); font-size: var(--type-footnote); font-weight: 600; }
+.group > :is(h2, h3), .note { margin: 0 16px 6px; color: var(--label-secondary); font-size: var(--type-footnote); font-weight: 600; }
 /* The days are what a long list is read by. */
-.group.day > h2 { margin-bottom: 8px; padding-top: 4px; color: var(--label); font-size: var(--type-title3); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.group.day > :is(h2, h3) { margin-bottom: 8px; padding-top: 4px; color: var(--label); font-size: var(--type-title3); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .note { margin: 6px 16px 0; font-weight: 400; }
 .rows { border-radius: 22px; background: var(--bg-cell); list-style: none; overflow: hidden; }
 .row { display: flex; align-items: center; gap: 8px 12px; width: 100%; min-height: 44px; padding: 11px var(--card-inset); border: 0; background: transparent; color: var(--label); font: inherit; text-align: left; text-decoration: none; }
@@ -506,12 +506,13 @@ a.summary:active { background: var(--fill-pressed) }
 /* ---------- Income ---------- */
 /* What is still to be paid is one block in amber with a clock, and every row in it has a solid label. What is paid is white like
    every list, with a check. The words say all of it, so the colours only help. */
-:is(.unpaid,.paid) { border-radius: 22px; background: var(--bg-cell); overflow: clip }
-:is(.unpaid,.paid)>h2 { display: flex; align-items: center; gap: 6px; margin: 0; padding: 14px var(--card-inset) 0; color: var(--label); font-size: min(var(--type-headline),7.2vw); font-weight: 600; line-height: 1.3 }
-:is(.unpaid,.paid)>h2:focus-visible { outline: 3px solid var(--tint); outline-offset: -6px; border-radius: 22px }
-:is(.unpaid,.paid)>p { padding: 4px var(--card-inset) 14px; color: var(--label-secondary) }
-:is(.unpaid,.paid)>ul { list-style: none }
-:is(.unpaid,.paid) li { border-top: .5px solid var(--separator) }
+:is(.unpaid,.paid-sum) { border-radius: 22px; background: var(--bg-cell); overflow: clip }
+:is(.unpaid,.paid-sum)>h2 { display: flex; align-items: center; gap: 6px; margin: 0; padding: 14px var(--card-inset) 0; color: var(--label); font-size: min(var(--type-headline),7.2vw); font-weight: 600; line-height: 1.3 }
+:is(.unpaid,.paid-sum)>h2:focus-visible { outline: 3px solid var(--tint); outline-offset: -6px; border-radius: 22px }
+:is(.unpaid,.paid-sum)>p { padding: 4px var(--card-inset) 14px; color: var(--label-secondary) }
+.unpaid>ul { list-style: none }
+.unpaid li { border-top: .5px solid var(--separator) }
+.paid-sum { margin-bottom: 24px }
 .due { border: 1.5px solid var(--due-edge); background: var(--due-bg) }
 @media (hover:hover) { .due .money:hover:not(:disabled) { background: color-mix(in srgb,var(--label) 5%,var(--due-bg)) } }
 .due>h2 { color: var(--due-title) }
@@ -539,9 +540,13 @@ a.summary:active { background: var(--fill-pressed) }
 .tick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: inherit }
 .tick input:focus-visible { outline: 3px solid var(--tint); outline-offset: -5px; border-radius: 14px }
 .tick .icon { width: 24px; height: 24px; padding: 2px; border: 2px solid var(--due-edge); border-radius: 50%; color: transparent; stroke-width: 3.4; pointer-events: none }
-.tick input:checked+.icon { border-color: var(--tint-button); background: var(--tint-button); color: var(--tint-on-button) }
+.tick input:is(:checked,:indeterminate)+.icon { border-color: var(--tint-button); background: var(--tint-button); color: var(--tint-on-button) }
 .tick:has(:disabled) { cursor: default }
 .tick input:disabled+.icon { opacity: .5 }
+/* The same place for its box as in the rows. The words belong to it. */
+.tick-all { display: flex; align-items: center; gap: 2px; padding-right: var(--card-inset); border-top: .5px solid var(--separator); cursor: pointer }
+.tick-all>:last-child { min-width: 0; padding-block: 10px; overflow-wrap: anywhere }
+.tick-all:has(:disabled) { color: var(--label-secondary); cursor: default }
 /* After the last row and, while that is further down, above the bars. */
 .pay-ticked { position: sticky; z-index: 2; bottom: var(--pay-bottom); padding: 10px var(--card-inset) 12px; pointer-events: none }
 .pay-ticked button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; padding: 6px 14px; border: 0; border-radius: 24px; background: var(--pay-fill); box-shadow: 0 4px 14px rgba(0,0,0,.22); color: var(--on-pay-fill); font: inherit; font-size: min(var(--type-headline),24px); font-weight: 600; line-height: 1.25; cursor: pointer; pointer-events: auto }
@@ -568,7 +573,7 @@ a.summary:active { background: var(--fill-pressed) }
 @media (prefers-reduced-motion:no-preference) { .swipe:not(.moving)>.money { transition: translate .22s cubic-bezier(.3,.9,.3,1) } .pay .icon { transition: scale .12s } }
 /* Without movement the row does not follow the finger: the action is there, or it is not. */
 @media (prefers-reduced-motion:reduce) { .swiped>.money { translate: -88px 0 } .swiped .pay { width: 88px } }
-@media (forced-colors:active) { .due,.not-paid,.pay,.pay-ticked button { border: 1px solid CanvasText } .tick .icon { border-color: CanvasText } .tick input:checked+.icon { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText } }
+@media (forced-colors:active) { .due,.not-paid,.pay,.pay-ticked button { border: 1px solid CanvasText } .tick .icon { border-color: CanvasText } .tick input:is(:checked,:indeterminate)+.icon { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText } }
 
 /* ---------- Default account ---------- */
 .row-text .mark { display: inline-flex; align-items: center; gap: 4px; color: var(--tint); font-weight: 600 }

@@ -5,17 +5,19 @@ import {returnFocus} from './dialogs.tsx';
 import {Trouble} from './fields.tsx';
 import {useHold} from './holds.ts';
 import {Icon, Tile} from './Icon.tsx';
-import {asIncome, paidSum, paymentFor, ratesFor, type Sum, unpaidSum, withWork, workOf} from './income.ts';
+import {allTicks, asIncome, paidSum, paymentFor, ratesFor, type Sum, unpaidSum, withWork, workOf} from './income.ts';
 import {useLanguage} from './language.tsx';
+import {inDays} from './ledger.ts';
 import {Figure, Months} from './Month.tsx';
 import {categoryName, dayText, Spoken, useLedger} from './money.tsx';
 import {lastWorkDay, monthOf, monthText, workDay} from './months.ts';
 import {OfflineHere, useAway, useNotYet} from './offline.tsx';
-import {isAlone, PaySheet, Subtotal, Tick, uncover, useTicks} from './PayTogether.tsx';
+import {isAlone, PaySheet, Subtotal, Tick, TickAll, uncover, useTicks} from './PayTogether.tsx';
 import {FIND_WITHIN_MS} from './rates.ts';
 import {worksOf} from './records.ts';
 import {useSaving, useSession} from './session.tsx';
 import {useSwipe} from './swipe.ts';
+import {Day} from './TransactionList.tsx';
 import {useSay} from './wording.ts';
 
 /* Work that is still to be paid, and what came in during a month. */
@@ -62,7 +64,7 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
   const {language, t} = useLanguage(), say = useSay(), {baht, accounts, defaultAccountId} = useLedger(), {send, offline, rates: {list: rates}} = useSession(), {page, wait, failed, away, busy, load, retry} = useIncome(month), heading = useRef<HTMLHeadingElement>(null);
   /** The row whose action shows. */
   const [swiped, setSwiped] = useState<string | null>(null), {last} = incomeMonths();
-  const {ticked, full, tick, clear} = useTicks(page?.unpaid), [paying, setPaying] = useState<Work[] | null>(null);
+  const {ticked, full, tick, set, clear} = useTicks(page?.unpaid), [paying, setPaying] = useState<Work[] | null>(null);
   useHold(swiped !== null || ticked.length > 0, 'seen');
   useEffect(() => {
     if (!swiped) return;
@@ -82,8 +84,9 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
     flushSync(() => tick(work.workId, on));
     if (on) uncover(row);
   };
+  const alone = (work: Work) => isAlone(work, accounts, defaultAccountId, rates ?? []), all = page && send && allTicks(page.unpaid, ticked.map(({workId}) => workId), alone);
   /** One alone, without a rate, is asked for what arrived, as after a swipe. */
-  const pay = () => ticked.length === 1 && isAlone(ticked[0], accounts, defaultAccountId, rates ?? []) ? open(ticked[0], true) : setPaying(ticked);
+  const pay = () => ticked.length === 1 && alone(ticked[0]) ? open(ticked[0], true) : setPaying(ticked);
   /** The form goes, and the button that opened it with it. The focus is where it is after a single one. */
   const together = ([work, ...more]: Work[]) => {
     flushSync(() => {setPaying(null); clear(); marked(work, ...more)});
@@ -96,6 +99,7 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
     {page && due && page.unpaid.length > 0 && <section className="group unpaid due">
       <h2 ref={heading} tabIndex={-1}><Icon name="clock"/>{say('notPaidYet')}</h2>
       <Total sum={due} known={page.unpaid.length}>{send && <Subtotal sum={sum(ticked)} count={ticked.length} all={{sum: due, count: page.unpaid.length}}/>}</Total>
+      {all && <TickAll all={all} disabled={offline} set={set}/>}
       <ul>{page.unpaid.map(work => <li key={work.workId} className={send ? 'tickable' : undefined}>{send ? <><Tick work={work} on={ticked.includes(work)} disabled={offline || (full && !ticked.includes(work))} change={(on, row) => tickRow(work, on, row)}/><UnpaidRow work={work} still={offline} open={open} paid={leave} reload={load} swiped={swiped === work.workId} setSwiped={shown => setSwiped(shown ? work.workId : null)}/></> : <button className="row money" type="button" onClick={() => open(work)}><UnpaidParts work={work}/></button>}</li>)}</ul>
       {send && ticked.length > 0 && !offline && <div className="pay-ticked"><button type="button" onClick={pay}><Icon name="check"/><span>{ticked.length > 1 ? say('payMany', {count: String(ticked.length)}) : say('markPaid')}</span></button></div>}
     </section>}
@@ -104,12 +108,14 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
     {away && <OfflineHere/>}
     {failed && !away && <div className="card notice" role="alert"><p>{say('incomeFailed')}</p><button className="secondary-button" type="button" aria-busy={busy} onClick={() => {if (!busy) retry()}}>{t('Try Again', 'ลองอีกครั้ง')}</button></div>}
     {page && loading}
-    {paid && got && <section className="group paid">
-      <h2>{say('paidIn', {month: name})}</h2>
-      {paid.length > 0 ? <>
-        <Total sum={got} known={paid.length}/>
-        <ul>{paid.map(transaction => {const work = workOf(transaction); return <li key={transaction.transactionId}><button className="row money" type="button" onClick={() => work ? open(work) : openIncome(transaction)}><PaidParts transaction={transaction}/></button></li>})}</ul>
-      </> : <p>{say('nothingPaid', {month: name})}</p>}
+    {paid && got && <section className="paid">
+      <div className="paid-sum">
+        <h2>{say('paidIn', {month: name})}</h2>
+        {paid.length > 0 ? <Total sum={got} known={paid.length}/> : <p>{say('nothingPaid', {month: name})}</p>}
+      </div>
+      {inDays(paid).map(([day, inDay]) => <Day key={day} day={day} under>
+        {inDay.map(transaction => {const work = workOf(transaction); return <li key={transaction.transactionId}><button className="row money" type="button" onClick={() => work ? open(work) : openIncome(transaction)}><PaidParts transaction={transaction}/></button></li>})}
+      </Day>)}
     </section>}
   </>;
 }
@@ -125,16 +131,17 @@ export function NotPaid() {
   const say = useSay();
   return <span className="not-paid"><Icon name="clock"/>{say('notPaid')}</span>;
 }
-function Parts({transaction, day, children}: {transaction: Transaction; day: string; children: ReactNode}) {
+function Parts({transaction, note, children}: {transaction: Transaction; note: string | null; children: ReactNode}) {
   const {language} = useLanguage(), {categories, money, spoken} = useLedger(), category = categories.find(item => item.categoryId === transaction.categoryId), units = transaction.originalAmount ?? transaction.entries[0].amount, currency = transaction.originalCurrency ?? '';
   return <><Tile category={category?.icon}/>
-    <span className="row-text"><span>{category && categoryName(category, language)}</span><small>{dayText(day, language)}</small></span>
+    <span className="row-text"><span>{category && categoryName(category, language)}</span>{note && <small>{note}</small>}</span>
     <span className="row-value"><Spoken text={money(units, currency)} spoken={spoken(units, currency)}/><small>{children}</small></span><Icon name="next"/></>;
 }
-const UnpaidParts = ({work}: {work: Work}) => <Parts transaction={asIncome(work)} day={work.workedOn}><NotPaid/></Parts>;
+const UnpaidParts = ({work}: {work: Work}) => <Parts transaction={asIncome(work)} note={dayText(work.workedOn, useLanguage().language)}><NotPaid/></Parts>;
+/** It stands under the day on which it was paid, so only another day of the work is said. */
 function PaidParts({transaction}: {transaction: Transaction}) {
   const {language} = useLanguage(), say = useSay(), {workedOn, occurredOn} = transaction;
-  return <Parts transaction={transaction} day={workedOn ?? occurredOn}><span className="is-paid"><Icon name="check"/>{workedOn && workedOn !== occurredOn ? say('paidDay', {day: dayText(occurredOn, language)}) : say('paid')}</span></Parts>;
+  return <Parts transaction={transaction} note={workedOn && workedOn !== occurredOn ? say('workedDay', {day: dayText(workedOn, language)}) : null}><span className="is-paid"><Icon name="check"/>{say('paid')}</span></Parts>;
 }
 
 type UnpaidRowProps = {work: Work; /** Nothing can be sent. */ still: boolean; open: OpenWork; paid: (work: Work, /** The focus was in the row. */ inside: boolean) => void; /** It is not as it was here. */ reload: () => void; swiped: boolean; setSwiped: (shown: boolean) => void};

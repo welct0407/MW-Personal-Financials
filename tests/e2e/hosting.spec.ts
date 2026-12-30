@@ -3,7 +3,7 @@ import {API_ORIGIN} from './addresses.ts';
 import {expect, test} from './people.ts';
 
 // All browser tests use the app behind the published policy (serve.ts) and fail when it blocks something (people.ts).
-test('every file comes with the published headers, and the policy blocks inline code', async ({page, request, blocked}) => {
+test('every file comes with the published headers, and the policy blocks inline code', {tag: '@desktop-iphone'}, async ({page, request, blocked}) => {
   const [everywhere, assets] = hostingConfig(API_ORIGIN).headers;
   for (const path of ['/', '/offline.html', '/sw.js', '/manifest.webmanifest', '/licences.txt']) {
     const answer = await request.get(path);
@@ -19,7 +19,7 @@ test('every file comes with the published headers, and the policy blocks inline 
   await expect.poll(() => blocked.splice(0).length).toBeGreaterThan(0);
 });
 
-test('the licences of the drawings open as text, also with the service worker, and take no room on the device', async ({page}) => {
+test('the licences of the drawings open as text, also with the service worker, and take no room on the device', {tag: '@desktop-iphone'}, async ({page}) => {
   await page.goto('/#accounts');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   const answer = await page.goto('/licences.txt');

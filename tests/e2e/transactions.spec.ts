@@ -77,7 +77,7 @@ test('opening balance, expense, foreign expense, transfer and delete with Undo, 
   } finally { await owner.end(); }
 });
 
-test('without a rate a foreign expense goes by the last one, is listed, and can be corrected', async ({page, person}) => {
+test('without a rate a foreign expense goes by the last one, is listed, and can be corrected', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const card = unique('Travel');
   await open(page, person);
   await addAccount(page, card, {type: 'Card'});
@@ -116,7 +116,7 @@ test('without a rate a foreign expense goes by the last one, is listed, and can 
   await balance(page, card).toContainText('4,936 THB');
 });
 
-test('without an answer about earlier exchanges nobody is held up', async ({page, person}) => {
+test('without an answer about earlier exchanges nobody is held up', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const card = unique('Dollar');
   await open(page, person);
   await addAccount(page, card, {type: 'Card', currency: 'USD'});
@@ -252,7 +252,7 @@ test('digits typed after the decimal mark never make an amount in yen larger', a
   } finally { await owner.end(); }
 });
 
-test('a balance is corrected to the real one, and its opening can be changed', async ({page, person}) => {
+test('a balance is corrected to the real one, and its opening can be changed', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const bank = unique('Bank');
   await open(page, person);
   await addAccount(page, bank);
@@ -349,7 +349,7 @@ test('what is not certain is said: a lost answer, balances that did not load, an
   await done(page);
 });
 
-test('a new account whose opening balance got no answer says so, and the same request is sent again', async ({page, person}) => {
+test('a new account whose opening balance got no answer says so, and the same request is sent again', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const bank = unique('Fresh'), sent: string[] = [];
   await open(page, person);
   await page.route('**/api/commands', async route => {
@@ -369,7 +369,7 @@ test('a new account whose opening balance got no answer says so, and the same re
   expect(sent[1]).toBe(sent[0]);
 });
 
-test('a transfer to the other person is recorded for both, and only its sender can change it', async ({page}) => {
+test('a transfer to the other person is recorded for both, and only its sender can change it', {tag: '@desktop-iphone'}, async ({page}) => {
   const alex = await addPerson('en', {called: 'Alex'}), sam = await addPerson('en', {called: 'Sam'}), wallet = unique('Wallet'), savings = unique('Savings');
   await other(page, async samsPage => {
     await open(samsPage, sam, 'accounts', [alex]);
@@ -476,7 +476,7 @@ test('the account that a transfer to someone last went to is chosen again, while
   });
 });
 
-test('a long list loads 50 at a time, and what failed to load is asked for again in its place', async ({page, person}) => {
+test('a long list loads 50 at a time, and what failed to load is asked for again in its place', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const account = {accountId: '10000000-0000-4000-8000-000000000000', name: 'Busy', accountType: 'bank', ownerUserId: person.userId, currency: 'THB', archivedAt: null, version: 1, balance: 5, lastUsedAt: null, hasOpening: true};
   const all = Array.from({length: 2_000}, (_, index) => ({transactionId: `20000000-0000-4000-8000-${String(index).padStart(12, '0')}`, kind: 'opening', ownerUserId: person.userId, counterpartyUserId: null, occurredOn: `2024-01-${String(28 - Math.floor(index / 75)).padStart(2, '0')}`,
     categoryId: null, originalCurrency: null, originalAmount: null, bahtAmount: null, isEstimate: false, note: `Row ${index}`, voidedAt: null, version: 1, createdAt: `2024-02-01T00:00:00.${String(999 - index % 1000).padStart(3, '0')}Z`, entries: [{lineNo: 1, accountId: account.accountId, amount: 100 + index}]}));
@@ -503,7 +503,7 @@ test('a long list loads 50 at a time, and what failed to load is asked for again
   expect(asked).toEqual(['50@0', '50@50', '50@100', '50@100']);
 });
 
-test('no amount, note or name is kept on the device, in an address or in the console', async ({page, person}) => {
+test('no amount, note or name is kept on the device, in an address or in the console', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const name = unique('Secret'), said: string[] = [], addresses: string[] = [];
   page.on('console', message => said.push(message.text()));
   page.on('framenavigated', frame => addresses.push(frame.url()));
@@ -696,7 +696,7 @@ for (const language of ['en', 'th'] as const) {
   });
 }
 
-test('a merchant is the title of its row, the category comes before the account, and no list shows a note', async ({page, person}) => {
+test('a merchant is the title of its row, the category comes before the account, and no list shows a note', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const day = `${month()}-01`, account = await seed(person, async at => {
     const bank = await at.account('Bank', {opening: 1_000_000});
     await at.spend(bank, 5_000, day, {merchant: 'Cafe', note: 'Secret'});
@@ -733,7 +733,7 @@ test('a merchant is the title of its row, the category comes before the account,
   await expect(row(page, 'Cafe').getByRole('button')).toHaveAccessibleName('Restore Cafe');
 });
 
-test('a correction is only deleted when that was meant', async ({page, person}) => {
+test('a correction is only deleted when that was meant', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await seed(person, async at => {await at.account('Bank')});
   await open(page, person);
   await row(page, 'Bank').getByRole('link').click();

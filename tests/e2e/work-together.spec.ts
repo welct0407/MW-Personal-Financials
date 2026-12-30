@@ -1,6 +1,6 @@
 import type {Locator, Page} from '@playwright/test';
 import {brokenAmounts, done, goTo, misfits, open, openWallet, other, press, sheet, status, tap, title} from './ledger.ts';
-import {addPerson, expect, type Person, test} from './people.ts';
+import {addPerson, expect, type Person, test, unique} from './people.ts';
 import {seed} from './seed.ts';
 import {wire} from './wire.ts';
 import {begun, day, drag, faint, got, item, left, paid, unpaid, works} from './work.ts';
@@ -11,7 +11,8 @@ test.use({serviceWorkers: 'block'});
 
 test.afterEach(({page}) => page.unrouteAll({behavior: 'ignoreErrors'}));
 
-const boxes = (page: Page) => unpaid(page).getByRole('checkbox'), box = (page: Page, text: string) => item(page, text).getByRole('checkbox');
+/** Those of the rows, and the one above them for all. */
+const boxes = (page: Page) => unpaid(page).getByRole('listitem').getByRole('checkbox'), all = (page: Page) => unpaid(page).getByRole('checkbox', {name: 'Select All', exact: true}), box = (page: Page, text: string) => item(page, text).getByRole('checkbox');
 const subtotal = (page: Page) => unpaid(page).locator('.subtotal'), button = (page: Page) => page.locator('.pay-ticked').getByRole('button');
 /** Three that are unpaid, of 500, 600 and 700 baht. The last is the newest and first in the list. */
 const three = (person: Person) => begun(person, async (at, bank, category) => {for (const [amount, back] of [[50_000, 3], [60_000, 2], [70_000, 1]]) await at.work(bank, amount, day(back), {category})});
@@ -76,6 +77,112 @@ test('two are ticked, paid with one day and one account, and taken back at once'
   await expect(unpaid(page).getByRole('checkbox', {checked: true})).toHaveCount(0);
   expect(line.sent.map(({operation}) => operation)).toEqual(['work.pay_all', 'work.unpay_all']);
   expect(await works(person)).toEqual(still);
+});
+
+test('one box ticks all of them or none, says when it is only some, and nothing moves', async ({page, person}) => {
+  await three(person);
+  await open(page, person, 'income');
+  const rows = unpaid(page).getByRole('listitem'), places = async () => [await place(all(page)), ...await Promise.all([0, 1, 2].map(at => place(rows.nth(at))))], line = await wire(page);
+  await expect(all(page)).not.toBeChecked();
+  await expect(all(page)).not.toBeChecked({indeterminate: true});
+  const before = await places();
+  // Its circle stands over those of the rows, and a finger can hit it, also on the words.
+  const circle = (what: Locator) => what.evaluate(node => {const {x, width} = (node.nextElementSibling as Element).getBoundingClientRect(); return [x, width]});
+  expect(await circle(all(page))).toEqual(await circle(boxes(page).first()));
+  expect((await unpaid(page).locator('.tick-all').boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await unpaid(page).getByText('Select All').click();
+  await expect(unpaid(page).getByRole('checkbox', {checked: true})).toHaveCount(4);
+  await expect(all(page)).not.toBeChecked({indeterminate: true});
+  await expect(subtotal(page)).toHaveText('1,800 THB1,800 Thai baht3 selected');
+  await expect(button(page)).toHaveText('Mark 3 as Paid');
+  expect(await places()).toEqual(before);
+  await box(page, '600 THB').uncheck();
+  // Mixed, also for a screen reader.
+  await expect(all(page)).toBeChecked({indeterminate: true});
+  expect(await places()).toEqual(before);
+  // From there it ticks all of them, and then none, also with the keyboard.
+  await all(page).focus();
+  await page.keyboard.press('Space');
+  await expect(subtotal(page)).toContainText('3 selected');
+  await expect(all(page)).toBeChecked();
+  await page.keyboard.press('Space');
+  await expect(unpaid(page).getByRole('checkbox', {checked: true})).toHaveCount(0);
+  await expect(subtotal(page)).toHaveText('');
+  await expect(button(page)).toHaveCount(0);
+  await expect(all(page)).not.toBeChecked({indeterminate: true});
+  await expect(all(page)).toBeFocused();
+  // Ticked one by one it is all of them, too.
+  for (const each of [0, 1, 2]) await boxes(page).nth(each).check();
+  await expect(all(page)).toBeChecked();
+  await button(page).click();
+  await press(page, 'Save');
+  await done(page);
+  await expect(status(page, '3 marked as paid')).toBeVisible();
+  await expect(unpaid(page)).toHaveCount(0);
+  await page.getByRole('button', {name: 'Undo'}).click();
+  await expect(boxes(page)).toHaveCount(3);
+  await expect(all(page)).not.toBeChecked();
+  await expect(all(page)).not.toBeChecked({indeterminate: true});
+  expect(line.sent.map(({operation}) => operation)).toEqual(['work.pay_all', 'work.unpay_all']);
+  expect(await works(person)).toEqual(still);
+});
+
+test('one that has to be marked alone is left out by the box for all, which is only there for two or more', {tag: '@desktop-iphone'}, async ({page, person}) => {
+  await begun(person, async (at, bank, category) => {await at.work(bank, 500_000, day(2), {category, currency: 'KRW'}); await at.work(bank, 50_000, day(1), {category}); await at.work(bank, 60_000, day(0), {category})});
+  await open(page, person, 'income');
+  await onlyRates(page, []);
+  await box(page, 'KRW').check();
+  await all(page).click();
+  await expect(box(page, 'KRW')).not.toBeChecked();
+  // Not every row is ticked. A second tap clears them all the same.
+  await expect(all(page)).toBeChecked({indeterminate: true});
+  await all(page).click();
+  await expect(unpaid(page).getByRole('checkbox', {checked: true})).toHaveCount(0);
+  await expect(all(page)).not.toBeChecked({indeterminate: true});
+  await all(page).click();
+  await expect(subtotal(page)).toHaveText('1,100 THB1,100 Thai baht2 selected');
+  await button(page).click();
+  await expect(sheet(page).locator('.row-error')).toHaveCount(0);
+  await tap(sheet(page).locator('.sheet-cancel'));
+  await done(page);
+  await box(page, '500 THB').uncheck();
+  await button(page).click();
+  await press(page, 'Save');
+  await done(page);
+  // One and one alone are left.
+  await expect(boxes(page)).toHaveCount(2);
+  await expect(all(page)).toHaveCount(0);
+  expect((await works(person)).filter(text => text.includes('paid'))).toEqual([`${day(0)} 60000 THB, paid ${day(0)} 60000`]);
+});
+
+test('one that another device has paid while all are ticked is not ticked any more, and one that it has added is not yet', {tag: '@desktop-iphone'}, async ({page, person}) => {
+  await three(person);
+  await open(page, person, 'income');
+  await all(page).check();
+  await other(page, async second => {
+    await open(second, person, 'income');
+    await item(second, '600 THB').getByRole('button').click();
+    await press(second, 'Mark as Paid');
+    await expect(status(second, 'Marked as paid')).toBeVisible();
+  });
+  await button(page).click();
+  await press(page, 'Save');
+  await expect(sheet(page)).toContainText('Changed on another device.');
+  await press(page, 'Load Latest');
+  await expect(sheet(page).getByRole('heading', {level: 2})).toHaveText('Mark 2 as Paid');
+  await tap(sheet(page).locator('.sheet-cancel'));
+  await done(page);
+  await expect(boxes(page)).toHaveCount(2);
+  await expect(all(page)).toBeChecked();
+  await seed(person, async at => {await at.work(await at.named('Bank'), 90_000, day(0), {category: await at.category(unique('Work two'), {work: true})})});
+  // What is saved here loads the list again, so what the other device has added comes along.
+  await item(page, '500 THB').getByRole('button').click();
+  await press(page, 'Mark as Paid');
+  await done(page);
+  await expect(item(page, '900 THB')).toBeVisible();
+  await expect(box(page, '900 THB')).not.toBeChecked();
+  await expect(box(page, '700 THB')).toBeChecked();
+  await expect(all(page)).toBeChecked({indeterminate: true});
 });
 
 test('all of them go, balances and the overview follow, and the default account is the one that is chosen', async ({page, person}) => {
@@ -164,7 +271,7 @@ test('with the keyboard each box has a name of its own, and Space ticks it', asy
   await expect(status(page, 'Marked as paid')).toBeVisible();
 });
 
-test('a reply that got lost is asked for again as the same request, and nothing is paid twice', async ({page, person}) => {
+test('a reply that got lost is asked for again as the same request, and nothing is paid twice', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await three(person);
   await open(page, person, 'income');
   const line = await wire(page);
@@ -204,7 +311,7 @@ test('one that another device has marked as paid meanwhile stops all of them, an
   expect(await works(person)).toEqual([[3, 50_000], [2, 60_000], [1, 70_000]].map(([back, amount]) => `${day(back)} ${amount} THB, paid ${day(0)} ${amount}`));
 });
 
-test('work in another currency is paid by the rate of the day, and without one nothing is', async ({page, person}) => {
+test('work in another currency is paid by the rate of the day, and without one nothing is', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await begun(person, async (at, bank, category) => {await at.work(bank, 10_000, day(2), {category, currency: 'JPY'}); await at.work(bank, 50_000, day(1), {category}); await at.work(bank, 500_000, day(0), {category, currency: 'KRW'}); await at.account('Dollars', {currency: 'USD'})});
   const today = workDay(), yen = {currency: 'JPY', rateOn: today, currencyAmount: 1_000, bahtAmount: 23_000};
   await open(page, person, 'income');
@@ -234,7 +341,7 @@ test('work in another currency is paid by the rate of the day, and without one n
   expect(await works(person)).toEqual([`${day(2)} 10000 JPY, paid ${today} 230000`, `${day(1)} 50000 THB, paid ${today} 50000`, `${day(0)} 500000 KRW`]);
 });
 
-test('one alone without a rate has a form of its own, as after a swipe, where what arrived is typed', async ({page, person}) => {
+test('one alone without a rate has a form of its own, as after a swipe, where what arrived is typed', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await begun(person, async (at, bank, category) => {await at.work(bank, 500_000, day(1), {category, currency: 'KRW'}); await at.work(bank, 50_000, day(0), {category})});
   await open(page, person, 'income');
   await onlyRates(page, []);
@@ -298,7 +405,7 @@ test('Undo leaves one out that another device has changed since, and takes back 
   expect(await works(person)).toEqual(still);
 });
 
-test('into an account in another currency, what arrives there is said as well', async ({page, person}) => {
+test('into an account in another currency, what arrives there is said as well', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await begun(person, async (at, _, category) => {const dollars = await at.account('Dollars', {currency: 'USD'}); await at.work(dollars, 5_000, day(1), {category, currency: 'USD'}); await at.work(dollars, 70_000, day(0), {category})});
   await open(page, person, 'income');
   await onlyRates(page, [{currency: 'USD', rateOn: workDay(), currencyAmount: 100, bahtAmount: 3_500}]);
@@ -311,13 +418,14 @@ test('into an account in another currency, what arrives there is said as well', 
   expect(await works(person)).toEqual([`${day(1)} 5000 USD, paid ${day(0)} 5000`, `${day(0)} 70000 THB, paid ${day(0)} 2000`]);
 });
 
-test('without a connection nothing is ticked or paid, and what was ticked still is when it is back', async ({page, person}) => {
+test('without a connection nothing is ticked or paid, and what was ticked still is when it is back', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await three(person);
   await open(page, person, 'income');
   const line = await wire(page);
   await box(page, '500 THB').check();
   await line.lose();
   await expect(box(page, '600 THB')).toBeDisabled();
+  await expect(all(page)).toBeDisabled();
   await expect(button(page)).toHaveCount(0);
   await expect(box(page, '500 THB')).toBeChecked();
   await line.back();
@@ -327,7 +435,7 @@ test('without a connection nothing is ticked or paid, and what was ticked still 
   await expect(subtotal(page)).toContainText('2 selected');
 });
 
-test('in the app of the other person there are no boxes to look at, and with full control it is done for them', async ({page}) => {
+test('in the app of the other person there are no boxes to look at, and with full control it is done for them', {tag: '@desktop-iphone'}, async ({page}) => {
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
   await begun(alex);
   await three(sam);
@@ -336,7 +444,7 @@ test('in the app of the other person there are no boxes to look at, and with ful
   await openWallet(page, sam);
   await goTo(page, 'Income');
   await expect(unpaid(page).getByRole('listitem')).toHaveCount(3);
-  await expect(boxes(page)).toHaveCount(0);
+  await expect(unpaid(page).getByRole('checkbox')).toHaveCount(0);
   await page.locator('.adders .view-exit').click();
   await openWallet(page, sam, true);
   await goTo(page, 'Income');
@@ -389,7 +497,7 @@ for (const [width, height, motion] of [[440, 956, 'no-preference'], [440, 956, '
   const scrolled = () => page.evaluate(() => document.documentElement.scrollTop + (document.querySelector('main') as Element).scrollTop);
   /** The place of each row as against the button, which appears with the first one. */
   await boxes(page).first().check();
-  const over = await page.evaluate(() => {const top = (document.querySelector('.pay-ticked button') as Element).getBoundingClientRect().top; return [...document.querySelectorAll('.unpaid li')].map(node => Math.round(node.getBoundingClientRect().bottom - top))}), covered = over.findIndex(by => by > 0);
+  const over = await page.evaluate(() => {const top = (document.querySelector('.pay-ticked button') as Element).getBoundingClientRect().top; return [...document.querySelectorAll('.unpaid li')].map(node => node.getBoundingClientRect().bottom - top)}), covered = over.findIndex(by => by > 0);
   expect(await scrolled()).toBe(0);
   // By the mouse and nothing else: a click of the test would scroll by itself.
   const [x, y] = await place(boxes(page).nth(covered - 1));
@@ -401,8 +509,9 @@ for (const [width, height, motion] of [[440, 956, 'no-preference'], [440, 956, '
   await expect(button(page)).toHaveCount(0);
   const [side, top] = await place(boxes(page).nth(covered));
   await page.mouse.click(side + 20, top + 20);
-  // Just far enough: all of it, and a little space.
-  if (motion === 'reduce') expect(await scrolled()).toBe(over[covered] + 8); else await expect.poll(scrolled).toBe(over[covered] + 8);
+  // Just far enough: all of it, and a little space, in whole pixels.
+  const by = Math.ceil(over[covered] + 8);
+  if (motion === 'reduce') expect(await scrolled()).toBe(by); else await expect.poll(scrolled).toBe(by);
   await expect(boxes(page).nth(covered)).toBeChecked();
 });
 
@@ -430,6 +539,7 @@ for (const language of ['en', 'th'] as const) test(`it fits at 320 px with the l
   await open(page, person, 'income');
   await onlyRates(page, []);
   await expect(boxes(page)).toHaveCount(3);
+  await expect(unpaid(page).locator('.tick-all')).toHaveText(language === 'en' ? 'Select All' : 'เลือกทั้งหมด');
   for (const font of ['', '"DejaVu Sans"']) for (const [width, size] of [[320, '212.5%'], [320, ''], [390, ''], [820, '212.5%'], [1180, '']] as const) {
     await page.setViewportSize({width, height: 700});
     await page.evaluate(([size, font]) => {document.documentElement.style.fontSize = size; document.documentElement.style.fontFamily = font}, [size, font]);
@@ -447,6 +557,6 @@ for (const language of ['en', 'th'] as const) test(`it fits at 320 px with the l
   await expect.poll(() => misfits(page), 'the form').toEqual({wide: false, cut: []});
   for (const colorScheme of ['light', 'dark'] as const) for (const contrast of ['no-preference', 'more'] as const) {
     await page.emulateMedia({colorScheme, contrast});
-    expect(await faint(page, '.unpaid .total .main, .unpaid .total small, .pay-ticked span, .sheet .row-text, .sheet .row-value, .sheet .row-error, .sheet h2'), `${colorScheme}, ${contrast}`).toEqual([]);
+    expect(await faint(page, '.unpaid .total .main, .unpaid .total small, .tick-all > span, .pay-ticked span, .sheet .row-text, .sheet .row-value, .sheet .row-error, .sheet h2'), `${colorScheme}, ${contrast}`).toEqual([]);
   }
 });

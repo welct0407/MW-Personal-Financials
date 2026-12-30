@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {Transaction} from '../../apps/pwa/src/records.ts';
-import {extended, type Loaded, refreshed, shown} from '../../apps/pwa/src/ledger.ts';
+import {extended, inDays, type Loaded, refreshed, shown} from '../../apps/pwa/src/ledger.ts';
 
 const make = (id: string, day: number, more: Partial<Transaction> = {}) => ({transactionId: id, occurredOn: `2026-01-${String(day).padStart(2, '0')}`, createdAt: '2026-02-01T00:00:00.000Z', version: 1, voidedAt: null, isEstimate: false, entries: [{lineNo: 1, accountId: 'x', amount: -1}], ...more}) as Transaction;
 const ids = (loaded: Loaded, filter = {}) => shown(loaded, filter).map(item => `${item.transactionId}${item.version}`).join(' ');
@@ -15,6 +15,11 @@ test('a change appears in its place, moves or goes, without loading anything', (
   assert.equal(ids({...loaded, changed: changed(make('b', 5, {version: 2, voidedAt: 'now'}))}), 'c1 a1');
   // The same day: the one entered last comes first.
   assert.equal(ids({...loaded, changed: changed(make('0', 5, {createdAt: '2026-02-02T00:00:00.000Z'}))}), 'c1 01 b1 a1');
+});
+test('the days come one after the other, the latest first, and what is of one day keeps its order', () => {
+  const days = (...items: Transaction[]) => inDays(items).map(([day, inDay]) => `${day.slice(-2)}: ${inDay.map(({transactionId}) => transactionId).join(' ')}`);
+  assert.deepEqual(days(make('a', 5), make('b', 12), make('c', 5), make('d', 9), make('e', 12)), ['12: b e', '09: d', '05: a c']);
+  assert.deepEqual(days(), []);
 });
 test('each list keeps only what belongs in it', () => {
   const loaded = {rows: [], next: null, changed: changed(make('a', 1, {voidedAt: 'now'}), make('b', 2, {isEstimate: true}), make('c', 3, {entries: [{lineNo: 1, accountId: 'y', amount: 1}]}))};

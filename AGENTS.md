@@ -39,3 +39,5 @@ AppSheet, `integration-agent/`, AI Collection, and the loan-specific runbooks, d
 `npm run check` runs lint, typecheck, build and unit tests. Browser tests: `npm run test:e2e`.
 
 GitHub's check must pass before anything goes on DEV. It leaves the browser tests out when no changed file is used by one: notes, settings of the online services, the loan address, unit and database tests (owner, 28 December 2026). `scripts/browser-tests-needed.ts` holds the list and counts from the last commit that passed; any other file, or any doubt, runs them all. Add a file to the list only when no browser test loads or runs it. To run them anyway, start the workflow with `all_tests`.
+
+Browser tests run on every device unless the test has a tag, `{tag: '@desktop-iphone'}` (not on the iPads) or `{tag: '@desktop'}` (the computer only). A new test gets no mark unless it surely does not depend on the screen (no size, colour, touch, scrolling, focus or tabs). The files are split over machines by measured seconds in `tests/e2e/seconds.json`; renew them with `node scripts/browser-test-part.ts --measure <logs>` from the logs of all parts of a project (owner, 30 December 2026).

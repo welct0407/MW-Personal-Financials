@@ -58,7 +58,7 @@ test('money that came in is green, money that went out red, and everything else 
   }
 });
 
-test('the list is by day and then by when it was entered, also just after something was added, moved, deleted or sent', async ({page, person}) => {
+test('the list is by day and then by when it was entered, also just after something was added, moved, deleted or sent', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await seed(person, async at => {const bank = await at.account('Bank'); for (const [amount, day] of [[100, 5], [200, 20], [300, 5], [400, 1]]) await at.spend(bank, amount * 100, on(day))});
   await open(page, person, 'transactions');
   const order = (...names: number[]) => expect.poll(() => amounts(page)).toEqual(names.map(name => `−${name} THB`));
@@ -206,7 +206,7 @@ test('a period is chosen with two taps, works with Show, stays while the app is 
   await expect.poll(() => amounts(page)).toHaveLength(6);
 });
 
-test('what was saved and is not in the list shown says so, and the list stays as it is', async ({page, person}) => {
+test('what was saved and is not in the list shown says so, and the list stays as it is', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const name = `Work one ${person.userId.slice(0, 8)}`;
   await spread(person);
   await seed(person, async at => {await at.category(name, {work: true})});
@@ -302,7 +302,7 @@ test('a calendar has one stop for Tab, and arrows, Home, End, Page Up and Page D
   await expect(dates(page)).toBeFocused();
 });
 
-test('what waits on the device is there whatever period is shown, and without a connection the window still opens', async ({page, person}) => {
+test('what waits on the device is there whatever period is shown, and without a connection the window still opens', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await spread(person);
   await open(page, person, 'transactions');
   const line = await wire(page);
@@ -326,7 +326,7 @@ test('what waits on the device is there whatever period is shown, and without a 
   await expect.poll(() => amounts(page)).toEqual(['−200 THB']);
 });
 
-test('in the app of the other person the period is about their list, and one’s own stays apart', async ({page}) => {
+test('in the app of the other person the period is about their list, and one’s own stays apart', {tag: '@desktop-iphone'}, async ({page}) => {
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
   await spread(alex);
   await seed(sam, async at => {const bank = await at.account('Bank'); await at.spend(bank, 12_300, on(5)); await at.spend(bank, 45_600, on(9))});

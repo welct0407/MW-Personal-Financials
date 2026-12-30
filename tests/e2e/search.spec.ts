@@ -108,7 +108,7 @@ test('what is typed finds entries by merchant, note and amount, and the list sta
   expect(kept).not.toMatch(/garden|eleven|quiet|1890|65\.5|%25_off/i);
 });
 
-test('what was changed is asked for again, however much of the list is there, and a page that fails is tried again', async ({page, person}) => {
+test('what was changed is asked for again, however much of the list is there, and a page that fails is tried again', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await seed(person, async at => {const bank = await at.account('Bank'); for (let turn = 0; turn < 70; turn++) await at.spend(bank, 1_000 + turn * 100, today(-turn), {note: 'Shop'}); await at.spend(bank, 12_300, today(), {note: 'Else'})});
   await open(page, person, 'transactions');
   const {all} = asked(page), more = page.getByRole('button', {name: 'Show More'});
@@ -156,7 +156,7 @@ test('what was changed is asked for again, however much of the list is there, an
   await expect(rows(page)).toHaveText([/−79 THB/]);
 });
 
-test('the entries of the other person are searched on their side, in both modes, and nothing else', async ({page}) => {
+test('the entries of the other person are searched on their side, in both modes, and nothing else', {tag: '@desktop-iphone'}, async ({page}) => {
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'}), sent: string[] = [];
   await seed(alex, async at => {await at.spend(await at.account('Own', {opening: 100_000}), 5_000, today(), {merchant: 'Noodles own'})});
   await seed(sam, async at => {await at.spend(await at.account('Purse', {opening: 100_000}), 6_000, today(), {merchant: 'Noodles theirs'})});
@@ -186,7 +186,7 @@ test('the entries of the other person are searched on their side, in both modes,
   await expect(page.locator('body')).not.toContainText('Noodles theirs');
 });
 
-test('without a connection the search waits, and goes on by itself', async ({page, person}) => {
+test('without a connection the search waits, and goes on by itself', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await seed(person, async at => {const bank = await at.account('Bank'); await at.spend(bank, 5_000, today(), {merchant: 'Tea'}); await at.spend(bank, 6_000, today(), {merchant: 'Coffee'})});
   await open(page, person, 'transactions');
   const line = await wire(page);

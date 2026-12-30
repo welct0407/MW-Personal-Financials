@@ -6,6 +6,8 @@ runs:
     - shell: bash
       run: |
         set -euo pipefail
+        # A server that does not answer is given up after 20 seconds and asked again, also in the later steps of the job.
+        printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "20";' 'Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99-give-up > /dev/null
         sudo apt-get install -y -q postgresql-common locales
         sudo locale-gen en_US.UTF-8
         sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y

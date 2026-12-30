@@ -6,7 +6,7 @@ import {Sheet} from './dialogs.tsx';
 import {DayField, dayFits, Group, SelectField, Trouble} from './fields.tsx';
 import {useFinding} from './finding.ts';
 import {Icon} from './Icon.tsx';
-import {paidTogether, paymentFor, ratesFor, type Sum, unpaidSum} from './income.ts';
+import {type AllTicks, MOST, paidTogether, paymentFor, ratesFor, type Sum, unpaidSum} from './income.ts';
 import {useLanguage} from './language.tsx';
 import {Figure} from './Month.tsx';
 import {categoryName, dayText, Spoken, useLedger} from './money.tsx';
@@ -17,20 +17,24 @@ import {useSay} from './wording.ts';
 
 /* Money for work can come in one sum for several entries. They are ticked in the list, and marked as paid together. */
 
-/** As many as the API takes at once. */
-const MOST = 100;
 /** Which entries are ticked. One that is not unpaid any more is not ticked either, and is not again when it comes back. */
-export function useTicks(unpaid: readonly Work[] | undefined): {ticked: Work[]; full: boolean; tick: (workId: string, on: boolean) => void; clear: () => void} {
+export function useTicks(unpaid: readonly Work[] | undefined): {ticked: Work[]; full: boolean; tick: (workId: string, on: boolean) => void; /** These and no others. */ set: (workIds: string[]) => void; clear: () => void} {
   const [ids, setIds] = useState<readonly string[]>([]), left = unpaid ? ids.filter(id => unpaid.some(({workId}) => workId === id)) : ids;
   if (left.length < ids.length) setIds(left);
   return {
     ticked: unpaid?.filter(({workId}) => left.includes(workId)) ?? [], full: left.length >= MOST,
-    tick: (workId, on) => setIds(known => on ? [...known, workId] : known.filter(id => id !== workId)), clear: () => setIds([]),
+    tick: (workId, on) => setIds(known => on ? [...known, workId] : known.filter(id => id !== workId)), set: setIds, clear: () => setIds([]),
   };
 }
 export function Tick({work, on, disabled, change}: {work: Work; on: boolean; disabled: boolean; change: (on: boolean, row: Element | null) => void}) {
   const {language} = useLanguage(), {categories, spoken} = useLedger(), category = categories.find(item => item.categoryId === work.categoryId);
   return <label className="tick"><input type="checkbox" checked={on} disabled={disabled} aria-label={[category && categoryName(category, language), dayText(work.workedOn, language), spoken(work.originalAmount, work.originalCurrency)].filter(Boolean).join(', ')} onChange={(event: ChangeEvent<HTMLInputElement>) => change(event.target.checked, event.target.closest('li'))}/><Icon name="check"/></label>;
+}
+/** One box for all of them, above those of the rows. */
+export function TickAll({all: {state, next}, disabled, set}: {all: AllTicks; disabled: boolean; set: (workIds: string[]) => void}) {
+  const say = useSay(), some = state === 'some';
+  // The browser says itself that it is mixed, and forgets that with each tap.
+  return <label className="tick-all"><span className="tick"><input type="checkbox" checked={state === 'all'} disabled={disabled} ref={node => {if (node) node.indeterminate = some}} onChange={() => set(next)}/><Icon name={some ? 'minus' : 'check'}/></span><span>{say('selectAll')}</span></label>;
 }
 /**
  * What is ticked comes to, beside the sum of everything. The place for it is always there (`data-` in style.css), as large as
@@ -54,7 +58,7 @@ export function uncover(row: Element | null) {
   if (!row || !button || !main) return;
   const hidden = row.getBoundingClientRect().bottom - button.getBoundingClientRect().top;
   if (hidden <= 0) return;
-  (getComputedStyle(main).overflowY === 'auto' ? main : document.documentElement).scrollBy({top: hidden + ROW_GAP, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+  (getComputedStyle(main).overflowY === 'auto' ? main : document.documentElement).scrollBy({top: Math.ceil(hidden + ROW_GAP), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
 }
 
 /** The accounts that money can come into, the one used last first, and the one to start with: without a default, the one that all are for. */

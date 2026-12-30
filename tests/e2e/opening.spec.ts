@@ -36,7 +36,7 @@ const heard = (page: Page) => page.evaluate(() => [...new Set((window as unknown
 /** Whatever of the first person could show. */
 const ALEX = /Vault|Purse|Noodles|9,950|10,250/;
 
-test('before the sign-in has answered, the figures of the last time are there, "Updating" is all that is said, and nothing is asked', async ({page, person}) => {
+test('before the sign-in has answered, the figures of the last time are there, "Updating" is all that is said, and nothing is asked', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   const [opened] = await reopen(page, 'overview'), main = opened.getByRole('main'), asked: string[] = [];
   opened.on('request', request => {if (request.url().includes('/api/')) asked.push(request.url())});
@@ -70,7 +70,7 @@ test('before the sign-in has answered, the figures of the last time are there, "
   expect(asked).toEqual([]);
 });
 
-test('what the device keeps has no email, no token, no note, nothing from loans and nothing of anybody else’s app', async ({page}) => {
+test('what the device keeps has no email, no token, no note, nothing from loans and nothing of anybody else’s app', {tag: '@desktop-iphone'}, async ({page}) => {
   const me = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
   await seed(sam, async at => {await at.spend(await at.account('Jar', {opening: 777_700}), 3_300, today(), {merchant: 'Secret shop'})});
   await page.route('**/api/loan-profit*', route => route.fulfill({json: {...SEEN, owed: {status: 'ok', amount: 444_400}}, headers: {'access-control-allow-origin': '*'}}));
@@ -176,7 +176,7 @@ test('a control that opens, or a row that gets its arrow, keeps its place and it
   }
 });
 
-test('an expense added at once waits and is sent once after the sign-in, and everything else waits for it', async ({page, person}) => {
+test('an expense added at once waits and is sent once after the sign-in, and everything else waits for it', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   const [opened, line] = await reopen(page, 'transactions');
   await add(opened).click();
@@ -242,7 +242,7 @@ test('"Updating" is said only when it takes more than a second, and nothing make
   await expect(updating(opened)).toHaveCount(0);
 });
 
-test('Categories and Exchange Rates can be looked at while it is updating, and not without a connection', async ({page, person}) => {
+test('Categories and Exchange Rates can be looked at while it is updating, and not without a connection', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await seed(person, at => at.rate('JPY', '2020-01-01', 100, 2_500).catch(() => {/* Another test has put it there. */}));
   await alex(page, person);
   const [opened] = await reopen(page, 'overview'), main = opened.getByRole('main');
@@ -303,7 +303,7 @@ test('until the first figures are there, Income waits where Not Paid Yet will st
   expect((await main.locator('.due').boundingBox())?.y).toBe(above?.y);
 });
 
-test('a form that was opened before the sign-in answered stays as it is, and is saved straight away', async ({page, person}) => {
+test('a form that was opened before the sign-in answered stays as it is, and is saved straight away', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   const [opened, line] = await reopen(page, 'overview');
   await add(opened).click();
@@ -317,7 +317,7 @@ test('a form that was opened before the sign-in answered stays as it is, and is 
   expect([line.sent.length, await states(opened)]).toEqual([1, []]);
 });
 
-for (const who of ['another person', 'nobody'] as const) test(`the sign-in says that it is ${who}: nothing of the first person is seen again, and it is gone from the device`, async ({page, person}) => {
+for (const who of ['another person', 'nobody'] as const) test(`the sign-in says that it is ${who}: nothing of the first person is seen again, and it is gone from the device`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   const sam = await addPerson('en', {called: 'Sam'});
   await seed(sam, async at => {await at.account('Jar', {opening: 200_000})});
   await alex(page, person);
@@ -344,7 +344,7 @@ for (const who of ['another person', 'nobody'] as const) test(`the sign-in says 
   expect([await stored(sam), (await stored(person)).length]).toEqual([[], 1]);
 });
 
-for (const who of ['another person', 'nobody'] as const) test(`where the sign-in remembers ${who}, the copy is never shown`, async ({page, person}) => {
+for (const who of ['another person', 'nobody'] as const) test(`where the sign-in remembers ${who}, the copy is never shown`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   const sam = await addPerson('en', {called: 'Sam'});
   await alex(page, person);
   await page.context().addInitScript(() => {
@@ -363,7 +363,7 @@ for (const who of ['another person', 'nobody'] as const) test(`where the sign-in
   expect(JSON.stringify((await kept(opened)).form)).not.toMatch(ALEX);
 });
 
-for (const [what, code, button] of [['without access any more', 403, 'Sign Out'], ['with a sign-in that has ended', 401, 'Sign in with Google']] as const) test(`${what}: the copy leaves the screen and the device`, async ({page, person}) => {
+for (const [what, code, button] of [['without access any more', 403, 'Sign Out'], ['with a sign-in that has ended', 401, 'Sign in with Google']] as const) test(`${what}: the copy leaves the screen and the device`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   const [opened] = await reopen(page, 'accounts');
   await balance(opened, 'Vault').toContainText('9,950 THB');
@@ -377,7 +377,7 @@ for (const [what, code, button] of [['without access any more', 403, 'Sign Out']
   expect((await kept(opened)).form).toBeNull();
 });
 
-test('signing out before the sign-in has answered works, and leaves nothing', async ({page, person}) => {
+test('signing out before the sign-in has answered works, and leaves nothing', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   const [opened] = await reopen(page, 'settings');
   await opened.getByRole('main').getByRole('button', {name: 'Sign Out'}).click();
@@ -389,7 +389,7 @@ test('signing out before the sign-in has answered works, and leaves nothing', as
   expect([await kept(opened), await opened.evaluate(() => localStorage.getItem('test-sign-in'))]).toEqual([{form: null, waiting: []}, null]);
 });
 
-test('where the device deletes nothing at a sign-out, the next start does, and the copy is never seen again', async ({page, person}) => {
+test('where the device deletes nothing at a sign-out, the next start does, and the copy is never seen again', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   await page.context().addInitScript(() => {
     const texts: string[] = [];
@@ -411,7 +411,7 @@ test('where the device deletes nothing at a sign-out, the next start does, and t
   expect(await heard(opened)).not.toMatch(ALEX);
 });
 
-test('signing out in one tab takes the figures out of the other, which writes none', async ({page, person}) => {
+test('signing out in one tab takes the figures out of the other, which writes none', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   const other = await page.context().newPage();
   await other.goto('/#accounts');
@@ -440,7 +440,7 @@ test('Language is shut like everything else in Settings until the sign-in has an
   expect((await look())[0]).not.toBe(shut[0]);
 });
 
-test('a copy of more than a day ago, of tomorrow, of another form or a damaged one is not shown, and goes', async ({page, person}) => {
+test('a copy of more than a day ago, of tomorrow, of another form or a damaged one is not shown, and goes', {tag: '@desktop-iphone'}, async ({page, person}) => {
   test.slow();
   await alex(page, person);
   let from = page;
@@ -457,7 +457,7 @@ test('a copy of more than a day ago, of tomorrow, of another form or a damaged o
   }
 });
 
-test('in another month the copy opens without its month, which is never shown under the name of this one', async ({page, person}) => {
+test('in another month the copy opens without its month, which is never shown under the name of this one', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   const {month: then} = await copied(page);
   await rewrite(page, {month: {...then, month: month(-1)}});
@@ -469,7 +469,7 @@ test('in another month the copy opens without its month, which is never shown un
   await expect(row(opened, 'Food')).toContainText('50 THB');
 });
 
-test('without a connection the figures are there with their time, and online again they are new', async ({page, person}) => {
+test('without a connection the figures are there with their time, and online again they are new', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   await age(page, 23);
   const [opened, line] = await reopen(page, 'overview'), main = opened.getByRole('main');
@@ -500,7 +500,7 @@ test('without a connection the figures are there with their time, and online aga
   await expect.poll(async () => (await stored(person)).length).toBe(2);
 });
 
-test('after fifteen seconds without an answer, or when the sign-in or the load fails, it says Offline and goes on trying', async ({page, person}) => {
+test('after fifteen seconds without an answer, or when the sign-in or the load fails, it says Offline and goes on trying', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   await page.clock.install();
   const [late] = await reopen(page, 'overview');
@@ -531,7 +531,7 @@ test('after fifteen seconds without an answer, or when the sign-in or the load f
   await expect(pill(third)).toHaveCount(0);
 });
 
-test('where the copy cannot be written, everything else is as it was: the forms, and what waits', async ({page, person}) => {
+test('where the copy cannot be written, everything else is as it was: the forms, and what waits', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await alex(page, person);
   await rewrite(page, null);
   await page.context().addInitScript(() => {
@@ -555,7 +555,7 @@ test('where the copy cannot be written, everything else is as it was: the forms,
   await expect(status(opened, '1 entry sent')).toBeVisible();
 });
 
-test('the other person on a device of their own has their own copy', async ({page, person}) => {
+test('the other person on a device of their own has their own copy', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const sam = await addPerson('en', {called: 'Sam'});
   await seed(sam, async at => {await at.account('Jar', {opening: 200_000})});
   await setSuper(person, true);

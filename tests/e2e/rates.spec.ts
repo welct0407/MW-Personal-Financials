@@ -190,7 +190,7 @@ test('a rate that is missing or old is added from within the expense', async ({p
   await expect(row(page, `100 ${code} =`)).toHaveCount(3);
 });
 
-test('what the app worked out follows its entry, what was typed stays, and an old mark is not mentioned', async ({page, person}) => {
+test('what the app worked out follows its entry, what was typed stays, and an old mark is not mentioned', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const code = await addCurrency(), day = daysAgo(1);
   await seed(person, async at => {
     const bank = await at.account('Bank');
@@ -354,7 +354,7 @@ test('a rate that someone else saves while one is typed in the expense takes ove
   expect(await stored(person)).toEqual([]);
 });
 
-test('a rate that is only typed is asked about before the expense is left', async ({page, person}) => {
+test('a rate that is only typed is asked about before the expense is left', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const code = await addCurrency(), owner = await connectOwner(), bank = unique('Bank');
   try { await owner.query('UPDATE app.users SET default_currency = $2, version = version + 1 WHERE user_id = $1', [person.userId, code]); } finally { await owner.end(); }
   await open(page, person, 'accounts', [], [code]);
@@ -372,7 +372,7 @@ test('a rate that is only typed is asked about before the expense is left', asyn
   await done(page);
 });
 
-test('without the rates everything else works, and they are asked for again', async ({page, person}) => {
+test('without the rates everything else works, and they are asked for again', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const code = await addCurrency(), bank = unique('Bank');
   let fail = true;
   await open(page, person, 'accounts', [], [code]);
@@ -399,7 +399,7 @@ test('without the rates everything else works, and they are asked for again', as
   await expect(page.getByRole('heading', {name: 'No Rates'})).toBeVisible();
 });
 
-test('the newest of many rates are shown, and an old one says so', async ({page, person}) => {
+test('the newest of many rates are shown, and an old one says so', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const code = await addCurrency();
   await open(page, person, 'rates', [], [code]);
   for (const [days, value] of [[8, '231'], [9, '232'], [10, '233'], [11, '234']] as const) {
@@ -624,7 +624,7 @@ async function bank(page: Page, rates: Record<string, [day: string, amount: numb
 const shortDay = (day: string) => new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC', ...(day.slice(0, 4) !== daysAgo(0).slice(0, 4) && {year: 'numeric'})}).format(new Date(`${day}T00:00:00Z`));
 
 test.describe('rates of the Bank of Thailand', () => {
-  test('a foreign expense gets the rate of its day, says where it is from, and what was typed stays', async ({page, person}) => {
+  test('a foreign expense gets the rate of its day, says where it is from, and what was typed stays', {tag: '@desktop-iphone'}, async ({page, person}) => {
     // How long the form waits is another test. Here the answer comes when it is asked for, however slow the machine is.
     await page.addInitScript(() => {const own = window.setTimeout; window.setTimeout = ((run: () => void, ms?: number) => own(run, ms === 5_000 ? 60_000 : ms)) as typeof setTimeout});
     await seed(person, async at => {await at.account('Bank')});
@@ -683,7 +683,7 @@ test.describe('rates of the Bank of Thailand', () => {
     expect(asked).toHaveLength(3);
   });
 
-  test('without an answer within five seconds, or with a failure, the form goes on as if nobody had been asked', async ({page, context, person}) => {
+  test('without an answer within five seconds, or with a failure, the form goes on as if nobody had been asked', {tag: '@desktop-iphone'}, async ({page, context, person}) => {
     await seed(person, async at => {await at.account('Bank')});
     await open(page, person, 'transactions');
     const {asked, now} = await bank(page, {}), never = Promise.withResolvers<void>();
@@ -720,7 +720,7 @@ test.describe('rates of the Bank of Thailand', () => {
     await context.setOffline(false);
   });
 
-  test('opening the app brings today’s rates for the accounts, once, and their worth follows without a word', async ({page, person}) => {
+  test('opening the app brings today’s rates for the accounts, once, and their worth follows without a word', {tag: '@desktop-iphone'}, async ({page, person}) => {
     await seed(person, async at => {await at.account('Trip', {currency: 'SGD', opening: 10_000}); await at.account('Bank', {opening: 100_000}); await at.account('Seoul', {currency: 'KRW'})});
     let accounts = 0;
     await page.route('**/api/accounts', async route => {
@@ -785,7 +785,7 @@ test.describe('rates of the Bank of Thailand', () => {
     await expect(mine.locator('small')).not.toContainText('Bank of Thailand');
   });
 
-  test('in the other person’s app only the form asks, and only with full control', async ({page}) => {
+  test('in the other person’s app only the form asks, and only with full control', {tag: '@desktop-iphone'}, async ({page}) => {
     const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
     await seed(alex, async at => {await at.account('Mine')});
     await seed(sam, async at => {await at.account('Bank'); await at.account('Trip', {currency: 'AUD', opening: 10_000})});

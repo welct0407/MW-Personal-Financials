@@ -174,7 +174,7 @@ test('without a connection: every screen says what is missing, figures stay with
   expect((await brokenAmounts(page)).broken).toEqual([]);
 });
 
-test('the budgets of the other person can be read, and set with full control', async ({page}) => {
+test('the budgets of the other person can be read, and set with full control', {tag: '@desktop-iphone'}, async ({page}) => {
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'}), main = page.getByRole('main');
   await seed(alex, at => at.account('Own bank'));
   await seed(sam, async at => {const purse = await at.account('Purse', {opening: 75_000}); await at.spend(purse, 5_000, `${month()}-01`); await at.budget(month(), 60_000)});
@@ -198,7 +198,7 @@ test('the budgets of the other person can be read, and set with full control', a
   } finally { await owner.end(); }
 });
 
-test('no budget is kept on the device, in an address or in the console', async ({page, person}) => {
+test('no budget is kept on the device, in an address or in the console', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const name = unique('Secret'), said: string[] = [], addresses: string[] = [];
   page.on('console', message => said.push(message.text()));
   page.on('framenavigated', frame => addresses.push(frame.url()));

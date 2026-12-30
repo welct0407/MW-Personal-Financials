@@ -131,7 +131,7 @@ test('read only: every screen of the other person is there, nothing can be chang
   expect(await book(sam)).toEqual(before);
 });
 
-for (const control of [false, true]) test(`${control ? 'full control' : 'read only'}: the language is for the one who looks on, until they leave, and nobody is told`, async ({page}) => {
+for (const control of [false, true]) test(`${control ? 'full control' : 'read only'}: the language is for the one who looks on, until they leave, and nobody is told`, {tag: '@desktop-iphone'}, async ({page}) => {
   const {alex, sam} = await two(), spoken = page.locator('p.visually-hidden[role=status]'), thai = page.getByRole('radio', {name: 'ไทย'}), root = page.locator('html'), sent: string[] = [];
   const languages = async () => {
     const owner = await connectOwner();
@@ -194,7 +194,7 @@ for (const control of [false, true]) test(`${control ? 'full control' : 'read on
   await expect(root).toHaveAttribute('lang', 'en');
 });
 
-test('the other person is told who can look, and has no way to look back', async ({page}) => {
+test('the other person is told who can look, and has no way to look back', {tag: '@desktop-iphone'}, async ({page}) => {
   const {alex, sam} = await two();
   await open(page, sam, 'settings', [alex]);
   await expect(page.getByText(`${alex.name} can view your transactions and balances, and manage your account list.`)).toBeVisible();
@@ -208,7 +208,7 @@ test('the other person is told who can look, and has no way to look back', async
   await expect(page.getByRole('heading', {name: 'Other People'})).toHaveCount(0);
 });
 
-for (const control of [false, true]) test(`${control ? 'full control' : 'read only'}: a reload, a late answer, an answer about someone else, a lost role and an ended sign-in all take the other person away`, async ({page}) => {
+for (const control of [false, true]) test(`${control ? 'full control' : 'read only'}: a reload, a late answer, an answer about someone else, a lost role and an ended sign-in all take the other person away`, {tag: '@desktop-iphone'}, async ({page}) => {
   test.slow();
   const {alex, sam} = await two(), main = page.getByRole('main'), theirs = async () => {await expect(page.locator('body')).not.toContainText('Purse'); await expect(page.locator('body')).not.toContainText('Noodles')};
   await open(page, alex, 'overview', [sam]);
@@ -262,7 +262,7 @@ for (const control of [false, true]) test(`${control ? 'full control' : 'read on
   await theirs();
 });
 
-test('an own form that is open asks first, and what was typed in it is saved for nobody', async ({page}) => {
+test('an own form that is open asks first, and what was typed in it is saved for nobody', {tag: '@desktop-iphone'}, async ({page}) => {
   const {alex, sam} = await two(), before = [await book(alex), await book(sam)];
   await open(page, alex, 'more', [sam]);
   await openWallet(page, sam);
@@ -281,7 +281,7 @@ test('an own form that is open asks first, and what was typed in it is saved for
   expect([await book(alex), await book(sam)]).toEqual(before);
 });
 
-for (const control of [false, true]) test(`${control ? 'full control' : 'read only'}: one's own waiting expense goes out meanwhile, once and as oneself, and it is said after Exit`, async ({page}) => {
+for (const control of [false, true]) test(`${control ? 'full control' : 'read only'}: one's own waiting expense goes out meanwhile, once and as oneself, and it is said after Exit`, {tag: '@desktop-iphone'}, async ({page}) => {
   const {alex, sam} = await two(), before = await book(sam), main = page.getByRole('main'), theirs: Request[] = [];
   await open(page, alex, 'transactions', [sam]);
   const line = await wire(page);
@@ -410,7 +410,7 @@ test('full control: what is added, changed and deleted is the other person’s, 
   });
 });
 
-test('full control: a transfer leaves their account, also to one’s own, and their settings, accounts and order are changed for them', async ({page}) => {
+test('full control: a transfer leaves their account, also to one’s own, and their settings, accounts and order are changed for them', {tag: '@desktop-iphone'}, async ({page}) => {
   test.slow();
   const {alex, sam} = await two(), main = page.getByRole('main');
   await open(page, alex, 'overview', [sam]);
@@ -456,7 +456,7 @@ test('full control: a transfer leaves their account, also to one’s own, and th
   await expect(row(page, 'Own cash')).toContainText('40 THB');
 });
 
-test('full control needs a connection: no form opens, an open one says so and stays, and nothing is kept on the device', async ({page}) => {
+test('full control needs a connection: no form opens, an open one says so and stays, and nothing is kept on the device', {tag: '@desktop-iphone'}, async ({page}) => {
   const {alex, sam} = await two(), before = await book(sam);
   await open(page, alex, 'overview', [sam]);
   const line = await wire(page);
@@ -483,7 +483,7 @@ test('full control needs a connection: no form opens, an open one says so and st
   expect(await book(sam)).toEqual(before);
 });
 
-for (const lost of [false, true]) test(`full control: the role goes while a form is open${lost ? ', after a save without an answer' : ''}, and the form says what is known`, async ({page}) => {
+for (const lost of [false, true]) test(`full control: the role goes while a form is open${lost ? ', after a save without an answer' : ''}, and the form says what is known`, {tag: '@desktop-iphone'}, async ({page}) => {
   const {alex, sam} = await two(), before = await book(sam);
   await open(page, alex, 'overview', [sam]);
   await openWallet(page, sam, true);
@@ -513,7 +513,7 @@ for (const lost of [false, true]) test(`full control: the role goes while a form
   expect(await book(sam)).toEqual(lost ? [...before, 'expense 25000 by Alex Alex'] : before);
 });
 
-for (const language of ['en', 'th'] as const) for (const control of [false, true]) test(`${control ? 'full control' : 'read only'}: without a connection nothing is promised that is only so in one's own app (${language})`, async ({page}) => {
+for (const language of ['en', 'th'] as const) for (const control of [false, true]) test(`${control ? 'full control' : 'read only'}: without a connection nothing is promised that is only so in one's own app (${language})`, {tag: '@desktop-iphone'}, async ({page}) => {
   const en = language === 'en', alex = await addPerson(language, {called: 'Alex', isSuper: true}), sam = await addPerson(language, {called: 'Sam'}), spoken = page.locator('p.visually-hidden[role=status]');
   for (const each of [alex, sam]) await seed(each, async at => {await at.account('Bank', {opening: 1_000_000})});
   await open(page, alex, 'overview', [sam]);

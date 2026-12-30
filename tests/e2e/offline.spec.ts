@@ -113,7 +113,7 @@ test.describe('with the service worker, as on a phone in flight mode', () => {
   });
 });
 
-test('opened without an answer after more than a day: every screen says so, without a figure and without a failure', async ({page, person}) => {
+test('opened without an answer after more than a day: every screen says so, without a figure and without a failure', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const line = await start(page, person, 'overview');
   await age(page, 25);
   line.mode = 'down';
@@ -144,7 +144,7 @@ test('opened without an answer after more than a day: every screen says so, with
   await expect(main).toContainText(monthName(month(-1)));
 });
 
-test('nothing answers: after five seconds the form is there, an open form survives the late answer, and what the device keeps for the forms has no balance', async ({page, person}) => {
+test('nothing answers: after five seconds the form is there, an open form survives the late answer, and what the device keeps for the forms has no balance', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const line = await start(page, person, 'overview');
   // Not one number that says what the person has or what something is worth.
   await age(page, 25);
@@ -172,7 +172,7 @@ test('nothing answers: after five seconds the form is there, an open form surviv
   expect(await stored(person)).toEqual([`${today()} 7700 THB 7700 Snack`]);
 });
 
-test('abroad: three taps in the default currency with a kept rate, and an amount typed where there is none', async ({page, person}) => {
+test('abroad: three taps in the default currency with a kept rate, and an amount typed where there is none', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const yen = await addCurrency(), other = await addCurrency();
   await seed(person, async at => {await at.account('Bank', {opening: 1_000_000}); await at.rate(yen, today(-2), 1_000, 23_500)});
   const owner = await connectOwner();
@@ -207,7 +207,7 @@ test('abroad: three taps in the default currency with a kept rate, and an amount
   expect(await stored(person)).toEqual([`${today()} 1200 ${yen} 28200`, `${today()} 40 ${other} 90000`]);
 });
 
-for (const [what, kinds] of Object.entries(ONE)) test(`${what}: the app is closed before anything was sent, and it is sent at the next start`, async ({page, person}) => {
+for (const [what, kinds] of Object.entries(ONE)) test(`${what}: the app is closed before anything was sent, and it is sent at the next start`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   const {spend, is, sign} = entering(kinds);
   const line = await start(page, person);
   await line.lose();
@@ -223,7 +223,7 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: the app is close
   expect(await stored(person)).toEqual([is(12_000, 'Closed')]);
 });
 
-for (const [what, kinds] of Object.entries(ONE)) for (const arrived of [true, false]) test(`${what}: the app is closed ${arrived ? 'after a request arrived and before its answer' : 'after a request that was lost'}: it is saved once`, async ({page, person}) => {
+for (const [what, kinds] of Object.entries(ONE)) for (const arrived of [true, false]) test(`${what}: the app is closed ${arrived ? 'after a request arrived and before its answer' : 'after a request that was lost'}: it is saved once`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   const {spend, is} = entering(kinds);
   const line = await start(page, person);
   await line.lose();
@@ -247,7 +247,7 @@ for (const [what, kinds] of Object.entries(ONE)) for (const arrived of [true, fa
   expect((await kept(opened)).waiting).toEqual([]);
 });
 
-for (const [what, kinds] of Object.entries(ONE)) test(`${what}: an answer that is lost locks the entry, and Send Now settles it`, async ({page, person}) => {
+for (const [what, kinds] of Object.entries(ONE)) test(`${what}: an answer that is lost locks the entry, and Send Now settles it`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   const {spend} = entering(kinds);
   const line = await start(page, person);
   await line.lose();
@@ -270,7 +270,7 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: an answer that i
   expect(await stored(person)).toHaveLength(1);
 });
 
-test('a browser that says it is online where nothing answers never locks an entry', async ({page, person}) => {
+test('a browser that says it is online where nothing answers never locks an entry', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const line = await start(page, person);
   await line.lose();
   await spend(page, '120', 'Plane');
@@ -283,7 +283,7 @@ test('a browser that says it is online where nothing answers never locks an entr
   await expect(sheet(page).getByRole('heading', {name: 'Edit Expense'})).toBeVisible();
 });
 
-for (const [what, kinds] of Object.entries(ONE)) test(`${what}: saved online without an answer: after eight seconds it waits here, and it is saved once`, async ({page, person}) => {
+for (const [what, kinds] of Object.entries(ONE)) test(`${what}: saved online without an answer: after eight seconds it waits here, and it is saved once`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   const {spend, is} = entering(kinds);
   const line = await start(page, person);
   const heard = Promise.withResolvers<void>();
@@ -303,7 +303,7 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: saved online wit
   expect(await stored(person)).toEqual([is(24_000, 'Slow')]);
 });
 
-test('other changes wait for their answer as before', async ({page, person}) => {
+test('other changes wait for their answer as before', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await seed(person, async at => {await at.account('Cash')});
   const line = await start(page, person);
   line.command = async route => {await route.fetch()};
@@ -316,7 +316,7 @@ test('other changes wait for their answer as before', async ({page, person}) => 
   expect((await kept(page)).waiting).toEqual([]);
 });
 
-for (const [what, kinds] of Object.entries(ONE)) test(`${what}: two tabs go online together: one of them sends, both show it`, async ({page, person}) => {
+for (const [what, kinds] of Object.entries(ONE)) test(`${what}: two tabs go online together: one of them sends, both show it`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   const {spend} = entering(kinds);
   const line = await start(page, person);
   await line.lose();
@@ -333,7 +333,7 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: two tabs go onli
   expect(await stored(person)).toHaveLength(1);
 });
 
-for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: an entry that is open here is not sent from here, and what another tab did to it is said`, async ({page, person}) => {
+for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: an entry that is open here is not sent from here, and what another tab did to it is said`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   const {spend, is} = entering(kinds);
   const line = await start(page, person);
   await line.lose();
@@ -479,7 +479,7 @@ test.describe('signing out', () => {
     expect(await stored(person)).toEqual([]);
   });
 
-  test('with a connection what waits is sent first, and then there is nothing to ask about', async ({page, person}) => {
+  test('with a connection what waits is sent first, and then there is nothing to ask about', {tag: '@desktop-iphone'}, async ({page, person}) => {
     const line = await start(page, person);
     await line.lose();
     await spend(page, '120', 'First');
@@ -495,7 +495,7 @@ test.describe('signing out', () => {
     expect(await kept(page)).toEqual({form: null, waiting: []});
   });
 
-  test('is not done when the device does not let go of them', async ({page, person}) => {
+  test('is not done when the device does not let go of them', {tag: '@desktop-iphone'}, async ({page, person}) => {
     const line = await start(page, person);
     await line.lose();
     await spend(page, '120', 'Stuck');
@@ -510,7 +510,7 @@ test.describe('signing out', () => {
   });
 });
 
-for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: a sign-in that has ended keeps what waits for the same person, and another person sees nothing of it`, async ({page, person}) => {
+for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: a sign-in that has ended keeps what waits for the same person, and another person sees nothing of it`, {tag: '@desktop-iphone'}, async ({page, person}) => {
   const {spend, is} = entering(kinds);
   const sam = await addPerson('en', {called: 'Sam'});
   await seed(sam, async at => {await at.account('Purse')});
@@ -547,7 +547,7 @@ for (const [what, kinds] of Object.entries(SEVERAL)) test(`${what}: a sign-in th
   expect(await stored(sam)).toEqual([]);
 });
 
-test('without access any more nothing is sent, and what waits is counted and stays', async ({page, person}) => {
+test('without access any more nothing is sent, and what waits is counted and stays', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const line = await start(page, person);
   await line.lose();
   await spend(page, '120', 'Kept');
@@ -565,7 +565,7 @@ test('without access any more nothing is sent, and what waits is counted and sta
   expect((await kept(page)).waiting).toEqual([]);
 });
 
-test('what the version before this one kept on the device is still there, and is sent as it was written', async ({page, person}) => {
+test('what the version before this one kept on the device is still there, and is sent as it was written', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const line = await start(page, person);
   await line.lose();
   await spend(page, '120', 'From before');
@@ -598,7 +598,7 @@ test('what the version before this one kept on the device is still there, and is
   expect(await stored(person)).toEqual([`${today()} 12000 THB 12000 From before`, `${today()} 8000 THB 8000 From now`]);
 });
 
-test('where the browser keeps nothing, the form says so and stays, and online everything works', async ({page, person}) => {
+test('where the browser keeps nothing, the form says so and stays, and online everything works', {tag: '@desktop-iphone'}, async ({page, person}) => {
   await page.addInitScript(() => {Object.defineProperty(window, 'indexedDB', {get: () => {throw new Error('Blocked')}})});
   await seed(person, async at => {await at.account('Bank')});
   await open(page, person, 'transactions');
@@ -619,7 +619,7 @@ test('where the browser keeps nothing, the form says so and stays, and online ev
   await expect(page.getByRole('main')).toContainText('Open the app once with a connection.');
 });
 
-test('the date is the day where it was typed, whatever the clock says where it is sent', async ({browser, baseURL, person}) => {
+test('the date is the day where it was typed, whatever the clock says where it is sent', {tag: '@desktop-iphone'}, async ({browser, baseURL, person}) => {
   await seed(person, async at => {await at.account('Bank')});
   const far = await browser.newContext({baseURL, serviceWorkers: 'block', timezoneId: 'Pacific/Kiritimati'}), page = await far.newPage();
   await open(page, person, 'transactions');
@@ -712,7 +712,7 @@ const refuse = (note: string): Wire['command'] => (route, {data}) => data.note =
 /** What the app says, wherever the person is. A screen can have a line of its own. */
 const spoken = (page: Page) => page.locator('p.visually-hidden[role=status]:not(main *)');
 
-test('what came of sending waits until the form in front of it has closed', async ({page, person}) => {
+test('what came of sending waits until the form in front of it has closed', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const line = await start(page, person), saved = status(page, 'Saved 30 THB'), sent = page.getByText(/(entry|entries) sent/);
   await line.lose();
   await spend(page, '120', 'Good');
@@ -746,7 +746,7 @@ test('what came of sending waits until the form in front of it has closed', asyn
   await expect(saved).toHaveCount(0);
 });
 
-test('it also waits for the forms of categories, rates and transactions', async ({page, person}) => {
+test('it also waits for the forms of categories, rates and transactions', {tag: '@desktop-iphone'}, async ({page, person}) => {
   test.slow();
   await seed(person, async at => {await at.spend(await at.account('Cash'), 5_000, today(), {merchant: 'Guess'})});
   const line = await start(page, person), sent = status(page, '1 entry sent');
@@ -772,7 +772,7 @@ test('it also waits for the forms of categories, rates and transactions', async 
   }
 });
 
-test('with Undo on the screen, what was sent is only spoken', async ({page, person}) => {
+test('with Undo on the screen, what was sent is only spoken', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const line = await start(page, person);
   await line.lose();
   for (const [note, amount] of [['Drop', '110'], ['Keep', '120']]) {await spend(page, amount, note); await done(page)}
@@ -811,7 +811,7 @@ test('Send Now keeps the focus while it sends, and says what came of it', async 
   await expect(group(page).getByRole('heading')).toBeFocused();
 });
 
-test('online again, what could not be loaded is no failure until a try of its own has failed', async ({page}) => {
+test('online again, what could not be loaded is no failure until a try of its own has failed', {tag: '@desktop-iphone'}, async ({page}) => {
   test.slow();
   const alex = await addPerson('en', {called: 'Alex', isSuper: true}), sam = await addPerson('en', {called: 'Sam'});
   await setSuper(alex, true);
@@ -893,7 +893,7 @@ test('Back asks before it closes a changed form, whatever form it is, and just g
   await expect(title(page)).toHaveText('Accounts');
 });
 
-test('a form that has just been saved does not hold up the next step, however soon it comes', async ({page, person}) => {
+test('a form that has just been saved does not hold up the next step, however soon it comes', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const code = await addCurrency();
   await open(page, person, 'rates', [], [code]);
   await page.getByRole('button', {name: 'Add Rate'}).first().click();

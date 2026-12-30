@@ -1,0 +1,67 @@
+# Change notes — batch B15, Income by day, Select All and faster browser tests, 30 December 2026
+
+## Purpose
+
+Request (owner, 30 December 2026): "segment the Income page by date under the current displayed month, similar like Transaction page"; a button or check box to select all unpaid work so it can be received at once; faster tests on GitHub in the way of the loan app. **Website and CI only: no API, database or loan app change.** DEV only. The repository is public, so only "work" is written.
+
+## Changes
+
+- **Paid income under the day it was paid**, newest first, with headings as in Transactions. The row says "Paid"; the day of the work shows only when it is another day ("Worked 18 Dec").
+- **Select All** for unpaid work: shown when at least two entries can be ticked together; leaves out those that must be marked alone; at most 100 (the first shown); the full tick only when every row is ticked, otherwise a dash; ticks made by hand on an entry that must be marked alone go with it; shut offline and while updating. The rest is as in B13.
+- **Tests marked for where they run:** `@desktop-iphone` (not on the iPads) and `@desktop` (the computer only), by `grepInvert` in `playwright.config.ts`. No mark means every device.
+- **Parts by measured time:** `scripts/browser-test-part.ts` and `tests/e2e/seconds.json`; six machines instead of four; a slow package server is left after 90 seconds.
+- Each iPad now starts 172 of 328 tests (before 324), the iPhone 327, the computer 328. Four tests are new from the Income work.
+
+**Decided:** a mark is given only to a test that surely does not depend on the screen; the same 153 tests are left out of both iPads, and one of them (an API question) also of the iPhone. **Accepted cost:** a fault that only an iPad shows, in a test about data, could be missed.
+
+**Tests left off the iPads, and why** (they still run on the computer and, but one, on the iPhone, which has the same browser engine): they check data, sending, storage or words, and no size, colour, touch, scrolling, focus or tabs.
+
+| File | About |
+| --- | --- |
+| `app.spec.ts` | a sign-in, a lost answer, what another device did |
+| `budgets.spec.ts`, `with-budgets.spec.ts` | sending, saving, whose figures and budgets they are |
+| `dates.spec.ts` | the order of the list and which entries belong to it |
+| `forms.spec.ts` | which account or merchant is offered, and what is saved |
+| `hosting.spec.ts` | the published headers and the service worker |
+| `net-worth.spec.ts` | which figures count, and offline (one test also off the iPhone: it only asks this app's server) |
+| `offline.spec.ts`, `opening.spec.ts` | what the device keeps and sends; the saved copy and the sign-in |
+| `overview.spec.ts`, `shell.spec.ts` | the time zone and words without a rate; words of a build without settings |
+| `rates.spec.ts`, `search.spec.ts` | which rate is taken; what is asked of the server and found |
+| `sign-in.spec.ts`, `sorting.spec.ts` | the sign-in kept on the device; one button that is not there offline |
+| `transactions.spec.ts`, `view.spec.ts` | amounts and what is saved; whose records they are |
+| `work.spec.ts`, `work-together.spec.ts` | which work is paid, in which month and order; which is paid together |
+
+The per-test list is in the batch's working notes, not here.
+
+**Documents:** `docs/Solution_Design.md` (B15 section, status, the CI line), `AGENTS.md` (Checks: marks and the seconds), `README.md` (status, CI line).
+
+## Checks
+
+| Command | Result |
+| --- | --- |
+| `npm run check` | Passed, 193 unit tests |
+| Browser tests of what changed (work and work-together on all four screens; opening, layout and transactions in part) | Passed |
+| Review of the logic | No High or Medium. With 130 entries, one added elsewhere meanwhile and two quick taps, exactly the 100 ticked ones were paid. No way found for a test to run on no machine; five tests went back to every device |
+| Use and look review | No must; two suggestions taken (the dash, "Worked") |
+| GitHub run (time of the six machines) | To be filled in |
+| DEV release | To be filled in |
+
+Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 of which 4 minutes one slow download, iPad upright 12:43, on its side 16:56). After: to be filled in.
+
+## Limits
+
+- "Today" and "Yesterday" go by midnight, as in Transactions, while the day of a payment changes at 12 noon (B9). So what is marked as paid before noon stands under Yesterday.
+- Not tried on a real iPhone or iPad; Thai not read by a native speaker.
+- The seconds are measured once and must be renewed when test times change.
+
+## Recovery
+
+- Income page: publish the earlier website. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
+
+## Open questions
+
+- None for the owner at present.
+
+## Remaining work
+
+- The release on DEV.

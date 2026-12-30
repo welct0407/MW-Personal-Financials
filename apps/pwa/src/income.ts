@@ -27,6 +27,19 @@ export function withWork({month, unpaid, paid}: IncomeMonth, work: Work): Income
   return {month, unpaid: others, paid: monthOf(transaction.occurredOn) === month ? [...rest, transaction].sort(newestFirst) : rest};
 }
 
+/** As many as the API marks as paid at once. */
+export const MOST = 100;
+/** What the box for all of them says, and what is ticked after a tap on it. */
+export type AllTicks = {state: 'none' | 'some' | 'all'; next: string[]};
+/**
+ * Those that have to be marked alone are left out, and with more than can be marked at once it takes the first ones in the order
+ * that is shown. It says that it is all only when every one of the list is ticked. Null where there are not two for it.
+ */
+export function allTicks(unpaid: readonly Work[], ticked: readonly string[], alone: (work: Work) => boolean): AllTicks | null {
+  const together = unpaid.filter(work => !alone(work)).map(({workId}) => workId), first = together.slice(0, MOST), on = new Set(ticked), has = (id: string) => on.has(id);
+  return together.length < 2 ? null : {state: unpaid.every(({workId}) => has(workId)) ? 'all' : on.size ? 'some' : 'none', next: first.every(has) ? [] : first};
+}
+
 /** In baht, and how many are left out because nobody knows what they are worth. */
 export type Sum = {baht: number; unknown: number};
 const sumOf = (values: readonly (number | null)[]): Sum => ({baht: values.reduce<number>((sum, value) => sum + (value ?? 0), 0), unknown: values.filter(value => value === null).length});

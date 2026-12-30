@@ -52,9 +52,10 @@ jobs:
       - run: scripts/db-test.sh
       # The script that prepares the live DEV database, on the throwaway server.
       - run: scripts/db-test.sh scripts/live-database.test.sh
-  # One machine for each screen, with its own database. Together they run every project of playwright.config.ts.
+  # One machine for each part, with its own database. Together they run every project of playwright.config.ts, each test once
+  # for its project (tests/unit/browser-test-part.test.ts). scripts/browser-test-part.ts makes the parts equally long.
   e2e:
-    name: e2e ${{ matrix.project }}
+    name: e2e ${{ matrix.project }} ${{ matrix.part }}
     needs: scope
     # Without an answer they run.
     if: ${{ !cancelled() && needs.scope.outputs.browser != 'false' }}
@@ -64,10 +65,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { project: desktop-chromium, browser: chromium }
-          - { project: mobile-webkit, browser: webkit }
-          - { project: tablet-webkit-portrait, browser: webkit }
-          - { project: tablet-webkit-landscape, browser: webkit }
+          - { project: desktop-chromium, part: 1/2, browser: chromium }
+          - { project: desktop-chromium, part: 2/2, browser: chromium }
+          - { project: mobile-webkit, part: 1/2, browser: webkit }
+          - { project: mobile-webkit, part: 2/2, browser: webkit }
+          - { project: tablet-webkit-portrait, part: 1/1, browser: webkit }
+          - { project: tablet-webkit-landscape, part: 1/1, browser: webkit }
     env:
       PLAYWRIGHT_WEBKIT: '1'
     steps:
@@ -77,10 +80,24 @@ jobs:
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
       - uses: ./.github/actions/database-tools
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # It takes half a minute, but from a slow server of the Linux packages it once took four. So after a minute and a half it
+      # is stopped and goes on from the next server on the machine's list. What was loaded is kept, and if that fails, the job does.
+      - name: Install ${{ matrix.browser }} and what it needs
+        run: |
+          if timeout --kill-after=10 90 npx playwright install --with-deps ${{ matrix.browser }}; then exit 0; fi
+          echo "::warning::Installing ${{ matrix.browser }} failed or was too slow. Trying another server."
+          sudo pkill -x apt-get || true
+          sudo pkill -x dpkg || true
+          sleep 2
+          sudo dpkg --configure -a
+          if grep -q 'priority:2$' /etc/apt/apt-mirrors.txt; then sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt; fi
+          timeout --kill-after=10 600 npx playwright install --with-deps ${{ matrix.browser }}
       # Playwright runs inside the database script, so the database is always removed, also when Playwright is stopped.
-      - run: npm run test:e2e -- --project=${{ matrix.project }}
+      - name: Run part ${{ matrix.part }} of ${{ matrix.project }}
+        run: |
+          files=$(node scripts/browser-test-part.ts ${{ matrix.project }} ${{ matrix.part }})
+          npm run test:e2e -- --project=${{ matrix.project }} $files
       - name: Keep traces of failed or flaky tests
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: 'e2e-traces-${{ matrix.project }}', path: test-results/, if-no-files-found: ignore, retention-days: 7 }
+        with: { name: 'e2e-traces-${{ matrix.project }}-${{ strategy.job-index }}', path: test-results/, if-no-files-found: ignore, retention-days: 7 }
