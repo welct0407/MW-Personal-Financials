@@ -3,3 +3,5 @@
 !package.json
 !package-lock.json
 !services
+# The synthetic sign-in must never exist in a deployed image.
+services/test-support

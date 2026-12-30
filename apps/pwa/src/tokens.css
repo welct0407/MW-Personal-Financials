@@ -1,0 +1,210 @@
+/* Design tokens, imported before style.css. Values from the MW Credit App's tokens.css (R247), so both apps look alike. */
+/* Text styles: Apple's iOS sizes in rem of a 17px root. Bar and sidebar labels are capped so bars never clip.
+   --text-scale is for a later in-app Text Size setting. */
+:root {
+  font-size: 106.25%;
+  --card-inset: 16px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  --type-large-title: calc(34rem / 17 * min(var(--text-scale, 1), 1.3));
+  --type-title1: calc(28rem / 17 * var(--text-scale, 1));
+  --type-title2: calc(22rem / 17 * var(--text-scale, 1));
+  --type-title3: calc(20rem / 17 * var(--text-scale, 1));
+  --type-headline: calc(17rem / 17 * var(--text-scale, 1));
+  --type-body: calc(17rem / 17 * var(--text-scale, 1));
+  --type-callout: calc(16rem / 17 * var(--text-scale, 1));
+  --type-subhead: calc(15rem / 17 * var(--text-scale, 1));
+  --type-footnote: calc(13rem / 17 * var(--text-scale, 1));
+  --type-caption1: calc(12rem / 17 * var(--text-scale, 1));
+  --type-caption2: calc(11rem / 17 * var(--text-scale, 1));
+  --type-tab-label: min(calc(12rem / 17), max(10px, 2.73vw), 20px);
+  --type-bar-title: min(calc(17rem / 17), 24px);
+  --type-bar-status: calc(13rem / 17);
+  --type-sidebar-label: min(calc(17rem / 17), 22px);
+}
+/* iPhone and iPad: the root follows the system Text Size. This also sets the family and line height, so style.css sets
+   those again. */
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+  /* biome-ignore lint/a11y/useGenericFontNames: a system text style keyword; the family list is set in style.css */
+  :root { font: -apple-system-body; }
+}
+/* Colour roles and the glass material: grounds, fills, labels, lines, floating bars and buttons. */
+:root {
+  color-scheme: light dark;
+  --bg-grouped: #f2f2f7;
+  --bg-cell: #ffffff;
+  --bg-elevated: #ffffff;
+  --fill-quiet: #f2f2f2;
+  --fill-muted: #e6e6e6;
+  --fill-inverse: #252525;
+  --fill-pressed: rgba(120, 120, 128, .16);
+  --label: #1c1c1e;
+  --label-secondary: #5f5f64;
+  --label-tertiary: #6c6c70;
+  --on-fill: #ffffff;
+  --separator: rgba(60, 60, 67, .29);
+  --control-edge: #8a8a8e;
+  --shadow: rgba(0, 0, 0, .2);
+  --bar-bg: rgba(255, 255, 255, 0.70);
+  --bar-bg-opaque: var(--bg-cell);
+  --bar-filter: saturate(180%) blur(18px);
+  --bar-separator: rgba(60, 60, 67, 0.29);
+  --glass-panel: rgba(248, 248, 251, 0.90);
+  --glass-panel-filter: saturate(170%) blur(22px);
+  --glass-fill: rgba(118, 118, 128, 0.12);
+  --glass-fill-pressed: rgba(118, 118, 128, 0.16);
+  --glass-fill-disabled: rgba(118, 118, 128, 0.08);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(0, 0, 0, 0.05);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 10px rgba(0, 0, 0, 0.05);
+  --glass-shadow-contact: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --glass-prominent-edge: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+  --glass-prominent-sheen: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 60%);
+  --glass-prominent-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 6px 14px rgba(0, 0, 0, 0.12);
+  --glass-thumb: #ffffff;
+  --glass-thumb-label: var(--label);
+  --glass-thumb-shut: var(--label-secondary);
+  --glass-line: rgba(0, 0, 0, 0.08);
+  /* Sheets are solid: glass is for the bars only. */
+  --sheet-bg: var(--bg-grouped);
+  --negative: #b3261e;
+  --positive: #146c2e;
+  /* What is still to be paid: the ground of the block, its edge, its title, and the solid label with its text. Words and a clock
+     say the same, so nothing depends on the colour. */
+  --due-bg: #fff0d2;
+  --due-edge: #b26a00;
+  --due-title: #6b3d00;
+  --due-fill: #ffb224;
+  --on-due-fill: #1c1c1e;
+  /* What a swipe shows. */
+  --pay-fill: #146c2e;
+  --on-pay-fill: #ffffff;
+  /* The buttons for an expense and for work: coloured glass over what scrolls below. White text is at least 4.5:1 on them, even
+     where all of that is white (work.spec.ts). Their light keeps to the rim, clear of the text. The green is more yellow than
+     the teal beside it in PROD. */
+  --work-button: #2f7d12;
+  --on-work-button: #ffffff;
+  --work-edge: transparent;
+  --work-glass: rgba(14, 92, 0, .78);
+  --adder-filter: saturate(180%) blur(8px);
+  --adder-edge: inset 0 1px 0 rgba(255, 255, 255, .75), inset 0 0 0 1px rgba(255, 255, 255, .34), inset 0 -8px 10px -7px rgba(255, 255, 255, .55);
+  --work-rim: var(--adder-edge);
+  --adder-sheen: linear-gradient(rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 32%);
+  --adder-pressing: 0 0 0 0 transparent;
+  --adder-shadow: 0 0 0 0 transparent;
+  --adder-pressed: inset 0 0 12px 2px rgba(255, 255, 255, .5);
+  --glass-float-edge: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  --glass-float-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-grouped: #000000;
+    --bg-cell: #1c1c1e;
+    --bg-elevated: #2c2c2e;
+    --fill-quiet: #2c2c2e;
+    --fill-muted: #3a3a3c;
+    --fill-inverse: #48484a;
+    --fill-pressed: rgba(120, 120, 128, .32);
+    --label: #ffffff;
+    --label-secondary: #aeaeb2;
+    --label-tertiary: #9a9aa0;
+    --separator: rgba(84, 84, 88, .6);
+    --control-edge: #8e8e93;
+    --shadow: rgba(0, 0, 0, .6);
+    --bar-bg: rgba(40, 40, 44, 0.70);
+    --bar-separator: rgba(84, 84, 88, 0.6);
+    --glass-panel: rgba(30, 30, 32, 0.90);
+    --glass-fill: rgba(118, 118, 128, 0.26);
+    --glass-fill-pressed: rgba(118, 118, 128, 0.40);
+    --glass-fill-disabled: rgba(118, 118, 128, 0.14);
+    --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 10px rgba(0, 0, 0, 0.25);
+    --glass-shadow-contact: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --glass-prominent-edge: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --glass-prominent-sheen: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 60%);
+    --glass-prominent-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 6px 14px rgba(0, 0, 0, 0.12);
+    --glass-thumb: #636366;
+    --glass-line: rgba(255, 255, 255, 0.1);
+    --sheet-bg: #1c1c1e;
+    --negative: #ff6961;
+    --positive: #30d158;
+    --work-glass: rgba(34, 98, 12, .82);
+    --adder-pressed: inset 0 0 14px 2px rgba(255, 255, 255, .38);
+    --due-bg: #35260c;
+    --due-edge: #c98a1b;
+    --due-title: #ffd48a;
+    --pay-fill: #30d158;
+    --on-pay-fill: #000000;
+    --glass-float-edge: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    --glass-float-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  }
+}
+/* Floating bars take 7% of the tint where color-mix is supported. The guards below come after this and win. */
+@supports (color: color-mix(in srgb, red 5%, blue)) {
+  :root { --bar-bg: color-mix(in srgb, var(--tint) 7%, rgba(255, 255, 255, 0.70)); }
+  @media (prefers-color-scheme: dark) {
+    :root { --bar-bg: color-mix(in srgb, var(--tint) 7%, rgba(40, 40, 44, 0.70)); }
+  }
+}
+/* Increase Contrast: solid surfaces, label-coloured edges, no shadow, sheen or blur. */
+@media (prefers-contrast: more) {
+  :root {
+    --due-bg: var(--bg-cell);
+    --due-edge: var(--label);
+    --due-title: var(--label);
+    --label-secondary: var(--label);
+    --label-tertiary: var(--label);
+    --separator: #8a8a8e;
+    --bar-bg: var(--bar-bg-opaque);
+    --bar-filter: none;
+    --bar-separator: #8a8a8e;
+    --glass-panel: var(--bg-grouped);
+    --glass-panel-filter: none;
+    --glass-fill: var(--bg-cell);
+    --glass-fill-pressed: var(--fill-quiet);
+    --glass-fill-disabled: var(--bg-cell);
+    --glass-edge: inset 0 0 0 1.5px var(--label);
+    --glass-shadow: 0 0 0 0 transparent;
+    --glass-shadow-contact: 0 0 0 0 transparent;
+    --glass-prominent-edge: inset 0 0 0 1.5px var(--label);
+    --glass-prominent-sheen: none;
+    --glass-prominent-shadow: 0 0 0 0 transparent;
+    --glass-thumb: var(--label);
+    --glass-thumb-label: var(--bg-cell);
+    --glass-thumb-shut: var(--bg-cell);
+    --glass-line: var(--label-secondary);
+    --glass-float-edge: inset 0 0 0 0 transparent;
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root { --separator: #8e8e93; --bar-separator: #8e8e93; }
+}
+/* Reduce Transparency: solid bars and panels. */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --bar-bg: var(--bar-bg-opaque); --bar-filter: none; --glass-panel: var(--bg-grouped); --glass-panel-filter: none; }
+}
+/* Without backdrop blur the bars are opaque. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --bar-bg: var(--bar-bg-opaque); --bar-filter: none; --glass-panel: var(--bg-grouped); --glass-panel-filter: none; }
+}
+/* The tint in use: text and icons, the soft background, the primary button and its edge, and the glass of the button for an expense. data-env is set on <html> by the build. */
+:root[data-env="prod"] { --tint: #0f766e; --tint-button: #0f766e; --tint-on-button: #ffffff; --tint-soft: #e7f1f0; --tint-edge: transparent; --adder-glass: rgba(0, 88, 82, .78); }
+:root[data-env="dev"] { --tint: #4f46e5; --tint-button: #4f46e5; --tint-on-button: #ffffff; --tint-soft: #edecfc; --tint-edge: transparent; --adder-glass: rgba(62, 50, 216, .78); }
+@media (prefers-color-scheme: dark) {
+  :root[data-env="prod"] { --tint: #5eead4; --tint-soft: #243534; --adder-glass: rgba(11, 95, 88, .82); }
+  :root[data-env="dev"] { --tint: #a5b4fc; --tint-soft: #2c2e39; --tint-edge: #a5b4fc; --work-edge: #8ad46a; --adder-glass: rgba(72, 62, 220, .82); }
+}
+/* The floating tab bar: item height, capsule, its distance from the screen edge, and the space the content leaves for it. */
+:root {
+  --tab-bar-height: calc(32px + 1.5 * var(--type-tab-label));
+  --tab-bar-capsule: calc(var(--tab-bar-height) + 12px);
+  --tab-bar-bottom: max(12px, calc(env(safe-area-inset-bottom) - 12px));
+  --tab-bar-clearance: calc(var(--tab-bar-bottom) + var(--tab-bar-capsule));
+}
+@media (min-width: 768px) and (max-width: 1050px) { :root { --tab-bar-bottom: calc(16px + env(safe-area-inset-bottom)); } }
+/* Solid colour where the bars are solid. After the colours above, so that it wins. */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-env] { --adder-glass: var(--tint-button); --work-glass: var(--work-button); --adder-filter: none; --adder-edge: inset 0 0 0 1px var(--tint-edge); --work-rim: inset 0 0 0 1px var(--work-edge); --adder-sheen: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-env] { --adder-glass: var(--tint-button); --work-glass: var(--work-button); --adder-edge: inset 0 0 0 1px var(--tint-edge); --work-rim: inset 0 0 0 1px var(--work-edge); --adder-sheen: none; }
+}

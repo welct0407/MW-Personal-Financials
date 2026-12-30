@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-prod/
+dist-test/
+dist-test-budgets/
 .env
 .env.*
 !.env.example

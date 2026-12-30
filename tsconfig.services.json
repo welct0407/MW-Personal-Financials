@@ -12,5 +12,5 @@
     "erasableSyntaxOnly": true,
     "types": ["node"]
   },
-  "include": ["services", "tests/unit", "vite.config.ts"]
+  "include": ["services", "tests/unit", "tests/db", "vite.config.ts"]
 }

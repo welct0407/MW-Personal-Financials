@@ -1,0 +1,19 @@
+name: Database tools
+description: Install PostgreSQL 18 and the pinned, checksum-verified Flyway that scripts/db-test.sh needs.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        # A server that does not answer is given up after 20 seconds and asked again, also in the later steps of the job.
+        printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "20";' 'Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99-give-up > /dev/null
+        sudo apt-get install -y -q postgresql-common locales
+        sudo locale-gen en_US.UTF-8
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+        sudo apt-get install -y -q postgresql-18
+        archive="$RUNNER_TEMP/flyway.tar.gz"
+        curl -fsSL --retry 3 -o "$archive" "$(jq -r .linux.url database/toolchain.json)"
+        echo "$(jq -r .linux.sha256 database/toolchain.json)  $archive" | sha256sum -c -
+        tar -xzf "$archive" -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/flyway-$(jq -r .flywayVersion database/toolchain.json)" >> "$GITHUB_PATH"

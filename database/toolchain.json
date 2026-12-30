@@ -1,0 +1,8 @@
+{
+  "postgresqlMajor": 18,
+  "flywayVersion": "13.6.0",
+  "linux": {
+    "url": "https://github.com/flyway/flyway/releases/download/flyway-13.6.0/flyway-commandline-13.6.0-linux-x64.tar.gz",
+    "sha256": "7c94a0d27025b9d18d414c90efeb0ac6c3d3cdade82ab41471b3c1c31781331e"
+  }
+}

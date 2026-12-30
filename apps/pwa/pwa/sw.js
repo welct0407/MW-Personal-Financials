@@ -11,14 +11,17 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    for (const name of await caches.keys()) if (name.startsWith(PREFIX) && name !== CACHE) await caches.delete(name);
+    // The build before this one stays: a tab that is just opening may still ask for its files. They are in the order of their making.
+    const older = (await caches.keys()).filter(name => name.startsWith(PREFIX) && name !== CACHE);
+    for (const name of older.slice(0, -1)) await caches.delete(name);
     await self.clients.claim();
   })());
 });
 
-// A new build waits until the person accepts it, so an open form is never reloaded away.
+// A new build waits until the page says that nothing would be lost (update.ts). Only the page can know that.
 self.addEventListener('message', event => {
   if (event.data?.type === 'ACTIVATE_UPDATE') event.waitUntil(self.skipWaiting());
+  if (event.data?.type === 'WHICH_BUILD') event.ports[0]?.postMessage(VERSION);
 });
 
 self.addEventListener('fetch', event => {
@@ -41,4 +44,5 @@ self.addEventListener('fetch', event => {
     return;
   }
   if (SHELL.includes(url.pathname)) event.respondWith(caches.match(url.pathname, {cacheName: CACHE}).then(cached => cached ?? fetch(request)));
+  else if (url.pathname.startsWith('/assets/')) event.respondWith(caches.match(url.pathname).then(cached => cached ?? fetch(request)));
 });

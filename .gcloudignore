@@ -1,0 +1,10 @@
+# What is sent to Cloud Build: only what the API image needs.
+*
+!Dockerfile
+!.dockerignore
+!cloudbuild.yaml
+!package.json
+!package-lock.json
+!services
+!services/**
+services/test-support/**

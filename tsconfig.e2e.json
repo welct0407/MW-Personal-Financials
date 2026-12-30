@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.services.json",
-  "compilerOptions": { "lib": ["ES2024", "DOM", "DOM.Iterable"] },
+  "compilerOptions": { "allowJs": true, "lib": ["ES2024", "DOM", "DOM.Iterable"] },
   "include": ["tests/e2e", "playwright.config.ts"]
 }

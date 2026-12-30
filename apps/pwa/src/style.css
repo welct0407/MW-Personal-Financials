@@ -1,44 +1,684 @@
-/* Phone: tab bar at the bottom. From 768 px (iPad and browser): sidebar on the left. */
-:root {
-  color-scheme: light dark;
-  --ground: light-dark(#f2f2f7, #000);
-  --surface: light-dark(#fff, #1c1c1e);
-  --label: light-dark(#1c1c1e, #f2f2f7);
-  --label-secondary: light-dark(#5f5f64, #aeaeb2);
-  --line: light-dark(#d1d1d6, #38383a);
-  --accent: light-dark(#0f766e, #5eead4);
-  font-size: 106.25%; /* 17px at the browser's default size */
-  color: var(--label);
-  background: var(--ground);
-  -webkit-text-size-adjust: 100%;
-}
-/* iPhone and iPad: follow the system Text Size setting. It also sets the family and line height, so those come after it. */
-@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
-  /* biome-ignore lint/a11y/useGenericFontNames: a system text style keyword; the family list is set just below */
-  :root { font: -apple-system-body; }
-}
-:root { font-family: -apple-system, system-ui, "Segoe UI", sans-serif; line-height: 1.5; }
+/* The shell. Up to 1050 px (iPhone, iPad upright): a large title and a floating tab bar. From 1051 px (iPad sideways and
+   browser): a sidebar. Values from the MW Credit App's live-style.css and glass.css (R247). */
+:root { font-family: -apple-system, system-ui, "Segoe UI", sans-serif; line-height: 1.5; color: var(--label); background: var(--bg-grouped); }
 * { box-sizing: border-box; }
-body { margin: 0; }
-.app { min-height: 100dvh; }
-main { padding: calc(24px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); max-width: 60rem; }
-h1 { margin: 0 0 16px; font-size: 2rem; line-height: 1.2; }
-.empty { margin: 0; padding: 32px 16px; border-radius: 12px; background: var(--surface); color: var(--label-secondary); text-align: center; }
-.update { margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: var(--surface); }
-button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--accent); font: inherit; }
-footer { margin-top: 24px; color: var(--label-secondary); font-size: .8rem; text-align: center; }
-nav { position: fixed; inset: auto 0 0; z-index: 1; display: flex; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-top: 1px solid var(--line); background: var(--surface); }
-.brand { display: none; margin: 0; }
-nav a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; padding: 6px 2px; color: var(--label-secondary); font-size: min(.72rem, 13px); text-decoration: none; }
-nav a[aria-current] { color: var(--accent); font-weight: 600; }
-nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-nav a:focus-visible { outline-offset: -3px; }
-@media (min-width: 768px) {
-  .app { display: grid; grid-template-columns: calc(220px + env(safe-area-inset-left)) 1fr; }
-  nav { position: sticky; inset: 0 auto auto; height: 100dvh; flex-direction: column; gap: 4px; padding: calc(24px + env(safe-area-inset-top)) 12px 12px calc(12px + env(safe-area-inset-left)); border: 0; border-right: 1px solid var(--line); }
-  .brand { display: block; padding: 0 12px 16px; font-weight: 700; }
-  nav a { flex: none; flex-direction: row; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: 10px; font-size: min(1rem, 21px); }
-  nav a[aria-current] { background: var(--ground); }
-  main { padding: calc(24px + env(safe-area-inset-top)) max(32px, env(safe-area-inset-right)) 32px 32px; }
+body { margin: 0; font-size: var(--type-body); }
+h1, h2, p, ul, fieldset { margin: 0; padding: 0; border: 0; }
+h1:focus, h2:focus { outline: none; }
+button, a { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--tint); outline-offset: 2px; }
+
+/* ---------- Cards and buttons ---------- */
+.card { margin: 0 0 12px; padding: var(--card-inset); border-radius: 22px; background: var(--bg-cell); }
+.empty-state { display: grid; justify-items: center; gap: 12px; padding: 45px 22px 55px; color: var(--label-secondary); text-align: center; }
+.empty-state h2 { color: var(--label); font-size: var(--type-title3); }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.notice > p { flex: 1 1 10rem; }
+.notice > button { margin-left: auto; }
+/* What was just done stays in view under the top bar, also in a long list. */
+[role=status]:has(> .notice) { position: sticky; z-index: 30; top: calc(max(6px, env(safe-area-inset-top)) + 50px); }
+[role=status]:has(> .soon) { height: 0; }
+[role=status] > .notice { box-shadow: var(--glass-float-shadow); }
+footer { color: var(--label-secondary); font-size: var(--type-footnote); text-align: center; }
+
+.primary-button, .secondary-button { min-height: 44px; padding: 8px 18px; border: 1px solid transparent; border-radius: 22px; font: inherit; font-weight: 600; cursor: pointer; }
+.primary-button { border-color: var(--tint-edge); background-color: var(--tint-button); background-image: var(--glass-prominent-sheen); color: var(--tint-on-button); box-shadow: var(--glass-prominent-edge), var(--glass-prominent-shadow); }
+.secondary-button { background-color: var(--glass-fill); color: var(--tint); box-shadow: var(--glass-edge), var(--glass-shadow); }
+@media (hover: hover) {
+  .primary-button:hover { filter: brightness(1.05); }
+  .secondary-button:hover { background-color: var(--glass-fill-pressed); }
 }
+.primary-button:active { filter: brightness(.92); }
+.secondary-button:active { background-color: var(--glass-fill-pressed); }
+:is(.primary-button, .secondary-button):disabled {
+  border-color: transparent; background-color: var(--glass-fill-disabled); background-image: none; color: var(--label-secondary);
+  box-shadow: inset 0 0 0 1px var(--glass-line); opacity: .7; filter: none; cursor: default;
+}
+@media (prefers-contrast: more) { :is(.primary-button, .secondary-button):disabled { opacity: .5; box-shadow: inset 0 0 0 1.5px var(--label-secondary); } }
+@media (prefers-reduced-motion: no-preference) {
+  .primary-button, .secondary-button { transition: transform .12s ease-out, filter .12s ease-out, background-color .15s, color .15s; }
+  :is(.primary-button, .secondary-button):active:not(:disabled) { transform: scale(.97); }
+}
+
+/* ---------- Top bar and navigation, shared ---------- */
+.topbar { display: flex; align-items: center; gap: 10px; }
+.topbar h1 { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .app-icon { flex: none; width: 32px; height: 32px; border-radius: 7px; }
+.topbar-actions { display: flex; flex: none; align-items: center; gap: 8px; min-height: 44px; }
+nav { border: 1px solid var(--glass-line); background: var(--bar-bg); }
+nav :is(a, button) { display: flex; align-items: center; min-width: 0; min-height: 44px; color: var(--label); text-decoration: none; }
+nav a[aria-current] { color: var(--tint); font-weight: 600; }
+nav svg:not(.icon) { flex: none; width: 24px; height: 24px; fill: currentColor; fill-rule: evenodd; }
+.icon { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon:is(.icon-next, .icon-choose) { width: 18px; height: 18px; color: var(--label-tertiary); }
+.round-button { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--glass-line); border-radius: 50%; background: var(--bar-bg); box-shadow: var(--glass-float-edge), var(--glass-float-shadow); color: var(--tint); cursor: pointer; }
+.round-button:active:not(:disabled) { background: var(--glass-panel); }
+.round-button:disabled { color: var(--label-tertiary); box-shadow: none; opacity: .5; cursor: default; }
+
+/* ---------- Lists and fields ---------- */
+.group { margin: 0 0 24px; }
+.group > :is(h2, h3), .note { margin: 0 16px 6px; color: var(--label-secondary); font-size: var(--type-footnote); font-weight: 600; }
+/* The days are what a long list is read by. */
+.group.day :is(h2, h3) { margin-bottom: 8px; padding-top: 4px; color: var(--label); font-size: var(--type-title3); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+/* What the day comes to is a solid label, so that it is not one more of the amounts. */
+.day-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin: 0 12px 8px 16px; }
+.group.day .day-line > * { margin: 0; }
+.group.day .day-line > p { margin-left: auto; }
+.day-line > p { font-size: min(1em,5.6vw); font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.day-line > p > span { display: inline-block; padding: 3px 12px; border-radius: 999px; background: var(--fill-muted); white-space: nowrap; }
+.day-line .money-in { background: var(--positive); color: var(--bg-cell); }
+.day-line .money-out { background: var(--negative); color: var(--bg-cell); }
+@media (forced-colors: active) { .day-line > p > span { border: 1px solid CanvasText; } }
+.note { margin: 6px 16px 0; font-weight: 400; }
+.rows { border-radius: 22px; background: var(--bg-cell); list-style: none; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 8px 12px; width: 100%; min-height: 44px; padding: 11px var(--card-inset); border: 0; background: transparent; color: var(--label); font: inherit; text-align: left; text-decoration: none; }
+.row:not(button, a) { flex-wrap: wrap; }
+.rows > * + * { border-top: .5px solid var(--separator); }
+:is(button, a).row { cursor: pointer; }
+:is(button, a).row:active { background: var(--fill-pressed); }
+:is(button, a, label).row:focus-visible, .row:has(:is(input, select):focus-visible) { outline: 3px solid var(--tint); outline-offset: -3px; border-radius: 22px; }
+.row :is(input, select):focus-visible { outline: none; }
+.row-text { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.row-text > * { display: block; }
+.row-text small, .row-value { color: var(--label-secondary); }
+.row-text small { font-size: var(--type-subhead); }
+.row-value { flex: none; }
+.row-action { color: var(--tint); }
+.row-destructive { color: var(--negative); }
+/* It opens nothing yet. Its arrow has its place, so nothing moves when it does. */
+.still > .icon-next { visibility: hidden; }
+.row:disabled { color: var(--label-secondary); cursor: default; }
+.row > .secondary-button { margin-block: -4px; }
+.switch, .row > .secondary-button { margin-left: auto; }
+
+.field { padding-block: 0; }
+.field > label, .field > .row-text { flex: 0 1 auto; min-width: min(7.5rem, 100%); padding-block: 9px; }
+.field > :is(input, select) { flex: 1 1 8rem; min-width: 0; min-height: 44px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--label); font: inherit; }
+/* A short name still fits beside its label. */
+.field > input { flex-basis: 4rem; }
+/* With room for the clear button beside both, else the button would go below by itself. */
+.field > input:has(+ .clear-button) { flex-basis: 6.4rem; }
+.field > select { appearance: none; padding-right: 26px; text-align: right; text-align-last: right; text-overflow: ellipsis; cursor: pointer; }
+.field > select + .icon { margin-left: -30px; pointer-events: none; }
+.field > select:disabled { opacity: 1; color: var(--label-secondary); }
+.clear-button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -12px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--label-secondary); cursor: pointer; }
+.clear-button .icon { width: 20px; height: 20px; padding: 2px; border-radius: 50%; background: var(--fill-muted); stroke-width: 2.6; }
+.row-error { flex: 1 0 100%; padding-bottom: 11px; }
+p.row-error, .trouble > p { color: var(--negative); font-size: var(--type-subhead); }
+.trouble { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.trouble > p { flex: 1 1 10rem; }
+.field > .trouble { padding-bottom: 11px; }
+
+.switch { position: relative; flex: none; width: 51px; height: 31px; margin-block: -4px; appearance: none; border-radius: 16px; background: var(--control-edge); cursor: pointer; }
+.switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.switch:checked { background: var(--tint); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switch:checked::before { transform: translateX(20px); }
+
+.segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); min-width: 0; margin: 0 0 16px; padding: 2px; border-radius: 24px; background: var(--glass-fill); }
+.field > .segments { flex: 1 1 9rem; max-width: 15rem; margin: 6px 0 6px auto; }
+.segments label { position: relative; display: flex; }
+.segments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.segments span { flex: 1; display: grid; place-items: center; min-height: 44px; padding: 4px 8px; border-radius: 22px; font-size: var(--type-subhead); text-align: center; overflow-wrap: anywhere; }
+.segments :checked + span { background: var(--glass-thumb); color: var(--glass-thumb-label); box-shadow: var(--glass-shadow-contact); font-weight: 600; }
+.segments :focus-visible + span { outline: 3px solid var(--tint); outline-offset: -3px; }
+/* As a choice from a list that is shut. */
+.segments:disabled span { color: var(--label-secondary); }
+.segments:disabled :checked + span { color: var(--glass-thumb-shut); }
+.segments:disabled input { cursor: default; }
+
+.spinner { display: inline-block; flex: none; width: 1em; height: 1em; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (hover: hover) { :is(button, a).row:hover:not(:disabled) { background: var(--fill-quiet); } }
+@media (prefers-reduced-motion: no-preference) {
+  .switch, .switch::before { transition: background-color .15s, transform .15s; }
+  .spinner { animation: spin .8s linear infinite; }
+}
+@keyframes spin { to { transform: rotate(1turn); } }
+
+/* ---------- Sheets ---------- */
+dialog, .leaving { margin: 0; padding: 0; border: 0; color: var(--label); overscroll-behavior: contain; }
+:is(dialog, .leaving)::backdrop { background: rgba(0, 0, 0, .4); }
+:root:has(dialog:modal) { overflow: hidden; }
+/* In the dark a sheet is lighter than the screen under it, and its cards lighter again. */
+.sheet { --bg-cell: var(--bg-elevated); position: fixed; inset: auto 6px 6px; width: auto; max-width: none; height: calc(100dvh - max(12px, env(safe-area-inset-top)) - 6px); max-height: none; border-radius: 34px; background: var(--sheet-bg); box-shadow: var(--glass-float-shadow); overflow-y: auto; }
+.sheet-bar { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); align-items: center; gap: 8px; min-height: 64px; padding: 10px 12px; background: var(--sheet-bg); }
+.sheet-bar h2 { font-size: var(--type-bar-title); font-weight: 600; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.sheet-bar button { display: inline-flex; align-items: center; gap: 8px; font-size: var(--type-bar-title); white-space: nowrap; }
+.sheet-bar button[type=submit] { justify-self: end; }
+.sheet-cancel { justify-self: start; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 22px; background: var(--bg-cell); color: var(--tint); font: inherit; cursor: pointer; }
+.sheet-cancel:active { background: var(--fill-muted); }
+.sheet-cancel:disabled { color: var(--label-secondary); cursor: default; }
+.sheet-body { padding: 8px 16px max(24px, env(safe-area-inset-bottom)); }
+.sheet-body > .trouble { margin-bottom: 16px; padding: var(--card-inset); border-radius: 22px; background: var(--bg-cell); }
+
+.action-sheet { position: fixed; inset: auto 0 0; width: 100%; max-width: none; padding: 0 8px max(8px, env(safe-area-inset-bottom)); background: transparent; }
+.action-sheet-group { margin-top: 8px; border-radius: 26px; background: var(--bg-elevated); overflow: hidden; }
+.action-sheet p { padding: 14px 16px; border-bottom: .5px solid var(--separator); color: var(--label-secondary); font-size: var(--type-footnote); text-align: center; }
+.action-sheet button { width: 100%; min-height: 50px; padding: 10px 16px; border: 0; background: transparent; color: var(--tint); font: inherit; font-size: var(--type-title3); cursor: pointer; }
+.action-sheet button:active { background: var(--fill-pressed); }
+.action-sheet button:focus-visible { outline-offset: -3px; border-radius: 26px; }
+.action-sheet .action-sheet-destructive { color: var(--negative); }
+.action-sheet .action-sheet-cancel { font-weight: 600; }
+@media (min-width: 768px) {
+  .sheet { inset: 0; width: min(560px, 100vw - 48px); height: min(640px, 100dvh - 48px); margin: auto; }
+  .action-sheet { inset: 0; width: min(320px, 100vw - 48px); height: fit-content; margin: auto; padding: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet { transition: translate .26s cubic-bezier(.2, .8, .2, 1); }
+  .sheet[open] { animation: rise .42s cubic-bezier(.2, .8, .2, 1); }
+  .action-sheet[open] { animation: rise .3s cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes rise { from { transform: translateY(100%); } }
+/* The picture of a window that has closed (leave.ts), which is there only where things may move. */
+.leaving, .leaving::backdrop { pointer-events: none; }
+.leaving[data-moving] { translate: none; transition: none; animation: leave .25s cubic-bezier(.4, 0, 1, 1) forwards; }
+.leaving[data-moving=swiped] { animation-timing-function: cubic-bezier(.2, .6, .4, 1); }
+.leaving[data-moving]::backdrop { animation: fade .25s linear forwards; }
+@keyframes leave { from { transform: translateY(var(--from)); } to { transform: translateY(var(--to)); } }
+@keyframes fade { to { opacity: 0; } }
+
+/* ---------- Before signing in ---------- */
+main.gate { display: grid; align-content: center; gap: 12px; width: min(100%, 27rem); min-height: 100dvh; margin-inline: auto; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+.gate-card { display: grid; justify-items: center; gap: 14px; padding: 32px 24px; color: var(--label-secondary); text-align: center; overflow-wrap: anywhere; }
+.gate-card h1 { color: var(--label); font-size: var(--type-title2); line-height: 1.25; }
+.gate-card .app-icon { width: 72px; height: 72px; border-radius: 16px; }
+.gate-problem { color: var(--negative); font-size: var(--type-subhead); }
+.connecting { display: flex; align-items: center; gap: 8px; }
+/* The colours of Google's own button. */
+.google-button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 50px; padding: 8px 20px; border: 1px solid #747775; border-radius: 25px; background: #fff; color: #1f1f1f; font: inherit; font-weight: 500; cursor: pointer; }
+.google-button svg { flex: none; width: 1.2em; height: 1.2em; }
+.google-button:active { background: #ececec; }
+@media (prefers-color-scheme: dark) {
+  .google-button { border-color: #8e918f; background: #131314; color: #e3e3e3; }
+  .google-button:active { background: #2d2f31; }
+}
+
+/* ---------- iPhone and iPad upright ---------- */
+@media (max-width: 1050px) {
+  :root { scroll-padding-bottom: calc(var(--tab-bar-clearance) + 12px); }
+  main { padding: 12px max(12px, env(safe-area-inset-right)) calc(var(--tab-bar-clearance) + 24px) max(12px, env(safe-area-inset-left)); }
+
+  /* A scrollbar that takes room, as on a PC, has that room on every screen, also when none is needed or a window is open. Without
+     it everything centred, and the bars below, would move from screen to screen. Below, in the wide layout, main has it. */
+  .scrollbars { scrollbar-gutter: stable; }
+  /* A window dims the page, but not that room, which has the colour of the root. */
+  .scrollbars:has(dialog:modal) { background: color-mix(in srgb, var(--bg-grouped), #000 40%); }
+  .scrollbars:has(dialog:modal) body { min-height: 100dvh; background: var(--bg-grouped); }
+
+  /* The bar is transparent: the ground fades out below it, and content scrolls under it. */
+  .topbar { position: sticky; top: 0; z-index: 40; min-height: 56px; padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); }
+  .topbar::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -18px; background: linear-gradient(var(--bg-grouped) calc(100% - 30px), transparent); pointer-events: none; }
+  .topbar h1 { font-size: var(--type-bar-title); }
+  .topbar > .round-button ~ .app-icon { display: none; }
+  .large-title { margin: 0 0 12px; font-size: min(var(--type-large-title), 14vw, 60px); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+  .large-title:lang(th) { line-height: 1.5; }
+  /* Only one of the two titles is seen at a time: the bar's once the large one has scrolled under the bar. */
+  .app:not([data-title-collapsed]) .topbar h1, .app[data-title-collapsed] .large-title { opacity: 0; }
+
+  /* The floating capsule, with a pill behind the current tab (--i of --n, set in Shell.tsx). */
+  nav {
+    --tab-pad: 3px;
+    position: fixed; z-index: 45; left: max(var(--bar-inset), env(safe-area-inset-left)); right: max(var(--bar-inset), env(safe-area-inset-right)); bottom: var(--tab-bar-bottom);
+    display: flex; height: var(--tab-bar-capsule); padding: var(--tab-pad); border-radius: calc(var(--tab-bar-capsule) / 2);
+    -webkit-backdrop-filter: var(--bar-filter); backdrop-filter: var(--bar-filter); box-shadow: var(--glass-float-edge), var(--glass-float-shadow);
+  }
+  nav::before {
+    content: ""; box-sizing: border-box; position: absolute; top: var(--tab-pad); bottom: var(--tab-pad); left: var(--tab-pad); width: calc((100% - 2 * var(--tab-pad)) / var(--n));
+    border: 1px solid var(--glass-line); border-radius: calc(var(--tab-bar-capsule) / 2 - var(--tab-pad)); background: var(--glass-panel);
+    box-shadow: var(--glass-edge), var(--glass-shadow); transform: translateX(calc(var(--i) * 100%)); pointer-events: none;
+  }
+  nav a { position: relative; z-index: 1; flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 2px 1px; border-radius: calc(var(--tab-bar-capsule) / 2 - var(--tab-pad)); font-size: var(--type-tab-label); }
+  nav a:active { background-color: var(--glass-fill-pressed); }
+  nav a:focus-visible { outline-offset: -3px; }
+  /* The size leaves room to spare. Where a font is wider still, a label reaches into the gap beside it and is never cut. */
+  nav a > span { line-height: 1.5; white-space: nowrap; }
+}
+@media (max-width: 1050px) and (prefers-reduced-motion: no-preference) {
+  .topbar h1, .large-title { transition: opacity 200ms ease; }
+  nav::before { transition: transform .35s cubic-bezier(.3, .9, .3, 1); }
+}
+
+/* ---------- iPad sideways and browser ---------- */
+@media (min-width: 1051px) {
+  .app { display: grid; grid-template: auto minmax(0, 1fr) / 242px minmax(0, 1fr); height: 100dvh; }
+  .topbar { grid-column: 1 / -1; min-height: 60px; padding: max(6px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); }
+  .topbar h1 { font-size: var(--type-headline); }
+  .topbar .app-icon { width: 36px; height: 36px; border-radius: 8px; }
+  .large-title { display: none; }
+  [role=status]:has(> .notice) { top: 0; }
+  /* The texts that are only heard are laid out from the nearest place of their own. Below the fold they would make the whole page longer. */
+  main { position: relative; padding: 16px; padding-bottom: max(24px, env(safe-area-inset-bottom)); overflow-y: auto; }
+  .scrollbars main { scrollbar-gutter: stable; }
+  nav { display: flex; flex-direction: column; width: 232px; margin: 10px 0 10px 10px; padding: 4px 8px; border-radius: 26px; box-shadow: var(--glass-edge), var(--glass-shadow); overflow-y: auto; }
+  nav :is(a, button) { flex: none; gap: 10px; padding: 4px 14px 4px 13px; border-radius: 18px; font-size: var(--type-sidebar-label); font-weight: 500; line-height: 1.25; }
+  /* Transfer is a row like the others, but it does something instead of leading somewhere. */
+  nav button { border: 0; background: none; font-family: inherit; text-align: start; cursor: pointer; }
+  nav :is(a, button) svg { color: var(--tint); }
+  .content { max-width: 760px; margin-inline: auto; }
+  nav a[aria-current] { background: var(--glass-panel); box-shadow: var(--glass-edge), var(--glass-shadow); }
+  nav :is(a, button):focus-visible { outline-offset: -2px; }
+}
+@media (min-width: 1051px) and (hover: hover) { nav :is(a, button):not([aria-current]):hover { background: var(--glass-fill); } }
+@media (min-width: 1051px) and (prefers-contrast: more) {
+  nav { border-color: var(--label-secondary); background: var(--bg-cell); box-shadow: none; }
+  nav a[aria-current] { box-shadow: inset 0 0 0 1.5px var(--label); }
+}
+
+/* ---------- The two buttons that record something ---------- */
+/* In a row above the tabs, not among them: they do something, the tabs lead somewhere. */
+.adders { display: flex; gap: 6px; min-width: 0 }
+.adder { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 3px 9px; border: 0; border-radius: 24px; background: var(--adder-sheen) var(--adder-glass); -webkit-backdrop-filter: var(--adder-filter); backdrop-filter: var(--adder-filter); box-shadow: var(--adder-edge),var(--adder-pressing),var(--adder-shadow); color: var(--tint-on-button); font: inherit; font-size: min(var(--type-bar-title),20px); font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer }
+/* Told apart by the sign, the word and the colour. Both are full of colour, which nothing in the bar below is. */
+.adder-work { --adder-edge: var(--work-rim); background: var(--adder-sheen) var(--work-glass); color: var(--on-work-button) }
+@media (prefers-contrast:more) { .adder { border: 1.5px solid var(--label) } }
+/* Pressed, it lights up around the text and gives a little. On an iPhone that needs a listener for touches: update.ts. */
+.adder:active { --adder-pressing: var(--adder-pressed) }
+@media (prefers-reduced-motion:no-preference) {
+  .adder { transition: scale .4s cubic-bezier(.3,1.7,.5,1),box-shadow .3s }
+  .adder:active { scale: .97; transition-duration: .12s,.08s; transition-timing-function: ease-out }
+}
+.adder .icon { flex: none; width: 22px; height: 22px; stroke-width: 2.8 }
+@media (max-width:1050px) {
+  /* The tabs give up 6px of height to the second row. Everything that keeps clear of the bar uses --tab-bar-clearance: the end
+     of each screen, scroll-padding and messages. */
+  :root { --bar-inset: 12px; --adder-height: 48px; --bar-gap: 6px; --tab-bar-capsule: calc(var(--tab-bar-height) + 6px); --tab-bar-clearance: calc(var(--tab-bar-bottom) + var(--tab-bar-capsule) + var(--bar-gap) + var(--adder-height)) }
+  .adders { position: fixed; z-index: 46; left: max(var(--bar-inset),env(safe-area-inset-left)); right: max(var(--bar-inset),env(safe-area-inset-right)); bottom: calc(var(--tab-bar-bottom) + var(--tab-bar-capsule) + var(--bar-gap)); height: var(--adder-height) }
+  .adder { --adder-shadow: var(--glass-float-shadow) }
+}
+@media (max-width:430px) { :root { --bar-inset: 8px } }
+@media (max-width:380px) { :root { --bar-inset: 6px } }
+@media (max-width:360px) { nav a { font-size: 10px } }
+/* iPad upright: the same two rows, no wider than a thumb can cross. */
+@media (min-width:768px) and (max-width:1050px) and (min-height:501px) {
+  :root { --type-tab-label: min(calc(12rem/17),16px) } /* the longest name of four, in a wide font */
+  nav,.adders { left: 0; right: 0; width: min(560px,100% - 32px); margin-inline: auto }
+}
+/* A phone held sideways: one row, or the bar would take a third of the height. */
+@media (max-width:1050px) and (max-height:500px) and (orientation:landscape) {
+  :root { --row: min(720px,100vw - 2*max(12px,env(safe-area-inset-left),env(safe-area-inset-right))); --tab-bar-bottom: max(6px,calc(env(safe-area-inset-bottom) - 12px)); --tab-bar-capsule: 50px; --adder-height: 50px; --tab-bar-clearance: calc(var(--tab-bar-bottom) + 50px) }
+  nav { left: calc(50% - var(--row)/2); right: auto; width: calc(var(--row)*.64 - 6px); margin: 0 }
+  nav a { flex-direction: row; gap: 6px }
+  nav svg { width: 20px; height: 20px }
+  .adders { left: auto; right: calc(50% - var(--row)/2); bottom: var(--tab-bar-bottom); width: calc(var(--row)*.36); margin: 0 }
+  .adder { font-size: min(var(--type-subhead),17px) }
+}
+@media (max-width:700px) and (max-height:500px) and (orientation:landscape) { nav a { gap: 4px; font-size: min(var(--type-tab-label),12px) } }
+@media (min-width:1051px) {
+  .app { grid-template-rows: auto auto minmax(0,1fr) }
+  .app>nav { grid-row: 3 }
+  .app>main { grid-area: 2/2/4/3 }
+  .adders { grid-area: 2/1; flex-direction: column; width: 232px; margin: 10px 0 0 10px }
+  .adder { flex: 1 1 auto; min-height: 48px; padding: 6px 12px; font-size: var(--type-sidebar-label) }
+  .adder .icon { width: 20px; height: 20px }
+  nav a.apart { margin-top: 12px }
+}
+@media (forced-colors:active) { .adder { border: 1px solid ButtonText; background-image: none; -webkit-backdrop-filter: none; backdrop-filter: none } }
+
+/* ---------- Transactions and balances ---------- */
+.amount { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px var(--card-inset) }
+.amount label { flex: 0 0 auto }
+/* --chars: how many the amount has. The field moves to a line of its own before it is too narrow for them, and the vw
+   sizes let the largest amount fit a phone at any text size, so a number is never cut or split. From 15 characters on
+   it gets a little smaller, so it also fits with a wider font than Apple's. */
+.amount input { flex: 1 1 max(9rem,var(--chars)*.62em); min-width: 0; max-width: 100%; height: 52px; border: 0; padding: 0; background: none; color: var(--label); font: inherit; font-size: min(calc(34rem/17),44px,8vw,calc(112vw/max(1,var(--chars)))); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums }
+.choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(max(5.8rem,30%),1fr)); gap: 8px; margin: 0 0 16px }
+.choices label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 4px 8px; border-radius: 22px; background: var(--bg-cell); font-size: var(--type-subhead); line-height: 1.25; text-align: center; overflow-wrap: anywhere }
+.choices :is(input,select) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; font: inherit; cursor: pointer }
+.choices label:is(:has(input:checked),.chosen) { background: var(--tint-button); color: var(--tint-on-button); font-weight: 600 }
+.row.money { position: relative; flex-wrap: wrap }
+.row.money:not(.money-plain) { padding-right: calc(var(--card-inset) + 26px) }
+.row.money>.icon-next { position: absolute; right: var(--card-inset); top: 50%; translate: 0 -50% }
+.row.money>.row-value { flex: 0 1 auto; margin-left: auto; text-align: right; color: var(--label); font-size: min(1em,7.2vw); font-variant-numeric: tabular-nums }
+/* The sign says it too. */
+.money-in { color: var(--positive) }
+.money-out { color: var(--negative) }
+.row.money>.row-value small { display: block; color: var(--label-secondary); font-size: min(var(--type-subhead),7.2vw) }
+/* A label and what it says. */
+.fact>.row-text { flex: 0 1 auto }
+.fact>.row-value { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow-wrap: anywhere }
+.fact>.figure { text-align: right }
+.fact>.figure small { display: block }
+.figure,.fact>.figure { font-size: min(1em,7.2vw); overflow-wrap: normal }
+.fact,.notice>p { font-size: min(var(--type-body),7.2vw) }
+/* All in one row or, when that is too narrow, all below each other. */
+.segments-kind { display: flex; flex-wrap: wrap }
+.segments-kind span { padding-inline: 1px }
+.segments-kind label { flex: 1 1 calc((16.4rem - 100%)*999); min-width: 0; max-width: 100% }
+
+/* A choice behind a word: the device's own list lies over it, unseen. */
+.chooses { position: relative; display: inline-flex; align-items: center; gap: 2px; min-width: 44px; min-height: 44px }
+.chooses select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font: inherit; cursor: pointer }
+.amount-currency { color: var(--label-secondary) }
+.amount .row-error { padding-bottom: 3px }
+.amount input:focus-visible,.choices :focus-visible,.chooses select:focus-visible { outline: none }
+.amount:has(>input:focus-visible),.chooses:has(:focus-visible) { outline: 3px solid var(--tint); outline-offset: -3px; border-radius: 22px }
+.choices label:has(:focus-visible) { outline: 3px solid var(--tint); outline-offset: 2px }
+.amount-value { font-size: min(1em,6vw); flex: 1 1 max(8rem,var(--chars)*.62em + 3.2em); max-width: 100%; display: flex; align-items: center; gap: 8px; min-width: 0 }
+.amount-value input { flex: 1; width: 0; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--label); font: inherit; text-align: right; font-variant-numeric: tabular-nums }
+.field:has(>select)>label { min-width: 0 }
+.topbar .secondary-button { font-size: var(--type-bar-title) }
+.note>span { display: block }
+.note-above { margin: 0 16px 12px }
+.balance { display: grid; gap: 2px }
+.balance h2 { color: var(--label-secondary); font-size: var(--type-subhead); font-weight: 400 }
+.balance p { font-size: min(var(--type-title1),8vw); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums }
+.balance small { color: var(--label-secondary) }
+.show-more { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 auto 24px }
+.trouble { scroll-margin-top: 72px }
+
+/* ---------- The search ---------- */
+/* Never below 16 px, or an iPhone zooms in. */
+.search { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 16px; padding: 0 var(--card-inset); border-radius: 22px; background: var(--bg-cell); color: var(--label-secondary) }
+.search>.icon { width: 20px; height: 20px }
+.search input { flex: 1; min-width: 0; align-self: stretch; margin: 0; padding: 0; border: 0; outline: none; appearance: none; background: none; color: var(--label); font: inherit; font-size: max(16px,1em); text-overflow: ellipsis }
+.search input:disabled { opacity: 1; cursor: default }
+.search:has(input:disabled)>.icon,.chooses:has(select:disabled)>.icon { opacity: .4 }
+.search input::placeholder { color: var(--label-secondary); opacity: 1 }
+.search input::-webkit-search-cancel-button,.search input::-webkit-search-decoration { display: none; appearance: none }
+.search:has(input:focus-visible) { outline: 3px solid var(--tint); outline-offset: -3px }
+@media (forced-colors:active) { .search { border: 1px solid CanvasText } }
+
+/* ---------- A period ---------- */
+.dates { flex-wrap: wrap; padding-right: calc(var(--card-inset) + 26px); position: relative }
+.dates>.icon { position: absolute; right: var(--card-inset); top: 50%; translate: 0 -50% }
+.chosen-day { color: var(--label) }
+/* What narrows the list down is seen at once; the words for everything are as quiet as the rest. */
+.dates>.row-value { color: var(--label) }
+.dates:disabled>.row-text { color: var(--label) }
+.dates:disabled>.row-value { color: var(--label-secondary) }
+.dates:disabled>.icon { opacity: .4 }
+.narrowed :is(select,.row-value) { color: var(--tint); font-weight: 600 }
+/* As high as the longest month, so nothing below moves from month to month. */
+.calendar { min-height: 342px; margin: 0 0 24px; padding: 6px 12px 12px; border-radius: 22px; background: var(--bg-cell) }
+.calendar table { width: 100%; border-spacing: 0; table-layout: fixed }
+.calendar td { padding: 0 }
+.calendar th { height: 36px; padding: 0; color: var(--label-secondary); font-size: min(var(--type-footnote),3.6vw,19px); font-weight: 600 }
+.calendar button { width: 100%; height: 48px; padding: 2px 0; border: 0; background: none content-box no-repeat; color: var(--label); font: inherit; font-size: min(var(--type-body),5.4vw,24px); font-variant-numeric: tabular-nums; touch-action: manipulation; cursor: pointer }
+.calendar button>span { display: grid; place-items: center; width: min(44px,100%); aspect-ratio: 1; margin: auto; border-radius: 50% }
+.calendar button:active>span { background: var(--fill-pressed) }
+.calendar button:disabled { color: var(--label-tertiary); opacity: .45; cursor: default }
+.calendar button:disabled>span { background: none }
+.calendar button[aria-current]>span { box-shadow: inset 0 0 0 1.5px var(--tint); font-weight: 600 }
+/* A band from the first day to the last, which are solid. It is as wide as each day everywhere, so no gap is between two. */
+.calendar .inside { background-image: linear-gradient(var(--tint-soft) 0 0) }
+.calendar .start { background-image: linear-gradient(to right,transparent 50%,var(--tint-soft) 50%) }
+.calendar .end { background-image: linear-gradient(to left,transparent 50%,var(--tint-soft) 50%) }
+/* In the dark the soft tint of the app is hardly lighter than the calendar. */
+@media (prefers-color-scheme:dark) { @supports (color:color-mix(in srgb,red 5%,blue)) { .calendar { --tint-soft: color-mix(in srgb,var(--tint) 24%,var(--bg-cell)) } } }
+.calendar :is(.start,.end,.only)>span { background: var(--tint-button); color: var(--tint-on-button); font-weight: 600 }
+.calendar button:focus-visible { outline: none }
+.calendar button:focus-visible>span { outline: 3px solid var(--tint); outline-offset: 1px }
+@media (max-width:430px) { .calendar { margin-inline: -8px; padding-inline: 4px } }
+@media (prefers-contrast:more) { .calendar .inside { box-shadow: inset 0 -2px var(--label) } }
+@media (forced-colors:active) { .calendar .inside { outline: 1px solid Highlight } .calendar :is(.start,.end,.only)>span { background: Highlight; color: HighlightText; forced-color-adjust: none } }
+
+/* ---------- Exchange rates ---------- */
+/* A rate breaks between its two amounts, or before a code when one amount alone is too long. Never inside a number. */
+.rate { font-size: min(1em,7vw); font-variant-numeric: tabular-nums }
+.rate>span { display: inline-block; max-width: 100% }
+/* The value in baht can be longer than any amount a field accepts. */
+.balance .about { font-size: min(var(--type-body),5.6vw); font-weight: 400; line-height: 1.4 }
+.old { color: var(--label) }
+/* The rate field inside the entry sheet, with its button below. */
+.rate-inline { display: grid; gap: 8px; padding-bottom: 12px }
+.rate-inline .secondary-button { justify-self: end; margin-right: var(--card-inset) }
+
+/* ---------- Category icons ---------- */
+/* The tile is decoration: the name beside it says the same. One colour for all, so colour never carries a meaning.
+   It grows with the text, but not without end. */
+:root { --tile: min(calc(32rem/17),44px) }
+.tile { flex: none; display: grid; place-items: center; width: var(--tile); height: var(--tile); margin-block: -3px; border-radius: 30%; background: var(--tint-soft); color: var(--tint) }
+.tile .icon { width: 66%; height: 66% }
+/* No category (transfer, opening balance, correction), or no icon chosen yet. */
+.tile-plain { background: var(--fill-muted); color: var(--label-secondary) }
+/* Beside a tile the text may get narrower, so the two stay together and the amount goes below them when there is no room. */
+.tile + .row-text { flex-basis: min(6.2rem,100% - var(--tile) - 12px) }
+/* The choices in the entry sheet: the icon above its name. */
+.choices label { align-content: center; justify-items: center; gap: 2px; min-height: 60px }
+.choices .icon { width: min(calc(22rem/17),30px); height: min(calc(22rem/17),30px); color: var(--tint) }
+.choices label:is(:has(input:checked),.chosen) .icon { color: inherit }
+/* Choosing an icon. */
+.icon-choices { display: grid; grid-template-columns: repeat(auto-fill,minmax(48px,1fr)); gap: 4px; padding: 4px 8px 12px }
+.icon-choices label { position: relative; display: grid; place-items: center; height: 48px; border-radius: 14px; color: var(--label) }
+.icon-choices .icon { width: 26px; height: 26px }
+.icon-choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+.icon-choices label:has(:checked) { background: var(--tint-soft); color: var(--tint); box-shadow: inset 0 0 0 2px var(--tint) }
+.icon-choices label:has(:focus-visible) { outline: 3px solid var(--tint); outline-offset: 2px }
+.icon-choices>h3 { grid-column: 1/-1; margin: 8px 8px 0; color: var(--label-secondary); font-size: var(--type-footnote); font-weight: 600 }
+
+/* ---------- What was there before ---------- */
+/* What still stands under the name of another month, or below another search. A quick answer comes before anything is seen of it. */
+.stale { opacity: .4; transition: opacity 0s .2s }
+@media (prefers-reduced-motion:no-preference) { .stale { transition-duration: .15s } }
+
+/* ---------- A month ---------- */
+/* Month: one step back or forward, or the device's own list behind the name. */
+.months { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px }
+.months .chooses { justify-content: center; min-width: 0; padding: 4px 8px; font-size: min(var(--type-headline),7vw); font-weight: 600; text-align: center }
+.months .round-button .icon { width: 24px; height: 24px; color: inherit }
+.months .round-button[aria-disabled] { color: var(--label-tertiary); box-shadow: none; opacity: .5; cursor: default }
+/* It belongs to what follows it, not to what is above. */
+.months-large { margin: 24px 0 16px }
+.months-large .chooses { color: var(--label); font-size: min(var(--type-title2),7vw); font-weight: 700; line-height: 1.3 }
+/* The two parts of a month, each with what it comes to. */
+.part>h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-bottom: 8px; padding-top: 4px; color: var(--label); font-size: min(var(--type-title3),7.2vw); font-weight: 700; line-height: 1.3 }
+.part>h2>:last-child { margin-left: auto; font-variant-numeric: tabular-nums }
+
+/* ---------- Budgets ---------- */
+/* A bar below the texts. It repeats the numbers, so it is hidden from screen readers. --part: 0 to 1. */
+.meter { flex: 0 0 100%; height: 8px; border-radius: 4px; background: var(--tint-soft); box-shadow: inset 0 0 0 1px var(--glass-line); overflow: hidden }
+.meter::before { content: ""; display: block; width: calc(var(--part)*100%); height: 100%; border-radius: 4px; background: var(--tint) }
+.meter-over::before { background: var(--negative) }
+.over { color: var(--negative); font-weight: 600 }
+/* In a row the bar keeps clear of the arrow, like the amounts. */
+.row.money>.row-value small.over { color: var(--negative) }
+/* The main figure of a card: net worth, or what is left of the month. */
+.summary { display: grid; gap: 4px; color: var(--label); text-decoration: none }
+.summary h2 { display: flex; align-items: center; color: var(--label-secondary); font-size: var(--type-subhead); font-weight: 400 }
+.summary h2 .icon { margin-left: auto }
+.summary .main { font-size: min(var(--type-title1),8vw,calc(118vw/max(1,var(--chars)))); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums }
+.summary .main small { font-size: min(var(--type-body),7.2vw); font-weight: 600 }
+.summary small { color: var(--label-secondary); font-size: min(var(--type-subhead),7.2vw); font-variant-numeric: tabular-nums }
+.summary small.over,.summary .main.over { color: var(--negative) }
+.summary .main.quiet { color: var(--label-secondary) }
+.summary .main.good { color: var(--positive) }
+.summary .meter { margin-block: 4px }
+.summary .secondary-button { justify-self: end; margin-top: 4px }
+a.summary:active { background: var(--fill-pressed) }
+.summary h2 .old,.summary small.old { color: var(--label) }
+/* A card that leads somewhere and is not one long link for a screen reader: its link lies over everything. */
+.leads { position: relative }
+.leads h2 a { flex: 1; display: flex; align-items: center; color: inherit; text-decoration: none }
+.leads h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 22px }
+.leads h2 a:focus-visible { outline: none }
+.leads h2 a:focus-visible::after { outline: 3px solid var(--tint); outline-offset: 2px }
+.leads:has(h2 a:active) { background: var(--fill-pressed) }
+/* Behind the balance of the default account the net worth is the second figure, and smaller. */
+.leads-second h2:first-child { overflow-wrap: anywhere }
+.leads-second .main~h2 { margin-top: 4px; padding-top: 8px; border-top: .5px solid var(--separator) }
+.leads-second h2~h2~.main { font-size: min(var(--type-title3),8vw,calc(118vw/max(1,var(--chars)))) }
+/* One amount for each category. The name and the field share a row, or the field goes below when there is no room. */
+.budget-field>.tile + .row-text { flex-grow: 1 }
+/* Amounts stay in one piece: with little room what stands beside them goes below. */
+.budget-row>.row-text,.budget-field>.tile + .row-text { min-width: min-content }
+.budget-field small,.budget-row .row-text small { font-size: min(var(--type-subhead),6vw); font-variant-numeric: tabular-nums }
+/* What to know about what is typed, below the field. */
+.row-note { flex: 1 0 100%; padding-bottom: 11px; color: var(--label-secondary); font-size: var(--type-footnote) }
+/* A text with amounts breaks between them, never inside one. */
+.whole { display: inline-block; max-width: 100%; white-space: nowrap }
+.budget-field .amount-value { flex: 1 1 max(6.5rem,var(--chars)*.62em + 3.2em) }
+@media (forced-colors:active) { .tile,.meter { border: 1px solid CanvasText }
+.meter::before { background: CanvasText; forced-color-adjust: none }
+.icon-choices label:has(:checked) { outline: 3px solid Highlight } }
+
+/* ---------- Income ---------- */
+/* What is still to be paid is one block in amber with a clock, and every row in it has a solid label. What is paid is white like
+   every list, with a check. The words say all of it, so the colours only help. */
+:is(.unpaid,.paid-sum) { border-radius: 22px; background: var(--bg-cell); overflow: clip }
+:is(.unpaid,.paid-sum)>h2 { display: flex; align-items: center; gap: 6px; margin: 0; padding: 14px var(--card-inset) 0; color: var(--label); font-size: min(var(--type-headline),7.2vw); font-weight: 600; line-height: 1.3 }
+:is(.unpaid,.paid-sum)>h2:focus-visible { outline: 3px solid var(--tint); outline-offset: -6px; border-radius: 22px }
+:is(.unpaid,.paid-sum)>p { padding: 4px var(--card-inset) 14px; color: var(--label-secondary) }
+.unpaid>ul { list-style: none }
+.unpaid li { border-top: .5px solid var(--separator) }
+.paid-sum { margin-bottom: 24px }
+.due { border: 1.5px solid var(--due-edge); background: var(--due-bg) }
+@media (hover:hover) { .due .money:hover:not(:disabled) { background: color-mix(in srgb,var(--label) 5%,var(--due-bg)) } }
+.due>h2 { color: var(--due-title) }
+.total { padding: 0 var(--card-inset) 12px }
+.total .main { font-size: min(var(--type-title1),8vw,calc(118vw/max(1,var(--chars)))); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums }
+.total small { display: block; line-height: 1.35; color: var(--label-secondary); font-size: min(var(--type-subhead),7.2vw) }
+/* With the sum of what is ticked beside it, on one line as long as both fit. The place for that is kept from the start by the
+   two texts that are not seen, so no row moves when the first one is ticked. */
+.sums { padding-bottom: 8px; --figure: min(var(--type-title1),8vw,max(20px,calc((92vw - 67px)/max(1,var(--most)))),calc(118vw/max(1,var(--most)))); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px }
+.sums .main { font-size: var(--figure) }
+.sums small { max-width: min(11em,36vw) }
+.subtotal { display: grid; justify-items: end; margin-left: auto; text-align: right }
+.subtotal::before,.subtotal .main { grid-area: 1/1; font-size: calc(var(--figure)*.84); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap }
+.subtotal::after,.subtotal small { grid-area: 2/1; max-width: min(11em,36vw); font-size: min(var(--type-subhead),7.2vw); line-height: 1.35; white-space: pre-line }
+.subtotal small span { display: block }
+.subtotal::before { content: attr(data-sum); visibility: hidden }
+.subtotal::after { content: attr(data-lines); visibility: hidden }
+/* With room to the side everything about a sum is on one line under it. */
+@media (min-width:700px) { .sums small,.subtotal::after { max-width: min(345px,44vw) } .subtotal::after { content: attr(data-line) } .subtotal small span { display: inline } .subtotal span+span::before { content: " · " } }
+/* A place of its own for the finger, apart from the row, which opens the entry. */
+.tickable { display: flex }
+.tickable>.swipe { flex: 1; min-width: 0 }
+.tickable .money { padding-left: 2px }
+.tick { position: relative; display: grid; flex: none; place-items: center end; width: 50px; min-height: 44px; padding-right: 10px; cursor: pointer }
+.tick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: inherit }
+.tick input:focus-visible { outline: 3px solid var(--tint); outline-offset: -5px; border-radius: 14px }
+.tick .icon { width: 24px; height: 24px; padding: 2px; border: 2px solid var(--due-edge); border-radius: 50%; color: transparent; stroke-width: 3.4; pointer-events: none }
+.tick input:is(:checked,:indeterminate)+.icon { border-color: var(--tint-button); background: var(--tint-button); color: var(--tint-on-button) }
+.tick:has(:disabled) { cursor: default }
+.tick input:disabled+.icon { opacity: .5 }
+/* The same place for its box as in the rows. The words belong to it. */
+.tick-all { display: flex; align-items: center; gap: 2px; padding-right: var(--card-inset); border-top: .5px solid var(--separator); cursor: pointer }
+.tick-all>:last-child { min-width: 0; padding-block: 10px; overflow-wrap: anywhere }
+.tick-all:has(:disabled) { color: var(--label-secondary); cursor: default }
+/* After the last row and, while that is further down, above the bars. */
+.pay-ticked { position: sticky; z-index: 2; bottom: var(--pay-bottom); padding: 10px var(--card-inset) 12px; pointer-events: none }
+.pay-ticked button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; padding: 6px 14px; border: 0; border-radius: 24px; background: var(--pay-fill); box-shadow: 0 4px 14px rgba(0,0,0,.22); color: var(--on-pay-fill); font: inherit; font-size: min(var(--type-headline),24px); font-weight: 600; line-height: 1.25; cursor: pointer; pointer-events: auto }
+.pay-ticked .icon { flex: none; stroke-width: 2.8 }
+.pay-ticked button:active { filter: brightness(.92) }
+.due { --pay-bottom: 0px }
+@media (max-width:1050px) { .due { --pay-bottom: calc(var(--tab-bar-clearance) - 2px) } :root:has(.pay-ticked) { scroll-padding-bottom: calc(var(--tab-bar-clearance) + 82px) } }
+@media (min-width:1051px) { /* The padding of main counts, too. */ main:has(.pay-ticked) { scroll-padding-bottom: calc(max(24px,env(safe-area-inset-bottom)) + 82px) } }
+.not-paid { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 2px 8px 2px 6px; border-radius: 12px; background: var(--due-fill); color: var(--on-due-fill); font-size: min(var(--type-footnote),6.4vw); font-weight: 600; line-height: 1.4; white-space: nowrap }
+.not-paid .icon { width: 1.25em; height: 1.25em; stroke-width: 2.6 }
+.row>.not-paid { margin: 0 }
+/* The row lies over the action, and moves to the left with the finger (--by). The page still scrolls up and down. */
+.swipe { position: relative; overflow: hidden }
+.swipe>.money { position: relative; z-index: 1; background: var(--due-bg); translate: calc(-1*var(--by)) 0; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+.swipe>.money:active { background: var(--due-bg) }
+.swipe>.money>.spinner { position: absolute; right: var(--card-inset); top: calc(50% - .5em); background: var(--due-bg) }
+.swipe>.money[aria-busy]>.icon-next { visibility: hidden }
+.pay { position: absolute; inset: 0 0 auto auto; display: grid; place-content: center; justify-items: center; gap: 2px; width: max(88px,var(--by)); height: 100%; padding: 4px; border: 0; background: var(--pay-fill); color: var(--on-pay-fill); font: inherit; font-size: min(var(--type-subhead),20px); font-weight: 600; line-height: 1.2; cursor: pointer }
+.pay .icon { stroke-width: 2.8 }
+.pay:focus-visible { outline-color: var(--on-pay-fill); outline-offset: -5px }
+.far .pay .icon { scale: 1.35 }
+@media (prefers-reduced-motion:no-preference) { .swipe:not(.moving)>.money { transition: translate .22s cubic-bezier(.3,.9,.3,1) } .pay .icon { transition: scale .12s } }
+/* Without movement the row does not follow the finger: the action is there, or it is not. */
+@media (prefers-reduced-motion:reduce) { .swiped>.money { translate: -88px 0 } .swiped .pay { width: 88px } }
+@media (forced-colors:active) { .due,.not-paid,.pay,.pay-ticked button { border: 1px solid CanvasText } .tick .icon { border-color: CanvasText } .tick input:is(:checked,:indeterminate)+.icon { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText } }
+
+/* ---------- Default account ---------- */
+.row-text .mark { display: inline-flex; align-items: center; gap: 4px; color: var(--tint); font-weight: 600 }
+
+/* ---------- Expense form ---------- */
+/* The chips and the window use the same tile. In the window nothing is a radio: a tap chooses and closes. */
+.choices button { display: grid; place-content: center; justify-items: center; gap: 2px; min-width: 0; min-height: 64px; padding: 8px; border: 0; border-radius: 22px; background: var(--bg-cell); color: var(--label); font: inherit; font-size: var(--type-subhead); line-height: 1.25; text-align: center; overflow-wrap: anywhere; cursor: pointer }
+.choices button:is([aria-pressed=true],.chosen) { background: var(--tint-button); color: var(--tint-on-button); font-weight: 600 }
+.choices button:is([aria-pressed=true],.chosen) .icon { color: inherit }
+.choices button.more-chip { min-height: 44px; padding: 4px 8px }
+/* Grows with its text. The copy behind it gives the height, for a Safari that does not know field-sizing. */
+.note-field { display: grid; padding: 11px var(--card-inset) }
+.note-label { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px }
+.note-label>span { color: var(--label-secondary); font-variant-numeric: tabular-nums }
+.note-text { display: grid }
+.note-field :is(textarea,.note-copy) { grid-area: 1/1; min-width: 0; min-height: 3lh; max-height: 9lh; margin: 0; padding: 0; border: 0; background: none; color: var(--label); font: inherit; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; resize: none }
+.note-field textarea { overflow-y: auto }
+.note-field textarea:focus { outline: none }
+.note-field .note-copy { visibility: hidden; overflow: hidden }
+
+/* ---------- Order of the categories ---------- */
+.sorting .row { flex-wrap: nowrap; padding-right: 4px }
+.topbar-actions .secondary-button { background: var(--bg-cell) }
+/* On a small phone the largest text leaves a title no room beside the buttons, and it is whole rather than large, also in a wide font. */
+@media (max-width:430px) {
+  .topbar h1 { font-size: min(var(--type-bar-title),6.4vw) }
+  .topbar:has(.topbar-actions > :is(.primary-button,.secondary-button)) :is(h1,.primary-button,.secondary-button) { font-size: min(var(--type-bar-title),max(17px,5.3vw)) }
+  .sheet-bar :is(h2,button) { font-size: min(var(--type-bar-title),20px) }
+}
+.handle { display: grid; flex: none; place-items: center; width: 48px; height: 44px; margin-block: -6px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--label-secondary); touch-action: none; cursor: grab }
+.dragged { position: relative; z-index: 2; border-radius: 16px; background: var(--bg-elevated); box-shadow: 0 6px 24px rgba(0,0,0,.28) }
+.dragged .handle { cursor: grabbing }
+/* It keeps its place under the fifth row while rows pass it. */
+.split { padding: 8px var(--card-inset); background: var(--bg-grouped); color: var(--label-secondary); font-size: var(--type-footnote) }
+@media (prefers-reduced-motion:no-preference) { .moving li:not(.dragged) { transition: transform .2s } }
+
+/* ---------- The other person's app ---------- */
+/* The strip is the first row of the top bar, so it stays with it
+   and pushes the content down: it covers nothing. Dark on light and light on dark, as nothing else in the app is. */
+.viewing .topbar { flex-wrap: wrap; row-gap: 6px; padding-top: 0 }
+.viewing .topbar::before { inset: 0 0 -18px }
+.view-strip { --left: max(12px,env(safe-area-inset-left)); --right: max(12px,env(safe-area-inset-right)); display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; box-sizing: border-box; width: calc(100% + var(--left) + var(--right)); margin-inline: calc(-1*var(--left)) calc(-1*var(--right)); padding: max(6px,env(safe-area-inset-top)) var(--right) 6px var(--left); background: var(--label); color: var(--bg-cell); font-size: min(var(--type-subhead),22px); font-weight: 600; line-height: 1.3; text-align: center }
+.view-strip .icon { width: 1.3em; height: 1.3em }
+.view-strip span { min-width: 0; overflow-wrap: anywhere }
+.view-strip small { font: inherit; font-weight: 400 }
+/* Exit has the whole row that Expense and Work share in one's own app. */
+.adder.view-exit { --adder-edge: 0 0 0 0 transparent; background: var(--label); -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--bg-cell) }
+/* The strip stays in sight above the details. */
+.viewing .sheet { height: calc(100dvh - max(12px,env(safe-area-inset-top)) - 3.4rem) }
+@media (min-width:768px) { .viewing .sheet { height: min(640px,100dvh - 9rem) } }
+@media (min-width:1051px) { .view-strip { --left: max(16px,env(safe-area-inset-left)); --right: max(16px,env(safe-area-inset-right)) } }
+/* Exit stays within reach while details are open: the right end of their bar. */
+.sheet-bar .adder.view-exit { flex: none; justify-self: end; width: auto; min-height: 44px; margin-left: auto; padding: 6px 16px; border-radius: 22px; font-size: min(1rem,20px) }
+
+/* Full control. Told apart from reading by the words, the pencil, the striped edge, Exit in the strip and the colour.
+   The two colours are the same in light and dark: a warning sign does not change with the look. */
+.controlling { --warn: #ffd60a; --warn-ink: #1c1c1e; --warn-edge: repeating-linear-gradient(135deg,var(--warn-ink) 0 8px,var(--warn) 8px 16px) }
+.controlling .view-strip { position: relative; flex-wrap: nowrap; justify-content: flex-start; gap: 10px; padding-bottom: 12px; background: var(--warn); color: var(--warn-ink); font-size: min(var(--type-subhead),19px); text-align: start }
+.controlling .view-strip::after,.for-person::after { content: ""; position: absolute; inset: auto 0 0; height: 6px; background: var(--warn-edge) }
+.controlling .view-strip>span { flex: 1 }
+.controlling .view-strip small { display: block; font-size: min(var(--type-footnote),17px) }
+.controlling .view-strip .icon { flex: none }
+.strip-exit { flex: none; min-width: 44px; min-height: 44px; padding: 6px 16px; border: 0; border-radius: 22px; background: var(--warn-ink); color: #fff; font: inherit; cursor: pointer }
+.strip-exit:active { opacity: .8 }
+.strip-exit:focus-visible { outline-color: var(--warn-ink) }
+/* The same sign inside every form, under its bar; it stays there while the form scrolls. */
+.for-person { position: sticky; top: 64px; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 16px 12px; background: var(--warn); color: var(--warn-ink); font-size: min(var(--type-subhead),22px); font-weight: 600; line-height: 1.3 }
+.for-person .icon { flex: none; width: 1.3em; height: 1.3em }
+@media (max-width:767px) { .controlling .sheet { height: calc(100dvh - max(12px,env(safe-area-inset-top)) - 5rem) } }
+@media (forced-colors:active) { .view-strip,.for-person { border: 1px solid } }
+
+/* The choice on opening: two lines in a button. */
+.action-sheet button small { display: block; color: var(--label-secondary); font-size: var(--type-footnote); font-weight: 400; line-height: 1.35 }
+.action-sheet button+button { border-top: .5px solid var(--separator) }
+/* Who else touched the record. */
+.history { margin-block: 8px 20px }
+
+/* A note keeps its lines. */
+.fact>.lines { white-space: pre-wrap }
+
+/* ---------- Without a connection ---------- */
+/* In the top bar on every screen, before the round buttons. A state, not a button: flat, neutral, never red. */
+.state-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px 4px 10px; border-radius: 16px; background: var(--fill-muted); color: var(--label); font-size: min(var(--type-subhead),20px); font-weight: 600; white-space: nowrap }
+.state-pill .icon { width: 18px; height: 18px }
+@media (prefers-reduced-motion:no-preference) { .updating-pill { animation: appear .2s ease } }
+@keyframes appear { from { opacity: 0 } }
+/* On the narrowest screens the title needs the room once it stands in the bar: the drawing stays, the word is only spoken. */
+@media (max-width:375px) { .app[data-title-collapsed] .state-pill { padding-inline: 7px }
+.app[data-title-collapsed] .state-pill>span:not(.spinner) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
+/* Beside a button with a word there is no room for another word on a phone. The spinner stays. */
+@media (max-width:600px) { .topbar-actions:has(.secondary-button) .updating-pill { padding-inline: 7px }
+.topbar-actions:has(.secondary-button) .updating-pill>span:not(.spinner) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
+/* A waiting entry: what happened to it stands below the whole row, inside the button, so it is read with it. */
+.waiting .row-note,.waiting .row-error { flex: 1 0 100%; padding-bottom: 0; text-align: left }
+@media (forced-colors:active) { .state-pill { border: 1px solid CanvasText } }
+/* A screen says once that parts of it could not be loaded. */
+.offline-here ~ .offline-here { display: none }
+
+/* Windows High Contrast removes shadows and backgrounds, so controls and bars get a system border. */
+@media (forced-colors: active) { .primary-button, .secondary-button, .round-button, .google-button, .sheet-cancel, .switch, .segments, dialog, .leaving, nav { border: 1px solid ButtonText; } }
+@media (min-width: 1051px) and (forced-colors: active) { nav a[aria-current] { forced-color-adjust: none; background: SelectedItem; color: SelectedItemText; } }
