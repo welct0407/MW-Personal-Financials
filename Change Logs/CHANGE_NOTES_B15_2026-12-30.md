@@ -51,7 +51,7 @@ Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 
 
 Green amounts, after the first release: `npm run check` 193 unit tests, and work and work-together on all four screens 161 passed, 3 skipped. GitHub run [52695910486](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52695910486) on `ab4795f` passed at the first try in 10:34 (193 unit, 182 database, 933 browser tests, 66 skipped). On DEV since 30 December 2026: Hosting version `2bebfac0fe12455d`, build `cea18f9ac0e909152c3c8717`; it replaced `2ef8c270d32ae7b1`. The same checks after the release were fine.
 
-Under the day of the work, after the green amounts: `npm run check` 193 unit tests, and work and work-together on all four screens 161 passed, 3 skipped. GitHub run and release: to be filled in.
+Under the day of the work, after the green amounts: `npm run check` 193 unit tests, and work and work-together on all four screens 161 passed, 3 skipped. GitHub run [52702897106](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52702897106) on `627ba2b` passed at the first try in 9:32 (193 unit, 182 database, 933 browser tests, 66 skipped). On DEV since 30 December 2026: Hosting version `098485f4f791ce76`, build `93729987a71aad0fa9924052`; it replaced `2bebfac0fe12455d`. The same checks after the release were fine.
 
 ## Limits
 
@@ -61,7 +61,7 @@ Under the day of the work, after the green amounts: `npm run check` 193 unit tes
 
 ## Recovery
 
-- Income page: `node scripts/publish-hosting.mjs rollback 2582bf0ba437f41d` (B14), or `2ef8c270d32ae7b1` for B15 without the green amounts. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
+- Income page: `node scripts/publish-hosting.mjs rollback 2582bf0ba437f41d` (B14), or `2ef8c270d32ae7b1` for B15 without the green amounts, or `2bebfac0fe12455d` for B15 by the day of the payment. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
 
 ## Open questions
 
@@ -69,4 +69,4 @@ Under the day of the work, after the green amounts: `npm run check` 193 unit tes
 
 ## Remaining work
 
-- The release of the grouping by work day.
+- None.
