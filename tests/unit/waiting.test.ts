@@ -196,7 +196,7 @@ test('the copy has exactly what the first screens show, whatever else is known',
     accounts: [{accountId: 'a1', name: 'Card', accountType: 'card', ownerUserId: 'u1', currency: 'THB', archivedAt: null, version: 2, balance: -4_200, bahtValue: -4_200, rateOn: null, lastUsedAt: '2026-12-24T10:00:00Z', hasOpening: false}],
     categories: [{categoryId: 'c1', kind: 'expense', nameEn: 'Food', nameTh: null, sortOrder: 1, work: false, icon: 'food', archivedAt: null, version: 1, recentCount: 2}], order: {expense: ['c1'], income: []},
     netWorth: {total: -4_200, rateOn: null, withoutRate: []}, month: {month: '2026-12', expenses: [{categoryId: 'c1', amount: 4_200, count: 1}], income: []},
-    transactions: [{transactionId: 't1', kind: 'expense', ownerUserId: 'u1', counterpartyUserId: null, occurredOn: '2026-12-24', categoryId: 'c1', originalCurrency: 'THB', originalAmount: 4_200, merchant: 'Tea', version: 1, createdAt: '2026-12-24T10:00:00Z', entries: [{lineNo: 1, accountId: 'a1', amount: -4_200}]}],
+    transactions: [{transactionId: 't1', kind: 'expense', ownerUserId: 'u1', counterpartyUserId: null, occurredOn: '2026-12-24', categoryId: 'c1', originalCurrency: 'THB', originalAmount: 4_200, bahtAmount: 4_200, merchant: 'Tea', version: 1, createdAt: '2026-12-24T10:00:00Z', entries: [{lineNo: 1, accountId: 'a1', amount: -4_200}]}],
   });
   assert.doesNotMatch(JSON.stringify(copy), /SECRET/);
 });
@@ -204,6 +204,9 @@ test('the copy is shown for a day, to the person whom the sign-in remembers, and
   const shown = (form: FormRecord | null, remembered: string | null = 'alex', now = NOW) => usableCopy(form, remembered, now);
   const opened = shown(holding(copied()));
   assert.deepEqual([opened?.answeredAt, opened?.month?.month, opened?.data.netWorth.total, opened?.data.user.email, opened?.data.viewers, opened?.transactions.map(({merchant, note, voidedAt}) => [merchant, note, voidedAt])], [NOW, '2026-12', -4_200, '', [], [['Tea', null, null]]]);
+  // One from before the value in baht was kept is still a copy. What it was worth is not known.
+  const {bahtAmount, ...without} = copied().transactions[0], before = {...copied(), transactions: [without]} as unknown as ReturnType<typeof copied>;
+  assert.deepEqual([bahtAmount, opened?.transactions[0].bahtAmount, shown(holding(before))?.transactions[0].bahtAmount], [4_200, 4_200, null]);
   assert.ok(shown(holding(copied(ago(DAY)))));
   assert.ok(shown(holding(copied(ago(-60)))));
   for (const [why, form, remembered] of [
