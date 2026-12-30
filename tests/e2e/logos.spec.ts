@@ -153,8 +153,8 @@ test('a photo is turned as the camera says and made small enough, and what is no
   const good = file(png(40, 40, () => BLUE));
   await choose(page, good);
   await expect(wrong).toHaveCount(0);
+  await expect(own(sheet(page))).not.toHaveAttribute('src', before);
   const chosen = await own(sheet(page)).getAttribute('src') as string;
-  expect(chosen).not.toBe(before);
   await press(page, 'Remove Picture');
   await choose(page, good);
   await expect(own(sheet(page))).toHaveAttribute('src', chosen);
