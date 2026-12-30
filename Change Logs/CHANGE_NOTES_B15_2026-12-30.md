@@ -56,7 +56,7 @@ Under the day of the work, after the green amounts: `npm run check` 193 unit tes
 
 Subtotal of each day: `npm run check` 194 unit tests; on the computer the six files about lists, dates, opening, work, search and Overview 111 passed; on the iPhone and both iPads what depends on the screen 46 passed. GitHub run [52717327450](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52717327450) on `92eef77` passed at the first try in 10:25 (194 unit, 182 database, 937 browser tests, 66 skipped); a run on the commit before it was stopped, because one unit test had to follow what the saved copy keeps. On DEV since 30 December 2026: Hosting version `87564b9f1cc93d5f`, build `1cdafeeba7e6ab23adc2c61c`; it replaced `098485f4f791ce76`. The same checks after the release were fine.
 
-Solid label for the subtotal (owner, 30 December 2026, chosen from a mock-up of three; before, it was a green or red text like the amounts): green or red, grey for 0. `npm run check` 194 unit tests; what depends on the screen, on all four, 146 passed. GitHub run [52731677536](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52731677536) on `4687671` failed: an amount in the billions in large text at 320 px made the label wider than the screen; its text is now smaller there. GitHub run and release: to be filled in.
+Solid label for the subtotal (owner, 30 December 2026, chosen from a mock-up of three; before, it was a green or red text like the amounts): green or red, grey for 0. `npm run check` 194 unit tests; what depends on the screen, on all four, 146 passed. GitHub run [52731677536](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52731677536) on `4687671` failed: an amount in the billions in large text at 320 px made the label wider than the screen; its text is now smaller there. GitHub run [52734214317](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52734214317) on `dc884f5` passed at the first try in 11:31 (194 unit, 182 database, 937 browser tests, 66 skipped). On DEV since 30 December 2026: Hosting version `dec89ad751b6ee5b`, build `1e68b755ad184212305fffe3`; it replaced `87564b9f1cc93d5f`. The same checks after the release were fine.
 
 ## Limits
 
@@ -66,7 +66,7 @@ Solid label for the subtotal (owner, 30 December 2026, chosen from a mock-up of 
 
 ## Recovery
 
-- Income page: `node scripts/publish-hosting.mjs rollback 2582bf0ba437f41d` (B14), or `2ef8c270d32ae7b1` for B15 without the green amounts, or `2bebfac0fe12455d` for B15 by the day of the payment, or `098485f4f791ce76` for B15 without the subtotals. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
+- Income page: `node scripts/publish-hosting.mjs rollback 2582bf0ba437f41d` (B14), or `2ef8c270d32ae7b1` for B15 without the green amounts, or `2bebfac0fe12455d` for B15 by the day of the payment, or `098485f4f791ce76` for B15 without the subtotals, or `87564b9f1cc93d5f` for B15 with the subtotals as text. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
 
 ## Open questions
 
@@ -74,4 +74,4 @@ Solid label for the subtotal (owner, 30 December 2026, chosen from a mock-up of 
 
 ## Remaining work
 
-- The release of the solid label.
+- None.
