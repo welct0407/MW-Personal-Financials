@@ -43,10 +43,11 @@ The per-test list is in the batch's working notes, not here.
 | Browser tests of what changed (work and work-together on all four screens; opening, layout and transactions in part) | Passed |
 | Review of the logic | No High or Medium. With 130 entries, one added elsewhere meanwhile and two quick taps, exactly the 100 ticked ones were paid. No way found for a test to run on no machine; five tests went back to every device |
 | Use and look review | No must; two suggestions taken (the dash, "Worked") |
-| GitHub run (time of the six machines) | To be filled in |
-| DEV release | To be filled in |
+| GitHub run [52689958084](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52689958084) on `8dd01f7` | Two tests failed, one passed at the second try; both were faults of the tests. One ticked "the first box", now Select All; the other compared the list of categories, which all tests share, while another test added one |
+| GitHub run [52691514712](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52691514712) on `ab9e740` | Passed at the first try: 193 unit, 182 database and 933 browser tests, 66 skipped |
+| DEV release, 30 December 2026, website only | Hosting version `2ef8c270d32ae7b1`, build `e5cadc749568f9fc1b5910e4`; it replaced `2582bf0ba437f41d` (B14). New text in the live file, sign-in page and start without a connection fine, loan app addresses 200 |
 
-Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 of which 4 minutes one slow download, iPad upright 12:43, on its side 16:56). After: to be filled in.
+Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 of which 4 minutes one slow download, iPad upright 12:43, on its side 16:56). After (six machines): 8:47 in total (computer 6:25 and 6:35, iPhone 7:33 and 8:20, iPad upright 8:16, on its side 7:36), 45 machine minutes instead of 62.
 
 ## Limits
 
@@ -56,7 +57,7 @@ Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 
 
 ## Recovery
 
-- Income page: publish the earlier website. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
+- Income page: `node scripts/publish-hosting.mjs rollback 2582bf0ba437f41d`. CI: restore the earlier `ci.yml` and `playwright.config.ts`; the tests themselves are unchanged apart from the marks.
 
 ## Open questions
 
@@ -64,4 +65,4 @@ Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 
 
 ## Remaining work
 
-- The release on DEV.
+- None.
