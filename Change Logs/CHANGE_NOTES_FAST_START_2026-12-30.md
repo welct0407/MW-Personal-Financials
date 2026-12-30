@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Owner, 30 December 2026: the "Connecting" page shows too long, the loan app does not have this; find the cause by checking. Then approved for DEV: the existing monitoring calls the wallet too, and requests get in as soon as the server is ready.
+Owner, 30 December 2026: the "Connecting" page shows too long, the loan app does not have this; find the cause by checking. Then approved for DEV: the existing monitoring calls the wallet too, and requests get in as soon as the server is ready. Later that day: what need not be shared moves from the loan app's repository to this one.
 
 ## Cause (measured, DEV logs of 27 to 30 December 2026)
 
@@ -13,7 +13,9 @@ Owner, 30 December 2026: the "Connecting" page shows too long, the loan app does
 ## Changes
 
 - `infrastructure/app/main.tf`: the start-up check looks every second (before: every 3), still for one minute.
-- MW-Credit-App, `project/scripts/monitoring/debian-health.py`: one call of this API's `/health` in each run, about every 2 minutes. Its answer is dropped: no figure, no alert. Recorded there.
+- `infrastructure/app/main.tf`: Cloud Scheduler job `mw-pf-api-dev-keep-awake` calls `/health` every 2 minutes, without data or sign-in. About 10 US cents a month. From 02:36 to 03:38 UTC the loan app's resource monitor did this; its script is as before again.
+- `infrastructure/dns` (new root, own state): the two records of `dev-wallet.mw-credit.com`, imported from the loan app's `development-dns` state. Only their comments changed.
+- The two addresses in the shared sign-in list stay in MW-Credit-App, because that list can only have one owner. Merged there: [pull request 533](https://github.com/welct0407/MW-Credit-App/pull/533).
 
 No change of the website, the API code or the database.
 
@@ -22,6 +24,9 @@ No change of the website, the API code or the database.
 | Check | Result |
 | --- | --- |
 | GitHub run [52663764497](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52663764497) on `c351421` | Passed; browser tests left out by rule, only settings changed |
+| GitHub run [52670265779](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52670265779) on `aa41fd0` (own timer and records) | Passed, with all browser tests |
+| Own records | Plan after the import: comments only; then no change. The loan app's plan: no change. Both addresses kept answering |
+| Own timer, on since 03:37 UTC | `/health` answered 200 in 2 ms |
 | Applied 02:36 UTC | Revision `mw-pf-api-dev-00014-8q9`, same image; one update, no further change in the plan |
 | Start of the new copy | Ready after 2.2 s (one start; before: median 3.2 s) |
 | First requests after 31 minutes without use | The same copy answered in 2 to 3 ms (before: about 3 s of waiting for a new copy) |
@@ -38,4 +43,4 @@ No change of the website, the API code or the database.
 
 ## Recovery
 
-- Set the two values of `startup_probe` back and apply. For the monitoring see the MW-Credit-App note.
+- Set the two values of `startup_probe` back and apply. Take the job out of `main.tf` and apply, and the server sleeps again.

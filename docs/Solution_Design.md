@@ -990,7 +990,7 @@ API first, then the website. Way back: the website first, then the API. Nothing 
 
 **Connections.** The server limit is 200, alert at 160. The loan app's configuration allows about 60 (Forge's calculation), plus agent, Metabase and tools. This app adds at most 4 per environment (two instances with the present pool of 2), briefly double during a deployment, and each of its databases refuses more than 20.
 
-**Cost.** No new database server; Cloud Run scales to zero, but the loan app's resource monitor calls the DEV API about every 2 minutes, so it stays awake (since 30 December 2026); small usage charges. The shared small database tier is the main capacity risk.
+**Cost.** No new database server; Cloud Run scales to zero, but a Cloud Scheduler job calls the DEV API's `/health` every 2 minutes, so it stays awake (since 30 December 2026); small usage charges. The shared small database tier is the main capacity risk.
 
 **Checked live on 26 December 2026, read only:** the sign-in list holds five addresses, all of the loan app; connections peaked at no more than 31 of 200 in 14 days; about 1 of 10 GB of disk is used, and the disk grows by itself; the new names are free. Memory reached 87% and processor 95% at peak.
 

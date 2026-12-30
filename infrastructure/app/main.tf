@@ -179,7 +179,6 @@ resource "google_cloud_scheduler_job" "keep_awake" {
   schedule         = "*/2 * * * *"
   time_zone        = "Asia/Bangkok"
   attempt_deadline = "30s"
-  retry_config { retry_count = 0 }
   http_target {
     http_method = "GET"
     uri         = "https://${google_cloud_run_v2_service.api[0].name}-737787224638.${local.region}.run.app/health"
