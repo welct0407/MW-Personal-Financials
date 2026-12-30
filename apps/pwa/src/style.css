@@ -556,9 +556,7 @@ a.summary:active { background: var(--fill-pressed) }
 @media (max-width:1050px) { .due { --pay-bottom: calc(var(--tab-bar-clearance) - 2px) } :root:has(.pay-ticked) { scroll-padding-bottom: calc(var(--tab-bar-clearance) + 82px) } }
 @media (min-width:1051px) { /* The padding of main counts, too. */ main:has(.pay-ticked) { scroll-padding-bottom: calc(max(24px,env(safe-area-inset-bottom)) + 82px) } }
 .not-paid { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 2px 8px 2px 6px; border-radius: 12px; background: var(--due-fill); color: var(--on-due-fill); font-size: min(var(--type-footnote),6.4vw); font-weight: 600; line-height: 1.4; white-space: nowrap }
-.not-paid .icon,.is-paid .icon { width: 1.25em; height: 1.25em; stroke-width: 2.6 }
-.is-paid { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px }
-.is-paid .icon { color: var(--positive) }
+.not-paid .icon { width: 1.25em; height: 1.25em; stroke-width: 2.6 }
 .row>.not-paid { margin: 0 }
 /* The row lies over the action, and moves to the left with the finger (--by). The page still scrolls up and down. */
 .swipe { position: relative; overflow: hidden }

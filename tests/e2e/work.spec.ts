@@ -47,7 +47,8 @@ test('work that is added waits to be paid and changes no figure, and marked as p
   await press(page, 'Mark as Paid');
   await done(page);
   await expect(status(page, 'Marked as paid')).toBeVisible();
-  await expect(got(page, name)).toContainText(/1,500 THB.*Paid$/);
+  await expect(got(page, name)).toHaveText(`${name}+1,500 THBIn, 1,500 Thai baht`);
+  await expect(got(page, name).locator('.money-in')).toHaveText(/^\+1,500 THB/);
   await expect(paid(page).locator('.total')).toHaveText('1,500 THB1,500 Thai baht');
   // It was the last one, so its block goes, and the focus is at the title.
   await expect(unpaid(page)).toHaveCount(0);
@@ -265,7 +266,7 @@ test.describe('a swipe', () => {
     await page.getByRole('button', {name: 'Undo'}).click();
     await expect(item(page, '600 THB')).toBeVisible();
     await expect(paid(page).getByRole('heading', {level: 3})).toHaveText([dayName(day(0))]);
-    await expect(got(page, name)).toHaveText(new RegExp(`Worked ${shortDay(day(1))}500 THB.*Paid$`));
+    await expect(got(page, name)).toHaveText(`${name}Worked ${shortDay(day(1))}+500 THBIn, 500 Thai baht`);
     expect(await works(person)).toEqual([`${day(1)} 50000 THB, paid ${day(0)} 50000`, `${day(0)} 60000 THB`]);
   });
   test('a long one pays when the finger is lifted, and not when it goes back before', async ({page, person}) => {
@@ -430,7 +431,7 @@ test('what was paid in a month stands under the day on which it was paid, the la
   await expect(rows(shortDay(late))).toHaveCount(2);
   await expect(rows(shortDay(middle))).toHaveText([/300 THB/, /100 THB/]);
   // Work and any other income alike: the heading has said the day.
-  for (const text of ['Salary', '200 THB']) await expect(got(page, text)).toHaveText(new RegExp(`^(Salary|${name})\\d00 THB.*Paid$`));
+  for (const [text, amount, title] of [['Salary', 400, 'Salary'], ['200 THB', 200, name]] as const) await expect(got(page, text)).toHaveText(`${title}+${amount} THBIn, ${amount} Thai baht`);
   // What is not paid yet is one list, as before, and says the day of the work.
   await expect(unpaid(page).getByRole('heading')).toHaveCount(1);
   await expect(item(page, '500 THB')).toContainText(shortDay(early));
@@ -446,7 +447,7 @@ test('what was paid in a month stands under the day on which it was paid, the la
   await expect(got(page, '500 THB')).toHaveCount(0);
   await page.getByRole('button', {name: 'Previous Month'}).click();
   // Of one day, the latest work comes first.
-  await expect(rows(shortDay(middle))).toHaveText([/300 THB/, /100 THB/, new RegExp(`${name}Worked ${shortDay(early)}500 THB.*Paid$`)]);
+  await expect(rows(shortDay(middle))).toHaveText([/300 THB/, /100 THB/, `${name}Worked ${shortDay(early)}+500 THBIn, 500 Thai baht`]);
   await expect(paid(page).getByRole('heading', {level: 3})).toHaveText([shortDay(late), shortDay(middle)]);
 });
 
@@ -457,7 +458,7 @@ test('both parts have the latest work first, of what was paid on one day, and a 
     for (const [amount, date] of [[500, 1], [600, 2]]) await at.work(bank, amount * 100, `2025-04-0${date}`, {category});
   });
   await open(page, person, 'income');
-  const amounts = (part: Locator) => part.locator('.row-value > span:first-child').allTextContents();
+  const amounts = (part: Locator) => part.locator('.row-value span[aria-hidden]').allTextContents();
   await expect.poll(() => amounts(unpaid(page))).toEqual(['600', '500', '400', '200', '300', '100'].map(amount => `${amount} THB`));
   // Marked in another order, on days of this month that are in another order again.
   for (const [amount, date] of [['200', 1], ['600', 1], ['300', 1]] as const) {
@@ -469,14 +470,14 @@ test('both parts have the latest work first, of what was paid on one day, and a 
     await press(page, `Save ${amount} THB`);
     await done(page);
   }
-  await expect.poll(() => amounts(paid(page))).toEqual(['600 THB', '200 THB', '300 THB']);
+  await expect.poll(() => amounts(paid(page))).toEqual(['+600 THB', '+200 THB', '+300 THB']);
   await item(page, '100 THB').getByRole('button').click();
   await sheet(page).getByLabel('Work Day').fill('2025-05-01');
   await press(page, 'Save 100 THB');
   await done(page);
   await expect.poll(() => amounts(unpaid(page))).toEqual(['100 THB', '500 THB', '400 THB']);
   await page.reload();
-  await expect.poll(async () => [await amounts(unpaid(page)), await amounts(paid(page))]).toEqual([['100 THB', '500 THB', '400 THB'], ['600 THB', '200 THB', '300 THB']]);
+  await expect.poll(async () => [await amounts(unpaid(page)), await amounts(paid(page))]).toEqual([['100 THB', '500 THB', '400 THB'], ['+600 THB', '+200 THB', '+300 THB']]);
 });
 
 test('without a connection work is added and sent later, paid or not, and nothing can be marked', async ({page, person}) => {
@@ -649,7 +650,7 @@ for (const language of ['en', 'th'] as const) test(`Income and the form for work
     await page.emulateMedia({colorScheme, contrast});
     await drag(unpaid(page).locator('.swipe > .money').first(), left(12, 90));
     await expect(page.locator('.pay')).toBeVisible();
-    const low = await faint(page, '.unpaid h2, .unpaid .total .main, .unpaid .total small, .not-paid, .unpaid .row-text > span, .unpaid .row-text small, .unpaid .row-value span, .pay span, .paid h2, .paid .is-paid, .paid .row-text small');
+    const low = await faint(page, '.unpaid h2, .unpaid .total .main, .unpaid .total small, .not-paid, .unpaid .row-text > span, .unpaid .row-text small, .unpaid .row-value span, .pay span, .paid h2, .paid .money-in, .paid .row-text small');
     expect(low, `${colorScheme}, ${contrast}`).toEqual([]);
     await title(page).dispatchEvent('pointerdown');
     await expect(page.locator('.pay')).toHaveCount(0);

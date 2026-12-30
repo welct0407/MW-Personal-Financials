@@ -6,7 +6,7 @@ Request (owner, 30 December 2026): "segment the Income page by date under the cu
 
 ## Changes
 
-- **Paid income under the day it was paid**, newest first, with headings as in Transactions. The row says "Paid"; the day of the work shows only when it is another day ("Worked 18 Dec").
+- **Paid income under the day it was paid**, newest first, with headings as in Transactions. The amount is green with a plus, as in Transactions, and the row no longer says "Paid" (owner, 30 December 2026, after the first release of this batch); the day of the work shows only when it is another day ("Worked 18 Dec").
 - **Select All** for unpaid work: shown when at least two entries can be ticked together; leaves out those that must be marked alone; at most 100 (the first shown); the full tick only when every row is ticked, otherwise a dash; ticks made by hand on an entry that must be marked alone go with it; shut offline and while updating. The rest is as in B13.
 - **Tests marked for where they run:** `@desktop-iphone` (not on the iPads) and `@desktop` (the computer only), by `grepInvert` in `playwright.config.ts`. No mark means every device.
 - **Parts by measured time:** `scripts/browser-test-part.ts` and `tests/e2e/seconds.json`; six machines instead of four; a slow package server is left after 90 seconds.
@@ -49,6 +49,8 @@ The per-test list is in the batch's working notes, not here.
 
 Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 of which 4 minutes one slow download, iPad upright 12:43, on its side 16:56). After (six machines): 8:47 in total (computer 6:25 and 6:35, iPhone 7:33 and 8:20, iPad upright 8:16, on its side 7:36), 45 machine minutes instead of 62.
 
+Green amounts, after the first release: `npm run check` 193 unit tests, and work and work-together on all four screens 161 passed, 3 skipped. GitHub run and release: to be filled in.
+
 ## Limits
 
 - "Today" and "Yesterday" go by midnight, as in Transactions, while the day of a payment changes at 12 noon (B9). So what is marked as paid before noon stands under Yesterday.
@@ -65,4 +67,4 @@ Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 
 
 ## Remaining work
 
-- None.
+- The release of the green amounts.

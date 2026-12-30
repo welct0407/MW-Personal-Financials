@@ -987,7 +987,7 @@ Segment the Income page by date under the displayed month, as Transactions does;
 
 ### Income page
 
-- **Paid part:** under "Paid in <month>", income is grouped under the day it was paid, newest first, with day headings as in Transactions (the same size and kind). A row says "Paid"; the day of the work is shown only when it is another day ("Worked 18 Dec"). This replaces the B9 "Paid <day>" row text.
+- **Paid part:** under "Paid in <month>", income is grouped under the day it was paid, newest first, with day headings as in Transactions (the same size and kind). The amount is green with a plus as in Transactions, without the word "Paid" (owner, 30 December 2026); the day of the work is shown only when it is another day ("Worked 18 Dec"). This replaces the B9 "Paid <day>" row text.
 - **Select All:** one box above the boxes of the rows in "Not Paid Yet", shown when at least two unpaid entries can be ticked together. It leaves out those that must be marked alone (for example one with no fresh rate), ticks at most 100 (the first in the order shown), and shows a dash unless every row is ticked. A tap on it with everything ticked clears the ticks. It is shut offline and while updating. The rest is as in B13 (one window, one Save, one Undo).
 
 ### Faster browser tests
