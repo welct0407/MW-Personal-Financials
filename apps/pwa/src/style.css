@@ -60,10 +60,15 @@ nav svg:not(.icon) { flex: none; width: 24px; height: 24px; fill: currentColor; 
 .group > :is(h2, h3), .note { margin: 0 16px 6px; color: var(--label-secondary); font-size: var(--type-footnote); font-weight: 600; }
 /* The days are what a long list is read by. */
 .group.day :is(h2, h3) { margin-bottom: 8px; padding-top: 4px; color: var(--label); font-size: var(--type-title3); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
-/* What the day comes to ends where the amounts below it do. */
-.day-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin: 0 calc(var(--card-inset) + 26px) 8px 16px; }
+/* What the day comes to is a solid label, so that it is not one more of the amounts. */
+.day-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin: 0 12px 8px 16px; }
 .group.day .day-line > * { margin: 0; }
-.day-line > p { margin-left: auto; font-size: min(1em,7.2vw); font-weight: 600; font-variant-numeric: tabular-nums; }
+.group.day .day-line > p { margin-left: auto; }
+.day-line > p { font-size: min(1em,7.2vw); font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.day-line > p > span { display: inline-block; padding: 3px 12px; border-radius: 999px; background: var(--fill-muted); white-space: nowrap; }
+.day-line .money-in { background: var(--positive); color: var(--bg-cell); }
+.day-line .money-out { background: var(--negative); color: var(--bg-cell); }
+@media (forced-colors: active) { .day-line > p > span { border: 1px solid CanvasText; } }
 .note { margin: 6px 16px 0; font-weight: 400; }
 .rows { border-radius: 22px; background: var(--bg-cell); list-style: none; overflow: hidden; }
 .row { display: flex; align-items: center; gap: 8px 12px; width: 100%; min-height: 44px; padding: 11px var(--card-inset); border: 0; background: transparent; color: var(--label); font: inherit; text-align: left; text-decoration: none; }

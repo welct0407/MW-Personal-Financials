@@ -1,4 +1,4 @@
-import type {Locator, Page} from '@playwright/test';
+import type {Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
 import {add, addAccount, addTransfer, balance, begin, brokenAmounts, done, drawn, goTo, misfits, onlyCancel, open, openWallet, other, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {month, seed} from './seed.ts';
@@ -540,14 +540,17 @@ test('each day says what it comes to, transfers apart, and only where all of the
     const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Cash');
     await at.spend(bank, 12_300, today(), {merchant: 'Shop'}); await at.earn(bank, 100_000, today());
     await at.spend(bank, 30_000, old, {merchant: 'Shop'}); await at.refund(bank, 5_000, {day: old});
+    await at.spend(bank, 7_000, `${month(-1)}-04`, {merchant: 'Lent'}); await at.earn(bank, 7_000, `${month(-1)}-04`);
     for (let one = 0; one < 60; one++) await at.spend(bank, 1_000, older, {merchant: `Tea ${one}`});
   });
   await open(page, person, 'transactions');
-  const [named, first] = [old, older].map(day => new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC', ...(day.slice(0, 4) !== today().slice(0, 4) && {year: 'numeric'})}).format(new Date(`${day}T00:00:00Z`)));
+  const [named, level, first] = [old, `${month(-1)}-04`, older].map(day => new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC', ...(day.slice(0, 4) !== today().slice(0, 4) && {year: 'numeric'})}).format(new Date(`${day}T00:00:00Z`)));
   await expect(line('Today')).toHaveText('+877 THBIn, 877 Thai baht');
   await expect(line('Today').locator('.money-in')).toBeVisible();
   await expect(line(named)).toHaveText('−250 THBOut, 250 Thai baht');
   await expect(line(named).locator('.money-out')).toBeVisible();
+  await expect(line(level)).toHaveText('0 THB0 Thai baht');
+  await expect(line(level).locator('.money-in, .money-out')).toHaveCount(0);
   // More of that day is still to come.
   await expect(page.getByRole('heading', {name: first, exact: true})).toBeVisible();
   await expect(line(first)).toHaveCount(0);
@@ -556,15 +559,26 @@ test('each day says what it comes to, transfers apart, and only where all of the
   // An opening balance is no income.
   await expect(page.getByRole('heading', {name: '1 Jan 2020', exact: true})).toBeVisible();
   await expect(line('1 Jan 2020')).toHaveCount(0);
-  // It ends where the amounts do, and follows what is added.
-  const ends = (what: Locator) => what.evaluate(node => Math.round(node.getBoundingClientRect().right));
-  expect(await ends(line('Today'))).toBe(await ends(row(page, 'Shop').first().locator('.row-value')));
+  // Its text stands on the line of the day's name. It follows what is added.
+  expect(await line('Today').evaluate(node => {
+    const bottom = (of: Element) => {const mark = document.createElement('span'); mark.style.display = 'inline-block'; of.append(mark); const at = mark.getBoundingClientRect().bottom; mark.remove(); return at};
+    return Math.abs(bottom(node.firstElementChild as Element) - bottom(node.previousElementSibling as Element));
+  })).toBeLessThan(1);
   await begin(page);
   await page.keyboard.type('77');
   await tap(sheet(page).getByRole('radio', {name: 'Food'}));
   await press(page, 'Save 77 THB');
   await done(page);
   await expect(line('Today')).toHaveText('+800 THBIn, 800 Thai baht');
+  // In large text it goes below the day, and stays at the right.
+  const ends = () => line('Today').evaluate(node => {const own = node.getBoundingClientRect(), all = (node.parentElement as Element).getBoundingClientRect(), day = (node.previousElementSibling as Element).getBoundingClientRect(); return {right: Math.round(all.right - own.right), below: own.top >= day.bottom - 1}});
+  const size = page.viewportSize();
+  expect(await ends()).toEqual({right: 0, below: false});
+  await page.setViewportSize({width: 320, height: 800});
+  await page.evaluate(() => {document.documentElement.style.fontSize = '312.5%'});
+  await expect.poll(ends).toEqual({right: 0, below: true});
+  await page.evaluate(() => {document.documentElement.style.fontSize = ''});
+  if (size) await page.setViewportSize(size);
   // With a search it is what was found of that day.
   await page.getByRole('main').getByRole('searchbox').fill('Shop');
   await expect(line('Today')).toHaveText('−123 THBOut, 123 Thai baht');

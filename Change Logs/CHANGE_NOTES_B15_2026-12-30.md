@@ -56,6 +56,8 @@ Under the day of the work, after the green amounts: `npm run check` 193 unit tes
 
 Subtotal of each day: `npm run check` 194 unit tests; on the computer the six files about lists, dates, opening, work, search and Overview 111 passed; on the iPhone and both iPads what depends on the screen 46 passed. GitHub run [52717327450](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52717327450) on `92eef77` passed at the first try in 10:25 (194 unit, 182 database, 937 browser tests, 66 skipped); a run on the commit before it was stopped, because one unit test had to follow what the saved copy keeps. On DEV since 30 December 2026: Hosting version `87564b9f1cc93d5f`, build `1cdafeeba7e6ab23adc2c61c`; it replaced `098485f4f791ce76`. The same checks after the release were fine.
 
+Solid label for the subtotal (owner, 30 December 2026, chosen from a mock-up of three; before, it was a green or red text like the amounts): green or red, grey for 0. `npm run check` 194 unit tests; what depends on the screen, on all four, passed. GitHub run and release: to be filled in.
+
 ## Limits
 
 - "Today" and "Yesterday" go by midnight, as in Transactions, while the day of the work changes at 12 noon (B9). So work entered before noon stands under Yesterday once it is paid.
@@ -72,4 +74,4 @@ Subtotal of each day: `npm run check` 194 unit tests; on the computer the six fi
 
 ## Remaining work
 
-- None.
+- The release of the solid label.

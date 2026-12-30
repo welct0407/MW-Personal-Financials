@@ -54,7 +54,7 @@ test('money that came in is green, money that went out red, and everything else 
   await expect(row(page, '−20 THB')).toBeVisible();
   for (const colorScheme of ['light', 'dark'] as const) for (const contrastWanted of ['no-preference', 'more'] as const) {
     await page.emulateMedia({colorScheme, contrast: contrastWanted});
-    for (const kind of ['in', 'out']) for (const [where, ground] of [['.rows', '.rows'], ['.day-line', 'html']] as const) expect(await contrast(page.locator(`${where} .money-${kind}`).first(), ground), `${where}, ${kind}, ${colorScheme}, ${contrastWanted}`).toBeGreaterThan(4.5);
+    for (const kind of ['in', 'out']) for (const [where, ground] of [['.rows', '.rows'], ['.day-line', `.money-${kind}`]] as const) expect(await contrast(page.locator(`${where} .money-${kind}`).first(), ground), `${where}, ${kind}, ${colorScheme}, ${contrastWanted}`).toBeGreaterThan(4.5);
   }
 });
 
