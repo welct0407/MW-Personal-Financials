@@ -265,8 +265,8 @@ test.describe('a swipe', () => {
     await expect(title(page)).toBeFocused();
     await page.getByRole('button', {name: 'Undo'}).click();
     await expect(item(page, '600 THB')).toBeVisible();
-    await expect(paid(page).getByRole('heading', {level: 3})).toHaveText([dayName(day(0))]);
-    await expect(got(page, name)).toHaveText(`${name}Worked ${shortDay(day(1))}+500 THBIn, 500 Thai baht`);
+    await expect(paid(page).getByRole('heading', {level: 3})).toHaveText([dayName(day(1))]);
+    await expect(got(page, name)).toHaveText(`${name}Paid ${shortDay(day(0))}+500 THBIn, 500 Thai baht`);
     expect(await works(person)).toEqual([`${day(1)} 50000 THB, paid ${day(0)} 50000`, `${day(0)} 60000 THB`]);
   });
   test('a long one pays when the finger is lifted, and not when it goes back before', async ({page, person}) => {
@@ -416,7 +416,7 @@ test('work that another device has marked as paid meanwhile is not paid again, a
   expect(await works(person)).toEqual([`${day(0)} 50000 THB, paid ${day(0)} 50000`]);
 });
 
-test('what was paid in a month stands under the day on which it was paid, the latest first, and says the day of the work only when that is another', {tag: '@desktop-iphone'}, async ({page, person}) => {
+test('what was paid in a month stands under the day of the work, the latest first, and says the day on which it was paid only when that is another', {tag: '@desktop-iphone'}, async ({page, person}) => {
   const [early, middle, late] = ['03', '05', '12'].map(date => `${month(-1)}-${date}`), name = await begun(person, async (at, bank, category) => {
     for (const [amount, on] of [[100, middle], [200, late], [300, middle]] as const) await at.work(bank, amount * 100, on, {category, paid: [amount * 100, amount * 100]});
     await at.earn(bank, 40_000, late);
@@ -446,9 +446,10 @@ test('what was paid in a month stands under the day on which it was paid, the la
   await done(page);
   await expect(got(page, '500 THB')).toHaveCount(0);
   await page.getByRole('button', {name: 'Previous Month'}).click();
-  // Of one day, the latest work comes first.
-  await expect(rows(shortDay(middle))).toHaveText([/300 THB/, /100 THB/, `${name}Worked ${shortDay(early)}+500 THBIn, 500 Thai baht`]);
-  await expect(paid(page).getByRole('heading', {level: 3})).toHaveText([shortDay(late), shortDay(middle)]);
+  // It was paid on the day of the others, and stands under its own.
+  await expect(rows(shortDay(middle))).toHaveText([/300 THB/, /100 THB/]);
+  await expect(rows(shortDay(early))).toHaveText([`${name}Paid ${shortDay(middle)}+500 THBIn, 500 Thai baht`]);
+  await expect(paid(page).getByRole('heading', {level: 3})).toHaveText([shortDay(late), shortDay(middle), shortDay(early)]);
 });
 
 test('both parts have the latest work first, of what was paid on one day, and a change of the day moves it', {tag: '@desktop-iphone'}, async ({page, person}) => {

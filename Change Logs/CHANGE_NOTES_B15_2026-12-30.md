@@ -6,7 +6,7 @@ Request (owner, 30 December 2026): "segment the Income page by date under the cu
 
 ## Changes
 
-- **Paid income under the day it was paid**, newest first, with headings as in Transactions. The amount is green with a plus, as in Transactions, and the row no longer says "Paid" (owner, 30 December 2026, after the first release of this batch); the day of the work shows only when it is another day ("Worked 18 Dec").
+- **Paid work under the day it was done** (owner, 30 December 2026; the first two releases of this batch had the day of the payment), any other income under its own day, newest first. The month and its total stay those of the payment. Headings as in Transactions. The amount is green with a plus, as in Transactions, and the row no longer says "Paid" (owner, 30 December 2026, after the first release of this batch); the day of the payment shows only when it is another day ("Paid 29 Dec").
 - **Select All** for unpaid work: shown when at least two entries can be ticked together; leaves out those that must be marked alone; at most 100 (the first shown); the full tick only when every row is ticked, otherwise a dash; ticks made by hand on an entry that must be marked alone go with it; shut offline and while updating. The rest is as in B13.
 - **Tests marked for where they run:** `@desktop-iphone` (not on the iPads) and `@desktop` (the computer only), by `grepInvert` in `playwright.config.ts`. No mark means every device.
 - **Parts by measured time:** `scripts/browser-test-part.ts` and `tests/e2e/seconds.json`; six machines instead of four; a slow package server is left after 90 seconds.
@@ -51,9 +51,11 @@ Before (four machines): about 21 minutes in total (computer 11:51, iPhone 20:33 
 
 Green amounts, after the first release: `npm run check` 193 unit tests, and work and work-together on all four screens 161 passed, 3 skipped. GitHub run [52695910486](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52695910486) on `ab4795f` passed at the first try in 10:34 (193 unit, 182 database, 933 browser tests, 66 skipped). On DEV since 30 December 2026: Hosting version `2bebfac0fe12455d`, build `cea18f9ac0e909152c3c8717`; it replaced `2ef8c270d32ae7b1`. The same checks after the release were fine.
 
+Under the day of the work, after the green amounts: `npm run check` 193 unit tests, and work and work-together on all four screens 161 passed, 3 skipped. GitHub run and release: to be filled in.
+
 ## Limits
 
-- "Today" and "Yesterday" go by midnight, as in Transactions, while the day of a payment changes at 12 noon (B9). So what is marked as paid before noon stands under Yesterday.
+- "Today" and "Yesterday" go by midnight, as in Transactions, while the day of the work changes at 12 noon (B9). So work entered before noon stands under Yesterday once it is paid.
 - Not tried on a real iPhone or iPad; Thai not read by a native speaker.
 - The seconds are from the first run on six machines and must be renewed when test times change.
 
@@ -67,4 +69,4 @@ Green amounts, after the first release: `npm run check` 193 unit tests, and work
 
 ## Remaining work
 
-- None.
+- The release of the grouping by work day.

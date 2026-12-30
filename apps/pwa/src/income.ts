@@ -16,8 +16,10 @@ export const workOf = (transaction: Transaction): Work | null => transaction.wor
   note: transaction.note, voidedAt: transaction.voidedAt, version: transaction.workVersion, createdAt: transaction.workCreatedAt ?? transaction.createdAt, enteredBy: transaction.enteredBy, changedBy: transaction.changedBy, transaction,
 } : null;
 
-/** The order of the API: by the day of the work or, of another income, its own, then by when that was entered, the newest first. */
-const placeOf = (item: Work | Transaction) => 'transactionId' in item ? [item.workedOn ?? item.occurredOn, item.workCreatedAt ?? item.createdAt, item.transactionId] : [item.workedOn, item.createdAt, item.workId];
+/** The day under which what was paid stands: that of the work or, of any other income, its own. */
+export const dayOf = ({workedOn, occurredOn}: Transaction): string => workedOn ?? occurredOn;
+/** The order of the API: by that day, then by when that was entered, the newest first. */
+const placeOf = (item: Work | Transaction) => 'transactionId' in item ? [dayOf(item), item.workCreatedAt ?? item.createdAt, item.transactionId] : [item.workedOn, item.createdAt, item.workId];
 const newestFirst = (a: Work | Transaction, b: Work | Transaction) => {const [one, other] = [placeOf(a), placeOf(b)]; return other[0].localeCompare(one[0]) || other[1].localeCompare(one[1]) || other[2].localeCompare(one[2])};
 /** The lists with what became of one piece of work, until they are loaded again. */
 export function withWork({month, unpaid, paid}: IncomeMonth, work: Work): IncomeMonth {

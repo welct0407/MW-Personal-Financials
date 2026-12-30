@@ -305,7 +305,7 @@ export const words = {
   paidSwitch: ['Already Paid', 'ได้รับเงินแล้ว'], workDay: ['Work Day', 'วันที่ทำงาน'], paidOn: ['Paid On', 'วันที่ได้รับเงิน'],
   notPaidYet: ['Not Paid Yet', 'ยังไม่ได้รับเงิน'], notPaid: ['Not Paid', 'ยังไม่ได้รับ'], // the block, and the label on each row in it
   paidIn: ['Paid in {month}', 'ได้รับเงินในเดือน{month}'], paid: ['Paid', 'ได้รับแล้ว'],
-  workedDay: ['Worked {day}', 'ทำงาน {day}'], // under what was paid on another day
+  paidDay: ['Paid {day}', 'ได้รับ {day}'], // in the row of work that was paid on another day
   markPaid: ['Mark as Paid', 'บันทึกว่าได้รับเงินแล้ว'], markUnpaid: ['Mark as Not Paid', 'เปลี่ยนเป็นยังไม่ได้รับเงิน'],
   markedPaid: ['Marked as paid', 'บันทึกแล้วว่าได้รับเงิน'], markedUnpaid: ['Marked as not paid', 'เปลี่ยนกลับเป็นยังไม่ได้รับเงิน'],
   // Several at once: the sum of what is ticked, beside that of everything, and its count under it. The button and the title of its window (`markPaid` for one), and what is said after it.

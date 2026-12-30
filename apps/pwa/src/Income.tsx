@@ -5,7 +5,7 @@ import {returnFocus} from './dialogs.tsx';
 import {Trouble} from './fields.tsx';
 import {useHold} from './holds.ts';
 import {Icon, Tile} from './Icon.tsx';
-import {allTicks, asIncome, paidSum, paymentFor, ratesFor, type Sum, unpaidSum, withWork, workOf} from './income.ts';
+import {allTicks, asIncome, dayOf, paidSum, paymentFor, ratesFor, type Sum, unpaidSum, withWork, workOf} from './income.ts';
 import {useLanguage} from './language.tsx';
 import {inDays} from './ledger.ts';
 import {Figure, Months} from './Month.tsx';
@@ -113,7 +113,7 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
         <h2>{say('paidIn', {month: name})}</h2>
         {paid.length > 0 ? <Total sum={got} known={paid.length}/> : <p>{say('nothingPaid', {month: name})}</p>}
       </div>
-      {inDays(paid).map(([day, inDay]) => <Day key={day} day={day} under>
+      {inDays(paid, dayOf).map(([day, inDay]) => <Day key={day} day={day} under>
         {inDay.map(transaction => {const work = workOf(transaction); return <li key={transaction.transactionId}><button className="row money" type="button" onClick={() => work ? open(work) : openIncome(transaction)}><PaidParts transaction={transaction}/></button></li>})}
       </Day>)}
     </section>}
@@ -141,10 +141,10 @@ function UnpaidParts({work}: {work: Work}) {
   const {language} = useLanguage(), {money, spoken} = useLedger(), transaction = asIncome(work), units = transaction.originalAmount ?? transaction.entries[0].amount, currency = transaction.originalCurrency ?? '';
   return <Parts transaction={transaction} note={dayText(work.workedOn, language)} value={<><Spoken text={money(units, currency)} spoken={spoken(units, currency)}/><small><NotPaid/></small></>}/>;
 }
-/** It stands under the day on which it was paid, so only another day of the work is said. The amount is as in Transactions. */
+/** It stands under the day of the work, so only another day on which it was paid is said. The amount is as in Transactions. */
 function PaidParts({transaction}: {transaction: Transaction}) {
   const {language} = useLanguage(), say = useSay(), {describe, lineText, lineSpoken} = useLedger(), {workedOn, occurredOn} = transaction, {lines: [line], flow} = describe(transaction);
-  return <Parts transaction={transaction} note={workedOn && workedOn !== occurredOn ? say('workedDay', {day: dayText(workedOn, language)}) : null} value={<span className={flow && `money-${flow}`}><Spoken text={lineText(line)} spoken={lineSpoken(line)}/></span>}/>;
+  return <Parts transaction={transaction} note={workedOn && workedOn !== occurredOn ? say('paidDay', {day: dayText(occurredOn, language)}) : null} value={<span className={flow && `money-${flow}`}><Spoken text={lineText(line)} spoken={lineSpoken(line)}/></span>}/>;
 }
 
 type UnpaidRowProps = {work: Work; /** Nothing can be sent. */ still: boolean; open: OpenWork; paid: (work: Work, /** The focus was in the row. */ inside: boolean) => void; /** It is not as it was here. */ reload: () => void; swiped: boolean; setSwiped: (shown: boolean) => void};

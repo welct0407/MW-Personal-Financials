@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {allTicks, asIncome, MOST, paidSum, paidTogether, paymentFor, ratesFor, unpaidSum, withWork, workOf} from '../../apps/pwa/src/income.ts';
+import {allTicks, asIncome, dayOf, MOST, paidSum, paidTogether, paymentFor, ratesFor, unpaidSum, withWork, workOf} from '../../apps/pwa/src/income.ts';
 import {lastWorkDay, workDay} from '../../apps/pwa/src/months.ts';
 import {withRecord} from '../../apps/pwa/src/data.ts';
 import {type IncomeMonth, isWork, type Rate, type Transaction, type Work, worksOf} from '../../apps/pwa/src/records.ts';
@@ -40,6 +40,7 @@ test('of one day, what was entered last comes first: of work that is when the wo
 });
 test('an income names the work it was paid for, and any other names none', () => {
   const work = pay(make('one'), '2026-12-28'), back = workOf(work.transaction as Transaction);
+  assert.deepEqual([dayOf(paidFor(make('one'), '2026-12-28')), dayOf({...asIncome(make('gift')), occurredOn: '2026-12-27'})], ['2026-12-10', '2026-12-27']);
   assert.deepEqual([back?.workId, back?.workedOn, back?.paidOn, back?.version], ['one', '2026-12-10', '2026-12-28', 1]);
   assert.equal(workOf(asIncome(make('one'))), null);
   assert.deepEqual([isWork(work), isWork(work.transaction as Transaction)], [true, false]);
