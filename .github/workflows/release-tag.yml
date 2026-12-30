@@ -1,0 +1,43 @@
+name: Release tag
+# Makes the annotated tag of a release that is online and checked, for example v1.0.0, and its GitHub Release. Started by
+# hand, because a cloud session can push branches only. The commit must be on main and hold that version. A tag is never
+# moved or removed.
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Tag to make, for example v1.0.0', required: true, type: string }
+      commit: { description: Full 40-character commit on main, required: true, type: string }
+      message: { description: What is online (pins and time of the check), required: true, type: string }
+permissions:
+  contents: read
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - name: Make the tag and its release
+        env:
+          TAG: '${{ inputs.tag }}'
+          COMMIT: '${{ inputs.commit }}'
+          MESSAGE: '${{ inputs.message }}'
+          GH_TOKEN: '${{ github.token }}'
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || fail 'Start this on main'
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail 'Give all 40 characters of the commit'
+          git merge-base --is-ancestor "$COMMIT" origin/main || fail 'The commit is not on main'
+          [ "$TAG" = "v$(git show "$COMMIT:package.json" | jq -r .version)" ] || fail 'The tag is not the version in package.json at that commit'
+          [[ -n "${MESSAGE//[[:space:]]/}" ]] || fail 'The message is empty'
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then fail "$TAG exists; a tag is never moved"; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$TAG" "$COMMIT" -m "$MESSAGE"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes "$MESSAGE"

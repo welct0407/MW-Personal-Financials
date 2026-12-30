@@ -18,9 +18,9 @@ refuses() { # description, expected words, command
 }
 commit=$(git rev-parse HEAD)
 
-for name in personal_financials_prod personal_financials_test loan_manager_dev loan_manager_prod postgres ''; do refuses "target '$name'" 'only database' live "$name" bootstrap; done
+for name in personal_financials_test personal_financials_PROD personal_financials_ loan_manager_dev loan_manager_prod postgres ''; do refuses "target '$name'" 'only database' live "$name" bootstrap; done
 refuses 'a server that is not the shared one' 'not the shared server' env -u PF_THROWAWAY scripts/live-database.sh personal_financials_dev bootstrap
-refuses 'a prod database' 'Only the test and dev' env PGPASSWORD="$DB_ADMIN_PASSWORD" psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_ADMIN_USER" -d postgres -v env=prod -v api_login=a -v migrator_login=b -f database/bootstrap.sql
+refuses 'a database of no environment' 'Only the test, dev and prod' env PGPASSWORD="$DB_ADMIN_PASSWORD" psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_ADMIN_USER" -d postgres -v env=other -v api_login=a -v migrator_login=b -f database/bootstrap.sql
 refuses 'missing logins' 'Create both logins first' live personal_financials_dev bootstrap
 admin "CREATE ROLE \"$api\" LOGIN PASSWORD '$DB_PASSWORD'; CREATE ROLE \"$migrator\" LOGIN PASSWORD '$DB_MIGRATOR_PASSWORD'; CREATE ROLE pf_test_outsider LOGIN PASSWORD '$DB_PASSWORD'; CREATE ROLE pf_extra; CREATE ROLE \"codex-cloud-read@clever-oasis-508610-n7.iam\" LOGIN PASSWORD '$DB_PASSWORD'"
 admin "GRANT pf_extra TO \"$api\""
@@ -155,6 +155,25 @@ ok 'bootstrap still passes on a working database'
 is 'the API login can look people up' "$(as "$api" "$DB_PASSWORD" personal_financials_dev 'SELECT count(*) FROM app.users')" 2
 is 'the API login sees no accounts without a person' "$(as "$api" "$DB_PASSWORD" personal_financials_dev 'SELECT count(*) FROM app.accounts')" 0
 refuses 'super rights set by the API' 'permission denied' as "$api" "$DB_PASSWORD" personal_financials_dev 'UPDATE app.users SET is_super = true'
+# PROD beside a DEV database in use: its own database, roles and login, from nothing to V7, and nothing of either is open to the other.
+prod_api=mw-pf-api-prod@clever-oasis-508610-n7.iam
+refuses 'PROD without its login' 'Create both logins first' live personal_financials_prod bootstrap
+admin "CREATE ROLE \"$prod_api\" LOGIN PASSWORD '$DB_PASSWORD'"
+present=$(state); live personal_financials_prod bootstrap >/dev/null
+refuses 'PROD with the version of DEV' 'at version 0, not 7' live personal_financials_prod migrate "$commit" 7 7
+live personal_financials_prod migrate "$commit" 0 7 >/dev/null 2>&1
+live personal_financials_prod people "$private/people.json" >/dev/null
+live personal_financials_prod check >/dev/null
+in_prod() { as "$prod_api" "$DB_PASSWORD" personal_financials_prod "$1"; }
+is 'PROD holds the two people and the starting categories, and nothing else' "$(in_prod 'SELECT count(*) FROM app.users')$(as "$migrator" "$DB_MIGRATOR_PASSWORD" personal_financials_prod "SET ROLE pf_prod_owner; SELECT ' ' || (SELECT count(*) FROM app.accounts) + (SELECT count(*) FROM app.transactions) + (SELECT count(*) FROM app.work_entries) + (SELECT count(*) FROM app.fx_rates) || ' ' || (SELECT count(*) > 10 FROM app.categories)")" '2 0 true'
+refuses 'PROD for the DEV API' 'permission denied for database' as "$api" "$DB_PASSWORD" personal_financials_prod 'SELECT 1'
+refuses 'DEV for the PROD API' 'permission denied for database' as "$prod_api" "$DB_PASSWORD" personal_financials_dev 'SELECT 1'
+refuses 'PROD for any other login' 'permission denied for database' as pf_test_outsider "$DB_PASSWORD" personal_financials_prod 'SELECT 1'
+refuses 'PROD for codex-cloud-read' 'permission denied for database' as codex-cloud-read@clever-oasis-508610-n7.iam "$DB_PASSWORD" personal_financials_prod 'SELECT 1'
+refuses 'the owner role for the PROD API' 'permission denied' in_prod 'SET ROLE pf_prod_owner'
+is 'the administrator has no rights left in PROD' "$(admin "SELECT count(*) FROM pg_auth_members WHERE member = CURRENT_USER::regrole AND roleid::regrole::text LIKE 'pf\_prod\_%' AND (inherit_option OR set_option)")" 0
+is 'DEV is as it was' "$(state)" "$present"
+
 undo; is 'the undo removes the database with its data, and both roles' "$(left)" 0
 admin "DROP ROLE \"$api\""
 ok 'the API login can be deleted after it'

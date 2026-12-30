@@ -28,6 +28,16 @@ resource "cloudflare_dns_record" "dev_host" {
   comment = "MW Wallet DEV; managed by MW-Personal-Financials Terraform"
 }
 
+resource "cloudflare_dns_record" "prod_host" {
+  zone_id = local.zone_id
+  name    = "wallet.mw-credit.com"
+  type    = "CNAME"
+  content = "mw-personal-financials-prod-737787224638.web.app"
+  ttl     = 1
+  proxied = false
+  comment = "MW Wallet PROD; managed by MW-Personal-Financials Terraform"
+}
+
 resource "cloudflare_dns_record" "dev_certificate" {
   zone_id = local.zone_id
   name    = "_acme-challenge.dev-wallet.mw-credit.com"

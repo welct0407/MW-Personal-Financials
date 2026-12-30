@@ -1,4 +1,4 @@
-# One environment of MW Wallet. State prefix and values are chosen per environment (see ../README.md); only DEV exists so far.
+# One environment of MW Wallet. State prefix and values are chosen per environment (see ../README.md).
 # The database itself is made by scripts/live-database.sh, because Terraform cannot create it closed to other logins.
 terraform {
   required_version = "= 1.16.5"
@@ -32,8 +32,8 @@ variable "loan_read_origin" {
   type        = string
   default     = null
   validation {
-    condition     = var.loan_read_origin == null ? true : var.environment == "dev" && var.loan_read_origin == "https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app"
-    error_message = "Only the loan app's DEV command service is allowed, and only in dev."
+    condition     = var.loan_read_origin == null ? true : var.loan_read_origin == lookup(local.loan_command_services, var.environment, null)
+    error_message = "Only the loan app's command service of the same environment is allowed."
   }
 }
 
@@ -42,8 +42,8 @@ variable "loan_cash_person" {
   type        = string
   default     = null
   validation {
-    condition     = var.loan_cash_person == null ? true : var.environment == "dev" && var.loan_read_origin != null && can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", var.loan_cash_person))
-    error_message = "It must be a user id, only in dev and only together with loan_read_origin."
+    condition     = var.loan_cash_person == null ? true : var.loan_read_origin != null && can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", var.loan_cash_person))
+    error_message = "It must be a user id, and only together with loan_read_origin."
   }
 }
 
@@ -56,6 +56,11 @@ locals {
   site_id    = "mw-personal-financials-${var.environment}-737787224638"
   web_host   = var.environment == "prod" ? "wallet.mw-credit.com" : "dev-wallet.mw-credit.com" # owner decisions, 26 December 2026
   web_origin = "https://${local.web_host}"
+  # People's sign-in tokens go to these (owner decisions, 28 and 30 December 2026). The API holds the same list.
+  loan_command_services = {
+    dev  = "https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app"
+    prod = "https://mw-credit-app-command-prod-pvrgvyg3oq-as.a.run.app"
+  }
 }
 
 provider "google" {
@@ -201,5 +206,5 @@ output "web_build_settings" {
   }
 }
 
-# The records that Google asks for; they are added in MW-Credit-App, which owns the DNS zone.
+# The records that Google asks for; ../dns has them.
 output "dns_records" { value = google_firebase_hosting_custom_domain.web.required_dns_updates }

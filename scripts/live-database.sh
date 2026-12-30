@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# The only way to change the DEV database on the shared server. Needs the owner's go-ahead and an open tunnel
-# (scripts/database/cloud-db-tunnel.sh in MW-Credit-App).
+# The only way to change this app's databases on the shared server. Needs the owner's go-ahead and an open tunnel
+# (scripts/database/cloud-db-tunnel.sh in MW-Credit-App). <database> is personal_financials_dev or personal_financials_prod,
+# always written in full, so that PROD is never meant by accident.
 #
-#   scripts/live-database.sh personal_financials_dev check                          reads only
-#   scripts/live-database.sh personal_financials_dev bootstrap                      database and roles; needs DB_ADMIN_PASSWORD
-#   scripts/live-database.sh personal_financials_dev migrate <commit> <from> <to>   Flyway: tested commit, present and new version
-#   scripts/live-database.sh personal_financials_dev people <private JSON file>     the two people; see database/people.sql
+#   scripts/live-database.sh <database> check                          reads only
+#   scripts/live-database.sh <database> bootstrap                      database and roles; needs DB_ADMIN_PASSWORD
+#   scripts/live-database.sh <database> migrate <commit> <from> <to>   Flyway: tested commit, present and new version
+#   scripts/live-database.sh <database> people <private JSON file>     the two people; see database/people.sql
 #
 # check, migrate and people need DB_MIGRATOR_PASSWORD. Passwords come from the environment only and are never shown.
 # PF_THROWAWAY=1 is for scripts/live-database.test.sh and refuses the real server.
@@ -13,11 +14,11 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 fail() { echo "live-database: $*" >&2; exit 2; }
 
-[ "${1:-}" = personal_financials_dev ] || fail 'the only database this script works on is personal_financials_dev'
+case ${1:-} in personal_financials_dev|personal_financials_prod) env=${1##*_} ;; *) fail 'the only databases this script works on are personal_financials_dev and personal_financials_prod' ;; esac
 [ $# -ge 2 ] || fail 'say what to do: check, bootstrap, migrate or people'
 database=$1 action=$2; shift 2
 host=127.0.0.1 port=${MW_DB_TUNNEL_PORT:-15432} admin=${DB_ADMIN_USER:-postgres}
-migrator=codex-cloud@clever-oasis-508610-n7.iam api_login=mw-pf-api-dev@clever-oasis-508610-n7.iam
+migrator=codex-cloud@clever-oasis-508610-n7.iam api_login=mw-pf-api-$env@clever-oasis-508610-n7.iam
 unset "${!PG@}" "${!FLYWAY_@}"
 
 sql() { # user, password, database, then psql arguments
@@ -48,7 +49,7 @@ case $action in
   bootstrap)
     [ $# = 0 ] || fail 'bootstrap takes nothing more'
     check_server as_admin
-    as_admin -v env=dev -v api_login="$api_login" -v migrator_login="$migrator" -f "$root/database/bootstrap.sql"
+    as_admin -v env="$env" -v api_login="$api_login" -v migrator_login="$migrator" -f "$root/database/bootstrap.sql"
     ;;
   migrate)
     [ $# = 3 ] || fail 'migrate needs the tested commit, the present version and the new version'
@@ -63,14 +64,14 @@ case $action in
     check_server as_migrator
     now=0
     if [ "$(as_migrator -At -c "SELECT EXISTS (SELECT 1 FROM pg_class WHERE relname = 'flyway_schema_history')")" = t ]; then
-      now=$(as_migrator -At -c 'SET ROLE pf_dev_owner' -c "SELECT CASE WHEN bool_and(success) THEN max(version::int) ELSE -1 END FROM public.flyway_schema_history WHERE version IS NOT NULL")
+      now=$(as_migrator -At -c "SET ROLE pf_${env}_owner" -c "SELECT CASE WHEN bool_and(success) THEN max(version::int) ELSE -1 END FROM public.flyway_schema_history WHERE version IS NOT NULL")
     fi
     [ "$now" = "$from" ] || fail "the database is at version $now, not $from"
     (cd "$root/database/migrations" && sha256sum V*.sql)
     for step in migrate validate; do
       FLYWAY_PASSWORD=$DB_MIGRATOR_PASSWORD REDGATE_DISABLE_TELEMETRY=true flyway -configFiles="$root/database/flyway.conf" -locations="filesystem:$root/database/migrations" \
-        -url="jdbc:postgresql://$host:$port/$database?sslmode=disable" -user="$migrator" -initSql='SET ROLE pf_dev_owner' \
-        -placeholders.owner_role=pf_dev_owner -placeholders.api_role=pf_dev_api -skipCheckForUpdate "$step"
+        -url="jdbc:postgresql://$host:$port/$database?sslmode=disable" -user="$migrator" -initSql="SET ROLE pf_${env}_owner" \
+        -placeholders.owner_role="pf_${env}_owner" -placeholders.api_role="pf_${env}_api" -skipCheckForUpdate "$step"
     done
     ;;
   people)
@@ -78,7 +79,7 @@ case $action in
     file=$(realpath "$1")
     ! git -C "$(dirname "$file")" rev-parse --show-toplevel >/dev/null 2>&1 || fail 'keep the file of people outside every repository'
     check_server as_migrator
-    PF_PEOPLE=$(<"$file") as_migrator -c 'SET ROLE pf_dev_owner' -f "$root/database/people.sql"
+    PF_PEOPLE=$(<"$file") as_migrator -c "SET ROLE pf_${env}_owner" -f "$root/database/people.sql"
     ;;
   *) fail 'say what to do: check, bootstrap, migrate or people' ;;
 esac

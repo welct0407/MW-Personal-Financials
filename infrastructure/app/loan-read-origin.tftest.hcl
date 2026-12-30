@@ -41,7 +41,7 @@ run "prod_refuses_the_dev_address" {
   expect_failures = [var.loan_read_origin]
 }
 
-run "the_prod_loan_address_is_refused" {
+run "dev_refuses_the_prod_address" {
   command = plan
   variables { loan_read_origin = "https://mw-credit-app-command-prod-pvrgvyg3oq-as.a.run.app" }
   expect_failures = [var.loan_read_origin]
@@ -64,6 +64,18 @@ run "an_empty_address_is_refused" {
   command = plan
   variables { loan_read_origin = "" }
   expect_failures = [var.loan_read_origin]
+}
+
+run "prod_address_reaches_the_api_in_prod" {
+  command = plan
+  variables {
+    environment      = "prod"
+    loan_read_origin = "https://mw-credit-app-command-prod-pvrgvyg3oq-as.a.run.app"
+  }
+  assert {
+    condition     = one([for env in google_cloud_run_v2_service.api[0].template[0].containers[0].env : env.value if env.name == "LOAN_READ_ORIGIN"]) == var.loan_read_origin && one([for env in google_cloud_run_v2_service.api[0].template[0].containers[0].env : env.value if env.name == "DB_NAME"]) == "personal_financials_prod"
+    error_message = "The PROD API must get LOAN_READ_ORIGIN as given, and its own database."
+  }
 }
 
 run "prod_without_it_is_fine" {

@@ -4,7 +4,7 @@
 
 Proposal approved on 26 December 2026. Batches B1 to B15 are complete; B15 (the Income page by day, Select All, faster browser tests in CI) has been on DEV since 30 December 2026. B14 (the app opens at once with its saved copy) has been on DEV since 30 December 2026; it changed only the website. B13 (several unpaid work entries marked as paid together) has been on DEV since 29 December 2026; it changed the API and the website. B12 (budgets off the screens, Overview by month, search) has been on DEV since 29 December 2026; it changed the API and the website. B11 (automatic updates, glass buttons, bigger day headings, a language row in the other person's app, a title on the net worth group) has been on DEV since 28 December 2026; it changed only the website. B10 (shifting bar fixed, order, Income page, green Work button, colours and dates in Transactions, what the loan business owes a person) has been on DEV since 28 December 2026. B9 (work and income, below; on DEV since 28 December 2026 with V7), B8 (net worth page and loan profit, no estimates, default account inside the account, logo; B7: rates from the Bank of Thailand, Categories under More, merchant first in the transaction list, no note in lists, a question before every deletion, animated closing of windows, and no "Manage <name>'s Accounts" in the website; B5: adding an expense without a connection; B6: default account, merchants, category window, notes, own order of categories, income without a connection, and opening the other person's app read only or with full control). The DEV version is online since 26 December 2026 and holds B15 since 30 December 2026 (database V7), with synthetic data only; nothing exists for PROD. The `main` branch is the default.
 
-Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Still needing separate owner approval: everything for PROD, and each later change online.
+Approved (26 December 2026): creating `main`, building batch B1 including the version-one tables, and building batch B2 including its new tables, each tested on a temporary database; and creating the online DEV version with its database, DNS records and the two additions to the shared sign-in list. Approved 27 December 2026: releasing B3 with V3, B4 with V4, B5, B6 with V5, and B7 with V6, to DEV. Approved 30 December 2026: release 1.0.0 to PROD ("prepare the production environment and push to production"), with the loan figures, the merge to `main` of both repositories, the shared server's backups and the production colours. Still needing separate owner approval: each later change online.
 
 ## Decisions by the owner (26 December 2026)
 
@@ -743,9 +743,9 @@ Batch B8 (28 December 2026). Online on DEV since 28 December 2026 (API and websi
 - **What is kept (B8; B10 adds a second figure, below):** the row whose login email is the person's own (exactly one row, compared trimmed and in lower case); `unsettled` = net profit earned minus completed settlements, worked out on the decimal texts and rounded once to satang. Nothing else is kept. The answer also holds other partners' data and other fields, which pass through the memory of one request and are dropped. Nothing is stored; the log holds an outcome word and a status, never an email, figure, token or body.
 - **Answers:** `200 {status: "ok", unsettled}` (can be negative); `200 {status: "none"}` (for one's own figure the loan app answers 403 `access_denied`, or no or two matching rows, so not a loan partner); `200 {status: "off"}` (setting unset); `503 loan_unavailable` (timeout, failure, any other status or other 403, a 403 `access_denied` while viewing the other person, too long, wrong shape).
 - **Other person's app:** `GET /api/loan-profit?as=<userId>` follows the same permission check as every viewed read. The row kept is the one matching the viewed person's email from the wallet's own user table, never the caller's and never an address from the request. The loan app still gets the caller's token. The answer carries `viewing`, no email.
-- **Setting:** `LOAN_READ_ORIGIN`, set by Terraform (`loan_read_origin`, default none = off). In `dev` only the address of the loan app's DEV command service is accepted; in `prod` any value is refused until a later decision; in a test only a loopback address. Anything else stops the API at start.
+- **Setting:** `LOAN_READ_ORIGIN`, set by Terraform (`loan_read_origin`, default none = off). In `dev` and in `prod` only the address of the loan app's command service of the same environment is accepted (`prod` since release 1.0.0); in a test only a loopback address. Anything else stops the API at start.
 - **Website:** loaded after the first load and with each refresh, never delaying the opening. Total = accounts total plus `unsettled`, rounded once. While loading: the accounts total in grey (on the card "Loading" beside the name, since B14). On `loan_unavailable`: the accounts total labelled "Loan profit unavailable. Not included." with Try Again (on the card only "Incomplete", beside the name since B14); never shown as complete. `none` and `off`: no mention. Offline: net worth is not shown (the accounts part can come from the saved copy since B14) and nothing of loans is kept on the device.
-- **Limits, told to the owner:** the call is a route the loan app made for its own screens; if its shape changes, the wallet says the loan profit is unavailable and never shows a wrong figure. PROD needs a new decision. A narrower route in the loan app returning only the caller's own figure is recommended first (not decided).
+- **Limits, told to the owner:** the call is a route the loan app made for its own screens; if its shape changes, the wallet says the loan profit is unavailable and never shows a wrong figure. A narrower route in the loan app returning only the caller's own figure is recommended (not decided). PROD reads the loan app's PROD from its first release (owner, 30 December 2026: "Include them now").
 
 ### Release order, way back, tests
 
@@ -834,11 +834,11 @@ Batch B10 (28 December 2026). On DEV since 28 December 2026; no migration (V7 is
    - **Server:** `GET /api/transactions` takes `from` and `to` (YYYY-MM-DD, both days included, each alone allowed; from after to is 400 `to`), not together with the month and category of a budget; the cursor stays right. An old website is not affected.
    - **Waiting entries** on the device are always shown, outside the period too, so what waits is never missed. Without a connection the list is as before.
 6. **What the loan business owes a person (second figure).**
-   - The wallet API reads a second page, the loan app's cash position page, with the caller's own token, the same limits as the partner list (4 seconds, no redirect, no `Origin`, at most 65,536 bytes). It is asked only when the person whose profit is asked for is the one in `LOAN_CASH_PERSON` (a wallet user id; only with `LOAN_READ_ORIGIN`; dev and test only; the API refuses to start otherwise), and then at the same time as the partner list. The person's cash holder is the one whose label equals the person's partner name (spaces, letter case and Unicode form ignored); none, several or anything unexpected counts as unavailable.
+   - The wallet API reads a second page, the loan app's cash position page, with the caller's own token, the same limits as the partner list (4 seconds, no redirect, no `Origin`, at most 65,536 bytes). It is asked only when the person whose profit is asked for is the one in `LOAN_CASH_PERSON` (a wallet user id; only with `LOAN_READ_ORIGIN`; the API refuses to start otherwise), and then at the same time as the partner list. The person's cash holder is the one whose label equals the person's partner name (spaces, letter case and Unicode form ignored); none, several or anything unexpected counts as unavailable.
    - **Kept:** the owed amount of that one holder (never below zero), in satang, rounded as the profit is. The page also holds other holders, single accounts and business totals; all of that is dropped at once: never kept, sent on, logged or put in an error. A positive balance is not counted and not shown.
    - **Answer:** `GET /api/loan-profit` keeps `status` and `unsettled` (so the B9 website works) and gains `owed`: an amount (`ok`), `none` (not this person, or zero) or `missing` (not available). One part failing does not take the other with it where the website allows. The log has outcome words only, with its own event name.
    - **Website:** counted in net worth (card and page). The Net Worth page has a row "Owed by the loan business" in the group of the loan profit, only when there is an amount; the two loan figures are no longer repeated under the total. While not available the card says "Incomplete" and the page has the row "… unavailable. Not included." with one Try Again for both figures. Works in the other person's app, read only and full control. Not stored on the device.
-   - **Setting:** Terraform `loan_cash_person` (default none = off, only `dev`, only with `loan_read_origin`). The value is an opaque wallet user id of the DEV database; no name, email or holder id is in Git, and tests use invented names. It is switched on at release, after the website.
+   - **Setting:** Terraform `loan_cash_person` (default none = off, only with `loan_read_origin`; `prod` too since release 1.0.0). The value is an opaque wallet user id of that environment's own database; no name, email or holder id is in Git, and tests use invented names. It is switched on at release, after the website.
 
 ### Release order and way back
 
@@ -1018,7 +1018,7 @@ Website only for the Income page; the CI change has no release. Way back: publis
 
 ## Infrastructure
 
-**DEV exists since 26 December 2026** (owner approval that day). Files, set-up order, releases and undo: [infrastructure/README.md](../infrastructure/README.md). PROD is not prepared.
+**DEV exists since 26 December 2026** (owner approval that day). Files, set-up order, releases and undo: [infrastructure/README.md](../infrastructure/README.md). PROD: release 1.0.0, [change note](../Change%20Logs/CHANGE_NOTES_RELEASE_1.0.0_2026-12-30.md).
 
 **Addresses (owner decisions, 26 December 2026):** DEV `dev-wallet.mw-credit.com`, PROD `wallet.mw-credit.com`. Both were free in DNS and in this project's Hosting that day.
 
@@ -1030,8 +1030,8 @@ Website only for the Income page; the CI change has no release. Way back: publis
 
 **Once for both:** image repository, build identity and source bucket, and the Terraform state bucket `mw-personal-financials-tfstate-737787224638` with separate prefixes per environment.
 
-**Shared, still owned by MW-Credit-App:** project and APIs, Firebase, sign-in configuration, database server, DNS zone and token. This app's DNS records are added there too.
-- Change needed there: add the DEV address and its `web.app` address to the fixed `authorized_domains` list in `infrastructure/dev/auth-read.tf`.
+**Shared, still owned by MW-Credit-App:** project and APIs, Firebase, sign-in configuration, database server, DNS zone and token. This app's own DNS records are kept here (`infrastructure/dns`).
+- Change needed there for each environment: add its address and its `web.app` address to the fixed `authorized_domains` list in `infrastructure/dev/auth-read.tf`.
 - **WARNING.** The additional-domains variable defaults to empty and the committed tfvars do not set it. Applying without its private value would remove the loan app's PROD sign-in domains.
 - Record the new consumer in the Credit App's `Environment_Inventory.md` and `infrastructure/ecosystem-shared/README.md`.
 - Deploy federation accepts only the loan repository; automatic delivery from this repository would need its own.
@@ -1044,11 +1044,11 @@ Website only for the Income page; the CI change has no release. Way back: publis
 - Unavoidable access: `postgres`, the `codex-cloud` administrator and project Owners.
 - Sign-in tokens of both apps carry the same project audience, so the API checks its own allowed list on every request and excludes the loan app's test account.
 
-**Recovery.** For DEV the shared server's daily backups (7 kept) are enough (owner decision, 26 December 2026); decide again for PROD. Backups and 7-day point-in-time recovery cover the whole server. An in-place restore would rewind both apps and the agent database. To recover one app: clone or restore to a temporary instance, export that database, load it under a new name, verify, switch, then delete the temporary instance.
+**Recovery.** For DEV the shared server's daily backups (7 kept) are enough (owner decision, 26 December 2026), and so they are for PROD, together with the point-in-time recovery (owner decision, 30 December 2026). Backups and 7-day point-in-time recovery cover the whole server. An in-place restore would rewind both apps and the agent database. To recover one app: clone or restore to a temporary instance, export that database, load it under a new name, verify, switch, then delete the temporary instance.
 
 **Connections.** The server limit is 200, alert at 160. The loan app's configuration allows about 60 (Forge's calculation), plus agent, Metabase and tools. This app adds at most 4 per environment (two instances with the present pool of 2), briefly double during a deployment, and each of its databases refuses more than 20.
 
-**Cost.** No new database server; Cloud Run scales to zero, but a Cloud Scheduler job calls the DEV API's `/health` every 2 minutes, so it stays awake (since 30 December 2026); small usage charges. The shared small database tier is the main capacity risk.
+**Cost.** No new database server; Cloud Run scales to zero, but a Cloud Scheduler job calls each API's `/health` every 2 minutes, so it stays awake (since 30 December 2026); small usage charges. The shared small database tier is the main capacity risk.
 
 **Checked live on 26 December 2026, read only:** the sign-in list holds five addresses, all of the loan app; connections peaked at no more than 31 of 200 in 14 days; about 1 of 10 GB of disk is used, and the disk grows by itself; the new names are free. Memory reached 87% and processor 95% at peak.
 
@@ -1057,4 +1057,4 @@ Website only for the Income page; the CI change has no release. Way back: publis
 ## Open questions
 
 - Hand-typed rates: settled by B7. Rates of the nine currencies come online; KRW, TWD and VND stay typed (owner, 28 December 2026).
-- Owner approval for everything PROD needs: cloud resources, database, DNS and its sign-in addresses.
+- A narrower route in the loan app for the two figures in net worth.

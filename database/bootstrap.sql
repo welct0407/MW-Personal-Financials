@@ -1,7 +1,7 @@
 -- Makes one environment's database and closed roles. Run by scripts/live-database.sh and scripts/db-test.sh, connected to the
 -- `postgres` database as an administrator that need not be a superuser. Running it again changes nothing. The database accepts
 -- connections only once the last check has passed; one that already holds this app's schema is never shut.
--- Needs the psql variables env (test or dev), api_login and migrator_login; both logins must exist already.
+-- Needs the psql variables env (test, dev or prod), api_login and migrator_login; both logins must exist already.
 \set ON_ERROR_STOP on
 SET client_min_messages = warning;
 SELECT set_config('pf.env', :'env', false), set_config('pf.api_login', :'api_login', false), set_config('pf.migrator_login', :'migrator_login', false) \g /dev/null
@@ -13,7 +13,7 @@ DECLARE
   migrator_login text := current_setting('pf.migrator_login');
   name text;
 BEGIN
-  IF env NOT IN ('test', 'dev') THEN RAISE EXCEPTION 'Only the test and dev databases can be made'; END IF;
+  IF env NOT IN ('test', 'dev', 'prod') THEN RAISE EXCEPTION 'Only the test, dev and prod databases can be made'; END IF;
   IF api_login = migrator_login THEN RAISE EXCEPTION 'The API and the migrator need different logins'; END IF;
   IF (SELECT count(*) FROM pg_roles WHERE rolname IN (api_login, migrator_login) AND rolcanlogin) <> 2 THEN
     RAISE EXCEPTION 'Create both logins first';

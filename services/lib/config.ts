@@ -1,6 +1,6 @@
 import {isAbsolute} from 'node:path';
 import {isUuid} from '../api/formats.ts';
-import {LOAN_READ_DEV} from './loan-address.ts';
+import {LOAN_READ} from './loan-address.ts';
 
 export type Config = {
   appEnv: 'test' | 'dev' | 'prod'; port: number; origins: string[]; projectId: string; authMode: 'firebase' | 'synthetic';
@@ -24,9 +24,9 @@ export function parseOrigins(value = ''): string[] {
   return origins;
 }
 
-/** People's sign-in tokens go to the loan app, so each environment has a fixed address or none. In a test it is on this machine. */
+/** People's sign-in tokens go to the loan app, so each environment has its own fixed address or none. In a test it is on this machine. */
 function isLoanOrigin(value: string, appEnv: Config['appEnv']): boolean {
-  if (appEnv !== 'test') return appEnv === 'dev' && value === LOAN_READ_DEV;
+  if (appEnv === 'dev' || appEnv === 'prod') return value === LOAN_READ[appEnv];
   return /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(value) && URL.canParse(value);
 }
 
@@ -71,8 +71,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     // Without it the loan profit is off. Set to anything else, also to nothing, the API does not start.
     loanReadOrigin: isSet('LOAN_READ_ORIGIN') ? read('LOAN_READ_ORIGIN', value => isLoanOrigin(value, appEnv)) : null,
-    // In dev and test only, as an address of the loan app is.
-    loanCashPerson: isSet('LOAN_CASH_PERSON') ? read('LOAN_CASH_PERSON', value => isUuid(value) && isSet('LOAN_READ_ORIGIN') && appEnv !== 'prod') : null,
+    loanCashPerson: isSet('LOAN_CASH_PERSON') ? read('LOAN_CASH_PERSON', value => isUuid(value) && isSet('LOAN_READ_ORIGIN')) : null,
   };
   if (wrong.length) throw new Error(`Missing or invalid settings: ${[...new Set(wrong)].join(', ')}`);
   return config;

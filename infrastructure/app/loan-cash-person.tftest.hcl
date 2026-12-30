@@ -42,14 +42,17 @@ run "without_the_loan_app_it_is_refused" {
   expect_failures = [var.loan_cash_person]
 }
 
-run "prod_refuses_it" {
+run "it_works_in_prod_too" {
   command = plan
   variables {
     environment      = "prod"
-    loan_read_origin = null
+    loan_read_origin = "https://mw-credit-app-command-prod-pvrgvyg3oq-as.a.run.app"
     loan_cash_person = "3f0e2f2a-5b1c-4d7e-8a9b-0c1d2e3f4a5b"
   }
-  expect_failures = [var.loan_cash_person]
+  assert {
+    condition     = one([for env in google_cloud_run_v2_service.api[0].template[0].containers[0].env : env.value if env.name == "LOAN_CASH_PERSON"]) == var.loan_cash_person
+    error_message = "The PROD API must get LOAN_CASH_PERSON as given."
+  }
 }
 
 run "what_is_no_user_id_is_refused" {

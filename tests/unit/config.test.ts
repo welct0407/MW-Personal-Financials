@@ -37,30 +37,29 @@ test('the settings of the deployed service are complete, and lead to the shared 
   assert.deepEqual([appEnv, authMode, origins.length], ['dev', 'firebase', 2]);
   assert.deepEqual(database, {database: deployed.DB_NAME, user: deployed.DB_USER, instance: deployed.DB_INSTANCE});
 });
-const LOAN_DEV = 'https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app';
-test('the loan app is asked at one address in DEV and on this machine in a test, and nowhere else', () => {
-  const prod = {...deployed, APP_ENV: 'prod', DB_NAME: 'personal_financials_prod'};
-  // It is what the infrastructure allows, too.
-  assert.ok(readFileSync('infrastructure/app/main.tf', 'utf8').includes(`var.loan_read_origin == "${LOAN_DEV}"`));
-  for (const settings of [good, deployed, prod]) assert.equal(loadConfig(settings).loanReadOrigin, null);
-  assert.equal(loadConfig({...deployed, LOAN_READ_ORIGIN: LOAN_DEV}).loanReadOrigin, LOAN_DEV);
-  assert.equal(loadConfig({...good, LOAN_READ_ORIGIN: 'http://127.0.0.1:4999'}).loanReadOrigin, 'http://127.0.0.1:4999');
-  const wrong = ['', ' ', `${LOAN_DEV}/`, `${LOAN_DEV}/api`, `${LOAN_DEV}:443`, ` ${LOAN_DEV}`, LOAN_DEV.toUpperCase(), LOAN_DEV.replace('https', 'http'), LOAN_DEV.replace('dev', 'prod'), LOAN_DEV.replace('command', 'read'), 'https://example.test'];
-  const cases: [Record<string, string>, string[]][] = [[prod, [...wrong, LOAN_DEV, 'http://127.0.0.1:4999']], [deployed, [...wrong, 'http://127.0.0.1:4999']],
-    [good, [...wrong, LOAN_DEV, 'http://127.0.0.1', 'http://127.0.0.1:99999', 'http://127.0.0.1:4999/', 'http://127.0.0.1:4999@example.test', 'http://127.0.0.10:4999', 'https://127.0.0.1:4999']]];
+const LOAN = {dev: 'https://mw-credit-app-command-dev-pvrgvyg3oq-as.a.run.app', prod: 'https://mw-credit-app-command-prod-pvrgvyg3oq-as.a.run.app'};
+const deployedProd = {...deployed, APP_ENV: 'prod', DB_NAME: 'personal_financials_prod', DB_USER: 'mw-pf-api-prod@clever-oasis-508610-n7.iam'};
+test('the loan app is asked at the one address of the same environment, on this machine in a test, and nowhere else', () => {
+  const local = 'http://127.0.0.1:4999', terraform = readFileSync('infrastructure/app/main.tf', 'utf8');
+  for (const [env, address] of Object.entries(LOAN)) assert.match(terraform, new RegExp(`^ +${env} += "${address}"$`, 'm'), 'it is what the infrastructure allows, too');
+  for (const settings of [good, deployed, deployedProd]) assert.equal(loadConfig(settings).loanReadOrigin, null);
+  for (const [settings, address] of [[deployed, LOAN.dev], [deployedProd, LOAN.prod], [good, local]] as const) assert.equal(loadConfig({...settings, LOAN_READ_ORIGIN: address}).loanReadOrigin, address);
+  const near = (address: string) => [`${address}/`, `${address}/api`, `${address}:443`, ` ${address}`, address.toUpperCase(), address.replace('https', 'http'), address.replace('command', 'read')];
+  const wrong = ['', ' ', 'https://example.test', ...near(LOAN.dev), ...near(LOAN.prod)];
+  const cases: [Record<string, string>, string[]][] = [[deployedProd, [...wrong, LOAN.dev, local]], [deployed, [...wrong, LOAN.prod, local]],
+    [good, [...wrong, LOAN.dev, LOAN.prod, 'http://127.0.0.1', 'http://127.0.0.1:99999', `${local}/`, `${local}@example.test`, 'http://127.0.0.10:4999', 'https://127.0.0.1:4999']]];
   for (const [settings, values] of cases) for (const LOAN_READ_ORIGIN of values) {
     assert.throws(() => loadConfig({...settings, LOAN_READ_ORIGIN}), {message: 'Missing or invalid settings: LOAN_READ_ORIGIN'}, `${settings.APP_ENV} ${LOAN_READ_ORIGIN}`);
   }
 });
 test('what the loan business owes is asked for one person at most, and only where the loan app is asked', () => {
-  const prod = {...deployed, APP_ENV: 'prod', DB_NAME: 'personal_financials_prod'}, LOAN_CASH_PERSON = '3f0e2f2a-5b1c-4d7e-8a9b-0c1d2e3f4a5b', local = 'http://127.0.0.1:4999';
-  for (const settings of [good, deployed, prod, {...deployed, LOAN_READ_ORIGIN: LOAN_DEV}]) assert.equal(loadConfig(settings).loanCashPerson, null);
-  for (const settings of [{...deployed, LOAN_READ_ORIGIN: LOAN_DEV}, {...good, LOAN_READ_ORIGIN: local}]) {
+  const LOAN_CASH_PERSON = '3f0e2f2a-5b1c-4d7e-8a9b-0c1d2e3f4a5b', asked = [{...deployed, LOAN_READ_ORIGIN: LOAN.dev}, {...deployedProd, LOAN_READ_ORIGIN: LOAN.prod}, {...good, LOAN_READ_ORIGIN: 'http://127.0.0.1:4999'}];
+  for (const settings of [good, deployed, deployedProd, ...asked]) assert.equal(loadConfig(settings).loanCashPerson, null);
+  for (const settings of asked) {
     assert.equal(loadConfig({...settings, LOAN_CASH_PERSON}).loanCashPerson, LOAN_CASH_PERSON);
     for (const wrong of ['', ' ', 'x', LOAN_CASH_PERSON.toUpperCase(), ` ${LOAN_CASH_PERSON}`, `${LOAN_CASH_PERSON},${LOAN_CASH_PERSON}`, 'someone@example.test']) assert.throws(() => loadConfig({...settings, LOAN_CASH_PERSON: wrong}), {message: 'Missing or invalid settings: LOAN_CASH_PERSON'}, wrong);
   }
-  for (const settings of [good, deployed, prod]) assert.throws(() => loadConfig({...settings, LOAN_CASH_PERSON}), {message: 'Missing or invalid settings: LOAN_CASH_PERSON'});
-  assert.throws(() => loadConfig({...prod, LOAN_READ_ORIGIN: LOAN_DEV, LOAN_CASH_PERSON}), {message: 'Missing or invalid settings: LOAN_READ_ORIGIN, LOAN_CASH_PERSON'});
+  for (const settings of [good, deployed, deployedProd]) assert.throws(() => loadConfig({...settings, LOAN_CASH_PERSON}), {message: 'Missing or invalid settings: LOAN_CASH_PERSON'});
 });
 test('there is exactly one way to the database, and never the shared server for tests', () => {
   for (const [wrong, names] of [
