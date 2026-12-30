@@ -124,6 +124,19 @@ export function useLedger() {
   };
 }
 
+/** Spending leaves and income arrives, as in the list of transactions. More refunds than spending is money that came in, and what shows as 0 is neither. */
+export function useMoney(income: boolean) {
+  const {lineText, lineSpoken} = useLedger();
+  return (units: number) => {
+    const flow = !shownUnits(units, BAHT) ? null : (units > 0) === income ? 'in' as const : 'out' as const, line = {currency: BAHT, units: Math.abs(units), sign: flow === 'out' ? '-' as const : '+' as const};
+    return {flow, text: lineText(line), spoken: lineSpoken(line)};
+  };
+}
+export function Money({units, income}: {units: number; income: boolean}) {
+  const {flow, text, spoken} = useMoney(income)(units);
+  return <span className={flow ? `money-${flow}` : undefined}><Spoken text={text} spoken={spoken}/></span>;
+}
+
 /** "24 Dec", or in Thai with the Buddhist year where the year differs from today's. */
 export function dayText(day: string, language: Language): string {
   const options: Intl.DateTimeFormatOptions = {day: 'numeric', month: 'short', timeZone: 'UTC', ...(day.slice(0, 4) !== localDay().slice(0, 4) && {year: 'numeric'})};

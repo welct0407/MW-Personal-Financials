@@ -196,8 +196,8 @@ const CATEGORY = {categoryId: 'text', kind: 'text', nameEn: 'text?', nameTh: 'te
 const WORTH = {total: 'number?', rateOn: 'day?', withoutRate: ['text']} as const satisfies Record<keyof NetWorth, Shape>;
 const LINE = {categoryId: 'text', amount: 'number', count: 'number'} as const satisfies Record<keyof MonthLine, Shape>;
 const ENTRY = {lineNo: 'number', accountId: 'text', amount: 'number', accountName: 'text?', currency: 'text?'} as const satisfies Record<keyof Entry, Shape>;
-/** What its row shows. It cannot be opened from the copy, so the note, and who changed it, are not kept. */
-const TRANSACTION = {transactionId: 'text', kind: 'text', ownerUserId: 'text', counterpartyUserId: 'text?', occurredOn: 'day', categoryId: 'text?', originalCurrency: 'text?', originalAmount: 'number?', merchant: 'text?', version: 'number', createdAt: 'text', entries: [ENTRY]} as const satisfies Partial<Record<keyof Transaction, Shape>>;
+/** What its row and its day show. It cannot be opened from the copy, so the note, and who changed it, are not kept. */
+const TRANSACTION = {transactionId: 'text', kind: 'text', ownerUserId: 'text', counterpartyUserId: 'text?', occurredOn: 'day', categoryId: 'text?', originalCurrency: 'text?', originalAmount: 'number?', bahtAmount: 'number?', merchant: 'text?', version: 'number', createdAt: 'text', entries: [ENTRY]} as const satisfies Partial<Record<keyof Transaction, Shape>>;
 const COPY = {
   format: 'number', answeredAt: 'text', user: USER, people: [PERSON], currencies: [CURRENCY], accounts: [ACCOUNT], categories: [CATEGORY], order: {expense: ['text'], income: ['text']},
   netWorth: WORTH, month: {month: 'text', expenses: [LINE], income: [LINE]}, transactions: [TRANSACTION],
@@ -242,7 +242,7 @@ export function usableCopy(form: FormRecord | null, remembered: string | null, n
     answeredAt: new Date(answeredAt), month: month.month === monthOf(localDay(now)) ? month : null,
     // A setting that was changed last can be in the form data and not in the copy yet.
     data: {...rest, order: {...rest.order, ...order}, viewers: [], user: {...user, email: '', defaultCurrency: person.defaultCurrency, language: person.language, ...(defaultAccountId !== undefined && {defaultAccountId})}},
-    transactions: transactions.map(item => ({bahtAmount: null, isEstimate: false, note: null, voidedAt: null, enteredBy: null, changedBy: null, ...item})),
+    transactions: transactions.map(item => ({isEstimate: false, note: null, voidedAt: null, enteredBy: null, changedBy: null, ...item, /* A copy from before it was kept has none. */ bahtAmount: item.bahtAmount ?? null})),
   };
 }
 /** Puts the copy beside the form data of the same person. One of a later answer stays, whichever tab it came from. */

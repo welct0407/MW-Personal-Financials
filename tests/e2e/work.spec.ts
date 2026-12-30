@@ -429,6 +429,7 @@ test('what was paid in a month stands under the day of the work, the latest firs
   await expect(paid(page).getByRole('heading', {level: 3})).toHaveText([shortDay(late), shortDay(middle)]);
   await expect(paid(page).locator('.total')).toHaveText('1,000 THB1,000 Thai baht');
   await expect(rows(shortDay(late))).toHaveCount(2);
+  await expect(paid(page).locator('.day-line > p')).toHaveText(['+600 THBIn, 600 Thai baht', '+400 THBIn, 400 Thai baht']);
   await expect(rows(shortDay(middle))).toHaveText([/300 THB/, /100 THB/]);
   // Work and any other income alike: the heading has said the day.
   for (const [text, amount, title] of [['Salary', 400, 'Salary'], ['200 THB', 200, name]] as const) await expect(got(page, text)).toHaveText(`${title}+${amount} THBIn, ${amount} Thai baht`);

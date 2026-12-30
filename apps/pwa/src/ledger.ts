@@ -21,6 +21,14 @@ export function inDays(transactions: readonly Transaction[], dayOf = ({occurredO
   for (const item of transactions) {const day = dayOf(item), known = days.get(day); if (known) known.push(item); else days.set(day, [item])}
   return [...days].sort(([a], [b]) => b.localeCompare(a));
 }
+/**
+ * What came in on a day less what went out, in baht. Money that only moved, as in a transfer, is neither. Null where there is
+ * nothing to add up, or where nobody knows what something is worth.
+ */
+export function dayTotal(inDay: readonly Transaction[]): number | null {
+  const counted = inDay.filter(({kind, voidedAt}) => !voidedAt && (kind === 'expense' || kind === 'refund' || kind === 'income'));
+  return counted.length ? counted.reduce<number | null>((sum, {kind, bahtAmount}) => sum === null || bahtAmount === null ? null : sum + (kind === 'expense' ? -bahtAmount : bahtAmount), 0) : null;
+}
 /** The order of the API: by day, then by when it was entered, the newest first. */
 function compare(a: Transaction, b: Transaction): number {
   for (const [one, other] of [[a.occurredOn, b.occurredOn], [a.createdAt, b.createdAt], [a.transactionId, b.transactionId]]) if (one !== other) return one < other ? 1 : -1;

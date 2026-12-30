@@ -7,7 +7,7 @@ import {useHold} from './holds.ts';
 import {Icon, Tile} from './Icon.tsx';
 import {allTicks, asIncome, dayOf, paidSum, paymentFor, ratesFor, type Sum, unpaidSum, withWork, workOf} from './income.ts';
 import {useLanguage} from './language.tsx';
-import {inDays} from './ledger.ts';
+import {dayTotal, inDays} from './ledger.ts';
 import {Figure, Months} from './Month.tsx';
 import {categoryName, dayText, Spoken, useLedger} from './money.tsx';
 import {lastWorkDay, monthOf, monthText, workDay} from './months.ts';
@@ -113,7 +113,7 @@ export function Income({month, choose, open, openIncome, marked}: IncomeProps) {
         <h2>{say('paidIn', {month: name})}</h2>
         {paid.length > 0 ? <Total sum={got} known={paid.length}/> : <p>{say('nothingPaid', {month: name})}</p>}
       </div>
-      {inDays(paid, dayOf).map(([day, inDay]) => <Day key={day} day={day} under>
+      {inDays(paid, dayOf).map(([day, inDay]) => <Day key={day} day={day} total={dayTotal(inDay)} under>
         {inDay.map(transaction => {const work = workOf(transaction); return <li key={transaction.transactionId}><button className="row money" type="button" onClick={() => work ? open(work) : openIncome(transaction)}><PaidParts transaction={transaction}/></button></li>})}
       </Day>)}
     </section>}

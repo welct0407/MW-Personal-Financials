@@ -1,11 +1,10 @@
 import type {ReactNode} from 'react';
-import {BAHT, shownUnits} from './amount.ts';
 import type {MonthTotals} from './api.ts';
 import {type Part, partOf} from './breakdown.ts';
 import {Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {Figure, type Figures, type LastOpen, Months, NoFigures, rowId, useBackAtRow} from './Month.tsx';
-import {categoryName, Spoken, useCategories, useLedger} from './money.tsx';
+import {categoryName, Money, Spoken, useCategories, useLedger, useMoney} from './money.tsx';
 import {monthText} from './months.ts';
 import {useSay} from './wording.ts';
 
@@ -13,19 +12,6 @@ import {useSay} from './wording.ts';
 
 /** A month of the person whose app this is. */
 export const readTotals = (read: <T>(path: string) => Promise<T>) => (month: string) => read<MonthTotals>(`/api/month?${new URLSearchParams({month})}`);
-
-/** Spending leaves and income arrives, as in the list of transactions. More refunds than spending is money that came in, and what shows as 0 is neither. */
-function useMoney(income: boolean) {
-  const {lineText, lineSpoken} = useLedger();
-  return (units: number) => {
-    const flow = !shownUnits(units, BAHT) ? null : (units > 0) === income ? 'in' as const : 'out' as const, line = {currency: BAHT, units: Math.abs(units), sign: flow === 'out' ? '-' as const : '+' as const};
-    return {flow, text: lineText(line), spoken: lineSpoken(line)};
-  };
-}
-function Money({units, income}: {units: number; income: boolean}) {
-  const {flow, text, spoken} = useMoney(income)(units);
-  return <span className={flow ? `money-${flow}` : undefined}><Spoken text={text} spoken={spoken}/></span>;
-}
 
 type OverviewProps = {/** The net worth, which loads and fails by itself. */ worth: ReactNode; /** In a build that has budgets. */ budgets: ReactNode; month: string; now: string; state: Figures<MonthTotals>; last: LastOpen; /** No other month can be chosen yet. */ fixed: boolean; choose: (month: string) => void; /** Where a category opens, before its id and the month. */ address: string};
 export function Overview({worth, budgets, month, now, state, last, fixed, choose, address}: OverviewProps) {

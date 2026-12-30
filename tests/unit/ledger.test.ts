@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {Transaction} from '../../apps/pwa/src/records.ts';
-import {extended, inDays, type Loaded, refreshed, shown} from '../../apps/pwa/src/ledger.ts';
+import {dayTotal, extended, inDays, type Loaded, refreshed, shown} from '../../apps/pwa/src/ledger.ts';
 
 const make = (id: string, day: number, more: Partial<Transaction> = {}) => ({transactionId: id, occurredOn: `2026-01-${String(day).padStart(2, '0')}`, createdAt: '2026-02-01T00:00:00.000Z', version: 1, voidedAt: null, isEstimate: false, entries: [{lineNo: 1, accountId: 'x', amount: -1}], ...more}) as Transaction;
 const ids = (loaded: Loaded, filter = {}) => shown(loaded, filter).map(item => `${item.transactionId}${item.version}`).join(' ');
@@ -20,6 +20,12 @@ test('the days come one after the other, the latest first, and what is of one da
   const days = (...items: Transaction[]) => inDays(items).map(([day, inDay]) => `${day.slice(-2)}: ${inDay.map(({transactionId}) => transactionId).join(' ')}`);
   assert.deepEqual(days(make('a', 5), make('b', 12), make('c', 5), make('d', 9), make('e', 12)), ['12: b e', '09: d', '05: a c']);
   assert.deepEqual(days(), []);
+});
+test('a day comes to what came in less what went out, in baht, and says nothing where that is not known', () => {
+  const of = (kind: Transaction['kind'], bahtAmount: number | null, more: Partial<Transaction> = {}) => make(`${kind}${bahtAmount}`, 5, {kind, bahtAmount, ...more});
+  assert.equal(dayTotal([of('income', 100_000), of('expense', 30_000), of('refund', 5_000), of('transfer', null), of('opening', null), of('adjustment', null)]), 75_000);
+  assert.deepEqual([dayTotal([of('expense', 30_000)]), dayTotal([of('expense', 5_000), of('refund', 5_000)])], [-30_000, 0]);
+  assert.deepEqual([dayTotal([]), dayTotal([of('transfer', null)]), dayTotal([of('expense', 5_000), of('income', null)]), dayTotal([of('income', null), of('expense', 5_000)]), dayTotal([of('expense', 5_000, {voidedAt: 'now'})])], [null, null, null, null, null]);
 });
 test('each list keeps only what belongs in it', () => {
   const loaded = {rows: [], next: null, changed: changed(make('a', 1, {voidedAt: 'now'}), make('b', 2, {isEstimate: true}), make('c', 3, {entries: [{lineNo: 1, accountId: 'y', amount: 1}]}))};

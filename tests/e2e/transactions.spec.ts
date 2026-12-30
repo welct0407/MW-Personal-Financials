@@ -1,6 +1,6 @@
-import type {Page} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
 import {connectOwner} from '../db/connections.ts';
-import {add, addAccount, addTransfer, balance, brokenAmounts, done, drawn, goTo, misfits, onlyCancel, open, openWallet, other, press, remove, row, sheet, status, tap, title} from './ledger.ts';
+import {add, addAccount, addTransfer, balance, begin, brokenAmounts, done, drawn, goTo, misfits, onlyCancel, open, openWallet, other, press, remove, row, sheet, status, tap, title} from './ledger.ts';
 import {month, seed} from './seed.ts';
 import {addPerson, expect, test, unique} from './people.ts';
 import {today} from './wire.ts';
@@ -532,6 +532,47 @@ test('no amount, note or name is kept on the device, in an address or in the con
   await expect(row(page, name)).toHaveCount(2);
   const kept = JSON.stringify([said, addresses, await page.evaluate(async () => [{...localStorage}, {...sessionStorage}, await caches.keys(), (await indexedDB.databases()).length, document.title, history.state])]);
   for (const secret of [name, '98765', '98,765', '4321', '43.21', 'Quiet', 'quiet', 'LUNCH', 'dining', encodeURIComponent(name)]) expect(kept).not.toContain(secret);
+});
+
+test('each day says what it comes to, transfers apart, and only where all of the day is there', async ({page, person}) => {
+  const [older, old] = [`${month(-1)}-03`, `${month(-1)}-05`], line = (day: string) => page.getByRole('main').locator('.group.day').filter({has: page.getByRole('heading', {name: day, exact: true})}).locator('.day-line > p');
+  await seed(person, async at => {
+    const bank = await at.account('Bank', {opening: 1_000_000}); await at.account('Cash');
+    await at.spend(bank, 12_300, today(), {merchant: 'Shop'}); await at.earn(bank, 100_000, today());
+    await at.spend(bank, 30_000, old, {merchant: 'Shop'}); await at.refund(bank, 5_000, {day: old});
+    for (let one = 0; one < 60; one++) await at.spend(bank, 1_000, older, {merchant: `Tea ${one}`});
+  });
+  await open(page, person, 'transactions');
+  const [named, first] = [old, older].map(day => new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC', ...(day.slice(0, 4) !== today().slice(0, 4) && {year: 'numeric'})}).format(new Date(`${day}T00:00:00Z`)));
+  await expect(line('Today')).toHaveText('+877 THBIn, 877 Thai baht');
+  await expect(line('Today').locator('.money-in')).toBeVisible();
+  await expect(line(named)).toHaveText('−250 THBOut, 250 Thai baht');
+  await expect(line(named).locator('.money-out')).toBeVisible();
+  // More of that day is still to come.
+  await expect(page.getByRole('heading', {name: first, exact: true})).toBeVisible();
+  await expect(line(first)).toHaveCount(0);
+  await page.getByRole('button', {name: 'Show More'}).click();
+  await expect(line(first)).toHaveText('−600 THBOut, 600 Thai baht');
+  // An opening balance is no income.
+  await expect(page.getByRole('heading', {name: '1 Jan 2020', exact: true})).toBeVisible();
+  await expect(line('1 Jan 2020')).toHaveCount(0);
+  // It ends where the amounts do, and follows what is added.
+  const ends = (what: Locator) => what.evaluate(node => Math.round(node.getBoundingClientRect().right));
+  expect(await ends(line('Today'))).toBe(await ends(row(page, 'Shop').first().locator('.row-value')));
+  await begin(page);
+  await page.keyboard.type('77');
+  await tap(sheet(page).getByRole('radio', {name: 'Food'}));
+  await press(page, 'Save 77 THB');
+  await done(page);
+  await expect(line('Today')).toHaveText('+800 THBIn, 800 Thai baht');
+  // With a search it is what was found of that day.
+  await page.getByRole('main').getByRole('searchbox').fill('Shop');
+  await expect(line('Today')).toHaveText('−123 THBOut, 123 Thai baht');
+  // An account can be in another currency, and what was deleted counts nowhere.
+  await page.goto('/#accounts');
+  await row(page, 'Bank').getByRole('link').click();
+  await expect(page.getByRole('heading', {name: 'Today', exact: true})).toBeVisible();
+  await expect(page.locator('.day-line')).toHaveCount(0);
 });
 
 for (const language of ['en', 'th'] as const) test(`the days head the list in large, wherever transactions are, and fit (${language})`, async ({page}) => {

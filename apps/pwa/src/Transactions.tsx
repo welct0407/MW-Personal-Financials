@@ -25,7 +25,7 @@ export type Sheets = {sheet: 'entry'; kind?: EntryKind; transaction?: Transactio
 export type Open = (sheet: Sheets) => void;
 
 /** The transactions of the person whose app this is. Whatever someone else recorded opens for reading only, and so does everything where nothing can be changed. */
-export function OwnTransactions({filter, search, inAccount, inCategory, open, soon, empty}: {filter: Filter; /** Null where there could be one. */ search?: Search | null; inAccount?: string; inCategory?: boolean; open: Open; /** For a row of the copy, which cannot be opened yet. */ soon?: () => void; empty: ReactNode}) {
+export function OwnTransactions({filter, search, inAccount, inCategory, totals, open, soon, empty}: {filter: Filter; /** Null where there could be one. */ search?: Search | null; inAccount?: string; inCategory?: boolean; totals?: boolean; open: Open; /** For a row of the copy, which cannot be opened yet. */ soon?: () => void; empty: ReactNode}) {
   const {read, search: find, watch, user, send, copied} = useSession(), {accountOf} = useLedger();
   const received = (transaction: Transaction) => transaction.ownerUserId !== user.userId;
   const tap = (transaction: Transaction) => {
@@ -39,7 +39,7 @@ export function OwnTransactions({filter, search, inAccount, inCategory, open, so
     if (kind !== 'opening' && kind !== 'adjustment') return () => open({sheet: 'entry', transaction});
     return account ? () => open({sheet: 'balance', mode: kind === 'opening' ? 'opening' : 'correction', account, transaction}) : null;
   };
-  return <TransactionList ask={(filter, page, search) => search ? find<TransactionPage>({...filter, ...page, ...search}) : read<TransactionPage>(`/api/transactions?${new URLSearchParams({...filter, ...page})}`)} watch={watch} filter={filter} search={search} wait={copied !== null} first={Object.keys(filter).length ? null : copied?.transactions} inAccount={inAccount} inCategory={inCategory} open={tap} soon={soon} empty={empty}
+  return <TransactionList ask={(filter, page, search) => search ? find<TransactionPage>({...filter, ...page, ...search}) : read<TransactionPage>(`/api/transactions?${new URLSearchParams({...filter, ...page})}`)} watch={watch} filter={filter} search={search} wait={copied !== null} first={Object.keys(filter).length ? null : copied?.transactions} inAccount={inAccount} inCategory={inCategory} totals={totals} open={tap} soon={soon} empty={empty}
     control={transaction => send && transaction.voidedAt && !received(transaction) ? <Restore transaction={transaction}/> : null}/>;
 }
 export const restoring = ({transactionId, version}: Transaction) => ({operation: 'transaction.restore', data: {transactionId}, expectedVersion: version});
@@ -94,7 +94,7 @@ export function Transactions({open, soon, add, shown, change, children}: Transac
     <SearchField text={text} disabled={shut} change={text => change({show, period, text})}/>
     <Group><SelectField label={say('show')} value={show} narrowed={show !== ''} disabled={shut} change={show => change({show, period, text})}
       options={[['', say('allAccounts')], ...sorted.map(account => [account.accountId, account.archivedAt ? `${account.name} · ${t('Archived', 'เก็บถาวร')}` : account.name] as const), ['deleted', say('deletedItems')]]}/><DatesRow period={period} disabled={shut} change={setPeriod}/></Group>
-    <OwnTransactions key={[show, period?.from, period?.to].join(' ')} filter={filterOf(shown, accounts)} search={searchOf(shown)} open={open} soon={soon} empty={period ? <div className="card empty-state"><h2>{say('noneHere')}</h2><button className="secondary-button" type="button" onClick={() => {flushSync(() => setPeriod(null)); document.getElementById(DATES)?.focus()}}>{say('allDates')}</button></div> : <div className="card empty-state">{other && !show ? <p>{say('viewNoTransactions', {name: other.person.displayName})}</p> : <h2>{say(show ? 'noneHere' : 'none')}</h2>}{send && !show && <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>}</div>}/>
+    <OwnTransactions key={[show, period?.from, period?.to].join(' ')} filter={filterOf(shown, accounts)} search={searchOf(shown)} totals open={open} soon={soon} empty={period ? <div className="card empty-state"><h2>{say('noneHere')}</h2><button className="secondary-button" type="button" onClick={() => {flushSync(() => setPeriod(null)); document.getElementById(DATES)?.focus()}}>{say('allDates')}</button></div> : <div className="card empty-state">{other && !show ? <p>{say('viewNoTransactions', {name: other.person.displayName})}</p> : <h2>{say(show ? 'noneHere' : 'none')}</h2>}{send && !show && <button className="primary-button" type="button" onClick={add}>{say('addExpense')}</button>}</div>}/>
   </>;
 }
 

@@ -5,8 +5,8 @@ import {Said} from './Choosing.tsx';
 import {Group, Still} from './fields.tsx';
 import {Icon, Tile} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
-import {extended, type Filter, inDays, type Loaded, refreshed, shown, without} from './ledger.ts';
-import {dayText, Spoken, useLedger} from './money.tsx';
+import {extended, type Filter, dayTotal, inDays, type Loaded, refreshed, shown, without} from './ledger.ts';
+import {dayText, Money, Spoken, useLedger} from './money.tsx';
 import {localDay} from './months.ts';
 import {OfflineContext, OfflineHere, useAway, useNotYet} from './offline.tsx';
 import {useSay} from './wording.ts';
@@ -96,6 +96,8 @@ type ListProps = Asked & {
   inAccount?: string;
   /** The list is that of one category, which is the title of the screen. */
   inCategory?: boolean;
+  /** Each day says what it comes to. */
+  totals?: boolean;
   /** What a tap on a row does. Without it the row is for reading only. */
   open?: (transaction: Transaction) => (() => void) | null;
   /** The same while the rows are those of the copy. */
@@ -105,17 +107,19 @@ type ListProps = Asked & {
   empty: ReactNode;
 };
 /** What moved on one day, under its name. */
-export function Day({day, under, children}: {day: string; /** The list has a title of its own above. */ under?: boolean; children: ReactNode}) {
+export function Day({day, total = null, under, children}: {day: string; /** What it comes to in baht. */ total?: number | null; /** The list has a title of its own above. */ under?: boolean; children: ReactNode}) {
   const {language} = useLanguage(), say = useSay();
-  return <Group title={day === localDay() ? say('today') : day === localDay(new Date(), -1) ? say('yesterday') : dayText(day, language)} day under={under} list>{children}</Group>;
+  return <Group title={day === localDay() ? say('today') : day === localDay(new Date(), -1) ? say('yesterday') : dayText(day, language)} day total={total !== null && <Money units={total} income/>} under={under} list>{children}</Group>;
 }
 /** Transactions by day, the newest first, and below them what is still to come. */
-export function TransactionList({inAccount, inCategory, open, soon, control, empty, ...asked}: ListProps) {
+export function TransactionList({inAccount, inCategory, totals, open, soon, control, empty, ...asked}: ListProps) {
   const {still, items, searched, stale, waiting, more, failed, away, busy, retry} = useTransactions(asked), {language} = useLanguage(), say = useSay();
+  /** More of its last day can be further down. */
+  const days = inDays(items ?? []), cut = more !== null || (still && (items?.length ?? 0) >= PAGE);
   return <>
     <div className={stale ? 'stale' : undefined} aria-busy={waiting || undefined}>
     {items && !items.length && !more && !failed && (searched ? <div className="card empty-state"><h2>{say('noResults')}</h2></div> : empty)}
-    {inDays(items ?? []).map(([day, inDay]) => <Day key={day} day={day}>
+    {days.map(([day, inDay], at) => <Day key={day} day={day} total={totals && !(cut && at === days.length - 1) ? dayTotal(inDay) : null}>
       {inDay.map(item => <Item key={item.transactionId} transaction={item} inAccount={inAccount} inCategory={inCategory} tap={open?.(item) ?? null} still={still} soon={soon} control={control?.(item)}/>)}
     </Day>)}
     </div>

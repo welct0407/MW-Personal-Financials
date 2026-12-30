@@ -7,6 +7,7 @@ Request (owner, 30 December 2026): "segment the Income page by date under the cu
 ## Changes
 
 - **Paid work under the day it was done** (owner, 30 December 2026; the first two releases of this batch had the day of the payment), any other income under its own day, newest first. The month and its total stay those of the payment. Headings as in Transactions. The amount is green with a plus, as in Transactions, and the row no longer says "Paid" (owner, 30 December 2026, after the first release of this batch); the day of the payment shows only when it is another day ("Paid 29 Dec").
+- **Subtotal of each day** in Income and Transactions (owner, 30 December 2026, after the releases above): income and refunds less expenses in baht, green with a plus or red with a minus; transfers, opening balances and corrections do not count. It shows nothing for a day that can go on below "Show More", or where the value in baht of an entry is not known. With a search or a filter it is the sum of what is shown. Not in an account (its currency can be another one) and not in Deleted.
 - **Select All** for unpaid work: shown when at least two entries can be ticked together; leaves out those that must be marked alone; at most 100 (the first shown); the full tick only when every row is ticked, otherwise a dash; ticks made by hand on an entry that must be marked alone go with it; shut offline and while updating. The rest is as in B13.
 - **Tests marked for where they run:** `@desktop-iphone` (not on the iPads) and `@desktop` (the computer only), by `grepInvert` in `playwright.config.ts`. No mark means every device.
 - **Parts by measured time:** `scripts/browser-test-part.ts` and `tests/e2e/seconds.json`; six machines instead of four; a slow package server is left after 90 seconds.
@@ -53,6 +54,8 @@ Green amounts, after the first release: `npm run check` 193 unit tests, and work
 
 Under the day of the work, after the green amounts: `npm run check` 193 unit tests, and work and work-together on all four screens 161 passed, 3 skipped. GitHub run [52702897106](https://github.com/welct0407/MW-Personal-Financials/actions/runs/52702897106) on `627ba2b` passed at the first try in 9:32 (193 unit, 182 database, 933 browser tests, 66 skipped). On DEV since 30 December 2026: Hosting version `098485f4f791ce76`, build `93729987a71aad0fa9924052`; it replaced `2bebfac0fe12455d`. The same checks after the release were fine.
 
+Subtotal of each day: `npm run check` 194 unit tests; on the computer the six files about lists, dates, opening, work, search and Overview 111 passed; on the iPhone and both iPads what depends on the screen 46 passed. GitHub run and release: to be filled in.
+
 ## Limits
 
 - "Today" and "Yesterday" go by midnight, as in Transactions, while the day of the work changes at 12 noon (B9). So work entered before noon stands under Yesterday once it is paid.
@@ -69,4 +72,4 @@ Under the day of the work, after the green amounts: `npm run check` 193 unit tes
 
 ## Remaining work
 
-- None.
+- The release of the subtotals.

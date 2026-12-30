@@ -155,7 +155,7 @@ export const drawn = (page: Page) => expect(page.locator('nav a')).toHaveCount(!
 export const misfits = async (page: Page) => {await drawn(page); return page.evaluate(() => {
   const front = document.querySelector('dialog:modal') ?? document.body;
   const wide = [document.documentElement, front].some(node => node.scrollWidth > node.clientWidth);
-  const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .choices button, .segments span, .note, .view-strip span, .for-person, .adder, nav a, label, .summary p, .summary button, .months select, .part h2 > span, .budget-row, .primary-button, .not-paid, .is-paid, .pay, .pay-ticked button, .subtotal > *, .total > :not(.visually-hidden)')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
+  const cut = [...front.querySelectorAll('.row-text, .row-value, .choices span, .choices button, .segments span, .note, .view-strip span, .for-person, .adder, nav a, label, .summary p, .summary button, .months select, .part h2 > span, .budget-row, .primary-button, .not-paid, .is-paid, .pay, .pay-ticked button, .subtotal > *, .total > :not(.visually-hidden), .day-line > *')].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline').map(node => node.textContent);
   return {wide, cut};
 })};
 /** How well the text of something can be told from the ground of what is around it. */
