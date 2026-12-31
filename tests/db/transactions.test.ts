@@ -357,9 +357,14 @@ test("another person's accounts and transactions are answered like ones that do 
 test("whatever the owner does in an account, a super user's lists and answers stay the same outside the view", async () => {
   const [used, second, mine] = [await addAccount('Watched'), await addAccount('Watched too', {currency: 'EUR'}), await addAccount('Watching', {}, lee)], name = {accountId: used, name: 'Watched', accountType: 'bank'};
   const paths = ['session', 'accounts', `other-accounts?userId=${kimId}`, 'categories', 'transactions?limit=100', 'transactions?show=deleted&limit=100', 'transactions?show=estimates', `transactions?accountId=${used}`, 'rate-hint?from=EUR&to=THB', 'rate-hint?from=VND&to=THB'];
-  let version = 1;
+  let version = 1, known: Set<string> | null = null;
   const everything = async () => {
     const answers: Answer[] = await Promise.all(paths.map(path => call(`/api/${path}`, {}, lee)));
+    // Categories are everyone's, and another test file adds and renames some meanwhile. How often each was used is about a person.
+    const list = answers[paths.indexOf('categories')].body as object as {categories: {categoryId: string; recentCount: number}[]}, now = new Set(list.categories.map(({categoryId}) => categoryId)), ids = known ?? now;
+    known = ids;
+    assert.ok(ids.size);
+    list.categories = list.categories.filter(({categoryId}) => ids.has(categoryId)).map(({categoryId, recentCount}) => ({categoryId, recentCount})).sort((a, b) => a.categoryId < b.categoryId ? -1 : 1);
     for (const [operation, data, expected] of [
       ['transaction.create', open(used, 1)], ['transaction.create', correct(used, 0)], ['transaction.create', spend(used, 1)], ['transaction.create', move(mine, used, 5, 6)],
       ['account.create', {...account('New'), accountId: used}], ['account.create', account('Watched', {ownerUserId: kimId})], ['account.update', {...name, currency: 'USD'}, version], ['account.update', {...name, name: 'Watched too'}, version], ['account.archive', {accountId: used}, 99],
