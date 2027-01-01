@@ -339,6 +339,27 @@ test('another person sees it read only, and with full control it is bought there
   await done(page);
   await expect(card(page).locator('small')).toContainText('3 baht gold');
 });
+for (const control of [false, true]) test(`${control ? 'full control' : 'read only'}: the first price of all is got for another person's gold, too`, async ({page}) => {
+  const boss = await addPerson('en', {isSuper: true}), person = await addPerson();
+  await start(person);
+  await seed(boss, async at => {await at.account('Mine')});
+  await open(page, boss, 'overview', [person]);
+  // Nobody has asked the association yet, and the one who looks has no gold.
+  let asked = 0;
+  await page.route('**/api/gold-price', route => {asked++; return route.fallback()});
+  await page.route('**/api/rates?as=*', async route => {if (asked) return route.fallback(); const response = await route.fetch(); await route.fulfill({response, json: {...await response.json(), rates: [], gold: []}})});
+  await page.route('**/api/accounts?as=*', async route => {
+    if (asked) return route.fallback();
+    const response = await route.fetch(), body = await response.json(), [bars] = body.gold;
+    await route.fulfill({response, json: {...body, gold: [{...bars, bahtValue: null, rateOn: null}], netWorth: {total: 19_850_000, rateOn: null, withoutRate: [bars.accountId]}}});
+  });
+  await openWallet(page, person, control);
+  await goTo(page, 'Accounts');
+  await expect(row(page, 'Bars')).toContainText('172,800 THB');
+  await enter(page);
+  await expect(fact(page, 'Gold Price Today')).toContainText('57,600 THB');
+  expect(asked).toBe(1);
+});
 test('without a connection gold is only looked at', {tag: '@desktop-iphone'}, async ({page, person, context}) => {
   await start(person);
   await open(page, person);

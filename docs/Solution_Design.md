@@ -1033,7 +1033,7 @@ Owner, 30 December 2026: store a round logo for each account, let each account h
 
 ### The daily price
 
-From the Gold Traders Association (`goldtraders.or.th`), the buying and the selling price of a 96.5% bar. It is asked by the API when somebody with gold opens the app, or the Buy or Sell sheet, at most every ten minutes, and nothing about the person is sent. The price of a day is kept as a rate like the others and follows the source during the day; one that a person types wins. The association offers no published service for programs: this is the address its own website reads, so it can change or stop, and then the last price stays, with its day, and one can be typed. Past days cannot be asked for. It answered a request from Google Cloud on 1 January 2027.
+From the Gold Traders Association (`goldtraders.or.th`), the buying and the selling price of a 96.5% bar. It is asked by the API when somebody opens an app in which there is gold, their own or (from 1.1.1) another person's, read only or with full control, or the Buy or Sell sheet, at most every ten minutes, and nothing about the person is sent. The price of a day is kept as a rate like the others and follows the source during the day; one that a person types wins. The association offers no published service for programs: this is the address its own website reads, so it can change or stop, and then the last price stays, with its day, and one can be typed. Past days cannot be asked for. It answered a request from Google Cloud on 1 January 2027.
 
 ### Release and way back
 

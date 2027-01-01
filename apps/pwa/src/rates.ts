@@ -9,6 +9,8 @@ export const isOnline = (currency: string): boolean => ONLINE.includes(currency)
 export const comesItself = (currency: string): boolean => isOnline(currency) || currency === GOLD;
 /** How long anything waits for them. */
 export const FIND_WITHIN_MS = 5_000;
+/** The price of gold changes during the day. */
+export const GOLD_AFTER_MS = 600_000;
 
 /** A rate, or an exchange, older than this many days is an old one. */
 export const FRESH_DAYS = 7;

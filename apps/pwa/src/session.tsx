@@ -13,7 +13,7 @@ import {copyOf, type FormRecord, hintFrom, keepCopy, keepForm, keepPair, type Op
 import {dropForm, useWaitingList, type WaitingList} from './waiting-list.ts';
 import {type Heard, type Loan, useLoan} from './loan.ts';
 import {localDay, monthOf} from './months.ts';
-import {FIND_WITHIN_MS, isOnline} from './rates.ts';
+import {FIND_WITHIN_MS, GOLD_AFTER_MS, isOnline} from './rates.ts';
 import {addressIn} from './screens.ts';
 import {useSayParts, words} from './wording.ts';
 
@@ -98,7 +98,7 @@ export function useFor(): (message: ReactNode) => ReactNode {
   return message => other?.control ? sayParts('doneFor', {name: other.person.displayName, message}) : message;
 }
 
-const REFRESH_AFTER_MS = 60_000, TRY_AGAIN_MS = 30_000, /** One lost answer at the opening is made up for soon. */ FIRST_AGAIN_MS = [2_000, 5_000], /** The price of gold changes during the day. */ GOLD_AFTER_MS = 600_000, SEND_LOCK = 'mw-wallet-send';
+const REFRESH_AFTER_MS = 60_000, TRY_AGAIN_MS = 30_000, /** One lost answer at the opening is made up for soon. */ FIRST_AGAIN_MS = [2_000, 5_000], SEND_LOCK = 'mw-wallet-send';
 /** How long everything rests before a copy of it is kept, and how long new figures are on their way before the app is offline. */
 const KEEP_AFTER_MS = 2_000, LATE_AFTER_MS = 15_000;
 /** Before anything was loaded: `offline` is without an answer, `unavailable` with one that is of no use. */
