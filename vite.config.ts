@@ -4,7 +4,8 @@ import {defineConfig, loadEnv} from 'vite';
 import {hasBudgets, readWebConfig} from './apps/pwa/web-config.ts';
 import {appVersion} from './services/lib/build-info.ts';
 
-const ICONS = ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+/** Of this app, and `loan.png` of the loan app of the same environment. */
+const ICONS = ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'loan.png'];
 
 /** Builds are always for a named environment, so a DEV build can never pass for PROD. `test` is the DEV look with test sign-in, for the browser tests. */
 export default defineConfig(({mode}) => {

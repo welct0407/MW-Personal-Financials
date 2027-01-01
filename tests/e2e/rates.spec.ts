@@ -537,7 +537,8 @@ for (const language of ['en', 'th'] as const) {
     // What Sam received opens for reading.
     await other(page, async samsPage => {
       await open(samsPage, sam, 'transactions', [alex]);
-      await samsPage.getByRole('main').getByRole('listitem').getByRole('button').first().click();
+      // On the first of a month it is not the only one of its day.
+      await row(samsPage, '21 THB').getByRole('button').click();
       await expect(sheet(samsPage)).toContainText('21 THB');
       await expect(sheet(samsPage)).not.toContainText('20.55');
     });

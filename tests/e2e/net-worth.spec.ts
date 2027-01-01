@@ -70,6 +70,8 @@ test('the card counts the loan profit, says so, and leads to the list of what is
   await expect(value('Empty purse')).toHaveText(new RegExp(`^0 ${code}`));
   await expect(row(page, 'Empty purse')).not.toContainText('No rate');
   await expect(main(page).locator('.row').last()).toHaveText(/^Loan profit not yet settled12,346 THB/);
+  // With the icon of the loan app, which is really there.
+  await expect.poll(() => main(page).locator('.row').last().locator('.logo img').evaluate((image: HTMLImageElement) => [new URL(image.src).pathname, image.naturalWidth])).toEqual(['/icons/loan.png', 144]);
   // 1,001 + 2,001 − 100 + 10,646 + 12,346 = 25,894, so it is explained.
   await expect(main(page)).toContainText('Amounts are rounded, so they may not add up exactly.');
   await page.getByRole('link', {name: 'Back'}).click();
@@ -188,6 +190,7 @@ test('what the loan business owes is a row of its own, in the total, and what is
   // The rows say what is in it.
   await expect(summary).toHaveText(/^Total4,400 THB4,400 Thai bahtAccounts minus debts\.$/);
   await expect(rows).toHaveText([/^Loan profit not yet settled1,000 THB/, /^Owed by the loan business2,500 THB/]);
+  await expect(rows.locator('.logo img[src="/icons/loan.png"]')).toHaveCount(2);
   await expect(heading).toBeVisible();
   // Only that is missing: the profit stays in the total.
   now.own = {status: 'ok', unsettled: 100_000, owed: {status: 'missing'}};

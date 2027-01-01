@@ -3,7 +3,7 @@ const VERSION = '__BUILD_VERSION__';
 const PREFIX = 'mw-financials-shell-';
 const CACHE = PREFIX + VERSION;
 const APP_ASSETS = /*APP_ASSETS*/[];
-const SHELL = ['/', ...APP_ASSETS, '/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
+const SHELL = ['/', ...APP_ASSETS, '/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/loan.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(path => new Request(path, {cache: 'no-store', credentials: 'omit'})))));

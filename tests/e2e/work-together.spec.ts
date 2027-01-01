@@ -34,7 +34,8 @@ async function onlyRates(page: Page, rates: object[], found: object[] = []) {
 
 test('two are ticked, paid with one day and one account, and taken back at once', async ({page, person}) => {
   const name = await three(person);
-  await open(page, person, 'income');
+  // The month of yesterday, when they are paid: on the first of a month that is the last one.
+  await open(page, person, `income/${day(1).slice(0, 7)}`);
   const line = await wire(page);
   await expect(boxes(page)).toHaveCount(3);
   await expect(button(page)).toHaveCount(0);

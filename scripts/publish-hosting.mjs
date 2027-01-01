@@ -55,7 +55,7 @@ export function inspect(env, folder = ENVIRONMENTS[env].folder) {
   const {mode, version, build} = JSON.parse(text('/build-version.json')), manifest = JSON.parse(text('/manifest.webmanifest'));
   if (mode !== env || manifest.name !== appName || !text('/index.html').includes(`data-env="${env}"`)) throw new Error(`This is not a ${title} build`);
   if (!text('/sw.js').includes(build)) throw new Error('The service worker belongs to another build');
-  for (const icon of ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) {
+  for (const icon of ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'loan.png']) {
     if (!files.get(`/icons/${icon}`)?.equals(readFileSync(new URL(`../apps/pwa/pwa/${icons}/${icon}`, import.meta.url)))) throw new Error(`${icon} is not the ${title} icon`);
   }
   const code = [...files].filter(([name]) => name.endsWith('.js')).map(([, content]) => content.toString()).join('\n');

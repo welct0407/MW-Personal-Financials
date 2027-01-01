@@ -19,7 +19,7 @@ test('a prod build carries the prod name only, a dev build the DEV name', async 
   assert.equal(JSON.parse(dev.get('manifest.webmanifest') ?? '').name, 'MW Wallet DEV');
   assert.match(dev.get('index.html') ?? '', /<title>MW Wallet DEV<\/title>/);
   assert.match(dev.get('offline.html') ?? '', /<title>MW Wallet DEV · Offline<\/title>/);
-  assert.notEqual(prod.get('icons/icon-192.png'), dev.get('icons/icon-192.png'));
+  for (const icon of ['icon-192', 'loan']) assert.notEqual(prod.get(`icons/${icon}.png`), dev.get(`icons/${icon}.png`), icon);
   for (const [files, name, env, colour] of [[prod, 'MW Wallet', 'prod', '#0f766e'], [dev, 'Wallet DEV', 'dev', '#4f46e5']] as const) {
     assert.equal(JSON.parse(files.get('manifest.webmanifest') ?? '').theme_color, colour);
     for (const page of ['index.html', 'offline.html']) assert.ok(files.get(page)?.includes(`data-env="${env}"`), page);

@@ -25,13 +25,14 @@ test('money that came in is green, money that went out red, and everything else 
   });
   await open(page, person, 'transactions');
   await begin(page);
-  await page.keyboard.type('20');
+  // More than the refund, so that the day is red on the first of a month, too, when both are on it.
+  await page.keyboard.type('60');
   await tap(sheet(page).getByRole('radio', {name: 'Food'}));
-  await press(page, 'Save 20 THB');
+  await press(page, 'Save 60 THB');
   await done(page);
   const colours = async (names: string[]) => Promise.all(names.map(name => colour(page, name)));
   await expect(row(page, '−123 THB')).toBeVisible();
-  expect(await colours(['−123 THB', '−20 THB', '+45 THB', '+700 THB', '+1,000 THB'])).toEqual([RED, RED, GREEN, GREEN, BLACK]);
+  expect(await colours(['−123 THB', '−60 THB', '+45 THB', '+700 THB', '+1,000 THB'])).toEqual([RED, RED, GREEN, GREEN, BLACK]);
   // In an account and behind the figure of a category they look the same.
   await page.goto('/#accounts');
   await row(page, 'Bank').getByRole('link').click();
@@ -51,7 +52,7 @@ test('money that came in is green, money that went out red, and everything else 
   expect(await colours(['−123 THB'])).toEqual([BLACK]);
   // Both colours can be read on the ground they stand on, in the light, the dark and with more contrast.
   await page.getByLabel('Show').selectOption('All Accounts');
-  await expect(row(page, '−20 THB')).toBeVisible();
+  await expect(row(page, '−60 THB')).toBeVisible();
   for (const colorScheme of ['light', 'dark'] as const) for (const contrastWanted of ['no-preference', 'more'] as const) {
     await page.emulateMedia({colorScheme, contrast: contrastWanted});
     for (const kind of ['in', 'out']) for (const [where, ground] of [['.rows', '.rows'], ['.day-line', `.money-${kind}`]] as const) expect(await contrast(page.locator(`${where} .money-${kind}`).first(), ground), `${where}, ${kind}, ${colorScheme}, ${contrastWanted}`).toBeGreaterThan(4.5);
