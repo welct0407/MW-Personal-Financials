@@ -26,6 +26,6 @@ export function withRecord(data: Data, record: Changed): Data {
 /** Takes in everything that was loaded. Balances have no version: the ones that were loaded last count. */
 export function withLoaded(known: Data | null, loaded: Data, /** An order has no version. One that was set here since this was asked for is the later one. */ keepOrder: boolean): Data {
   if (!known) return loaded;
-  const counted = (item: Account): Account => {const now = loaded.accounts.find(each => each.accountId === item.accountId); return now ? {...item, balance: now.balance, bahtValue: now.bahtValue, rateOn: now.rateOn, lastUsedAt: now.lastUsedAt, hasOpening: now.hasOpening} : item};
+  const counted = (item: Account): Account => {const now = loaded.accounts.find(each => each.accountId === item.accountId); return now ? {...item, balance: now.balance, bahtValue: now.bahtValue, rateOn: now.rateOn, lastUsedAt: now.lastUsedAt, hasOpening: now.hasOpening, cost: now.cost} : item};
   return {...loaded, order: keepOrder ? known.order : loaded.order, user: newer(known.user, loaded.user), accounts: merge(known.accounts, loaded.accounts, accountId).map(counted), categories: merge(known.categories, loaded.categories, categoryId)};
 }

@@ -7,6 +7,8 @@ import {log} from '../lib/log.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
 import {parseCommand, runCommand} from './commands.ts';
 import {isUuid} from './formats.ts';
+import {readGoldCost} from './gold.ts';
+import {createGoldFinder, type GoldSource, parseNothing} from './gold-price.ts';
 import type {LoanReader} from './loan-profit.ts';
 import {createRateFinder, parseWanted, type RateSource} from './online-rates.ts';
 import {signedInUser, type User} from './people.ts';
@@ -16,16 +18,16 @@ const METHODS = ['GET', 'POST'];
 const HEADERS = ['authorization', 'content-type'];
 /** The longest is an order of 500 categories. */
 const MAX_BODY_BYTES = 32 * 1024;
-/** `rateSource` is where rates come from online, and `readLoan` asks the loan app. Neither has a default, so no test asks a real one by mistake. */
-export type ApiOptions = {origins: readonly string[]; verify: Verify; database: Database; rateSource: RateSource; readLoan: LoanReader};
-type Services = ApiOptions & {findRates: ReturnType<typeof createRateFinder>};
+/** `rateSource` and `goldSource` are where rates and the price of gold come from online, and `readLoan` asks the loan app. None has a default, so no test asks a real one by mistake. */
+export type ApiOptions = {origins: readonly string[]; verify: Verify; database: Database; rateSource: RateSource; goldSource: GoldSource; readLoan: LoanReader};
+type Services = ApiOptions & {findRates: ReturnType<typeof createRateFinder>; findGold: ReturnType<typeof createGoldFinder>};
 
 const READS = new Map<string, Read>(Object.entries({
-  '/api/session': readSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/income': readIncome, '/api/budget': readBudget, '/api/month': readMonth, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants, '/api/other-accounts': readOtherAccounts,
+  '/api/session': readSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/income': readIncome, '/api/budget': readBudget, '/api/month': readMonth, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants, '/api/gold-cost': readGoldCost, '/api/other-accounts': readOtherAccounts,
 }));
 /** What a super user may open for another person, with ?as=<their id>. */
 const VIEWS = new Map<string, Read>(Object.entries({
-  '/api/session': readViewedSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/income': readIncome, '/api/budget': readBudget, '/api/month': readMonth, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants,
+  '/api/session': readViewedSession, '/api/accounts': readAccounts, '/api/categories': readCategories, '/api/transactions': readTransactions, '/api/income': readIncome, '/api/budget': readBudget, '/api/month': readMonth, '/api/rates': readRates, '/api/rate-hint': readRateHint, '/api/merchants': readMerchants, '/api/gold-cost': readGoldCost,
 }));
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
@@ -45,7 +47,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 }
 
 /** Every /api route needs a signed-in person on the allowed list, before anything else about the request is looked at. */
-async function answer(req: IncomingMessage, {verify, database, findRates, readLoan}: Services, note: (fields: object) => void): Promise<object | null> {
+async function answer(req: IncomingMessage, {verify, database, findRates, findGold, readLoan}: Services, note: (fields: object) => void): Promise<object | null> {
   // Not new URL(): it throws on a request target such as '//'.
   const [pathname, ...rest] = (req.url ?? '/').split('?');
   if (pathname === '/health' && req.method === 'GET') return {status: 'ok', ...buildInfo()};
@@ -84,6 +86,11 @@ async function answer(req: IncomingMessage, {verify, database, findRates, readLo
     if (query.size) throw invalid('query');
     return findRates(user, parseWanted(await readJson(req)));
   }
+  if (req.method === 'POST' && pathname === '/api/gold-price') {
+    if (query.size) throw invalid('query');
+    parseNothing(await readJson(req));
+    return findGold(user);
+  }
   throw new Refusal(404, 'not_found');
 }
 /** The one other person in the address. Anyone but a super user gets the answer for a person who does not exist. */
@@ -114,7 +121,7 @@ function refusalFor(error: unknown, requestId: string): Refusal {
 }
 
 export function createHandler(options: ApiOptions) {
-  const services = {...options, findRates: createRateFinder(options.database, options.rateSource)};
+  const services = {...options, findRates: createRateFinder(options.database, options.rateSource), findGold: createGoldFinder(options.database, options.goldSource)};
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const requestId = randomUUID(), started = performance.now();
     let code: string | undefined, noted = {};

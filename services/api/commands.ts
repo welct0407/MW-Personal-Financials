@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {type Client, type Database, failureCode} from '../lib/database.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
 import {isCurrency, isDate, isMonth, isRateDay, isUuid} from './formats.ts';
+import {GOLD} from './gold.ts';
 import {ICONS} from './icons.ts';
 import {isLogo} from './logo.ts';
 import {USER_COLUMNS, type User} from './people.ts';
@@ -93,7 +94,7 @@ const bringBack = (table: Table, idField: string, column = 'archived_at'): Opera
 });
 /** Empty for none. A website that knows of no logos does not send it, and then the logo stays as it is. */
 const logo = optional(must(value => value === '' || isLogo(value)));
-const accountDetails = {name: text(60), accountType: oneOf('cash', 'bank', 'card', 'loan', 'other'), logo};
+const accountDetails = {name: text(60), accountType: oneOf('cash', 'bank', 'card', 'loan', 'other', 'gold'), logo};
 const categoryName = orNull(text(40));
 /** Empty for none. A screen that knows of no icons does not send it, and then the icon stays as it is. */
 const icon = optional(oneOf('', ...ICONS));
@@ -106,7 +107,7 @@ const budgetAmount = orNull(wholeBaht);
 const rateDay = must(isRateDay);
 const needsName = ({nameEn, nameTh}: Values) => {if ((nameEn ?? null) === null && (nameTh ?? null) === null) throw invalid('nameEn')};
 
-/* ---------- Transactions. The database checks that the amounts, accounts and category agree; see V2. ---------- */
+/* ---------- Transactions. The database checks that the amounts, accounts and category agree, and the rules for gold; see V2 and V9. ---------- */
 
 const spendingFields = ['categoryId', 'originalCurrency', 'originalAmount', 'accountAmount', 'bahtAmount', 'isEstimate'];
 const FIELDS_BY_KIND: Record<string, string[]> = {
@@ -117,7 +118,7 @@ const FIELDS_BY_KIND: Record<string, string[]> = {
 const transactionDetails = {
   occurredOn: day, accountId: uuid, note,
   categoryId: optional(uuid), originalCurrency: optional(currency), originalAmount: optional(integer(1)), accountAmount: optional(integer(-MAX_AMOUNT)), bahtAmount: optional(integer(0)),
-  isEstimate: optional(flag), toAccountId: optional(uuid), toAmount: optional(integer(1)), merchant,
+  isEstimate: optional(flag), toAccountId: optional(uuid), toAmount: optional(integer(1)), merchant, /** What one baht of gold cost, where it is bought or sold. */ goldPrice: optional(integer(1)),
 };
 type Entry = {accountId: string; amount: number};
 /** An account that a transfer goes to, and whose it is. */
@@ -125,8 +126,10 @@ type Target = {ownerUserId: string; open: boolean};
 
 /** The kind decides which fields must be there; any other field is refused. Only an opening and a correction carry a sign. */
 function checkFields(kind: string, data: Values, wanted = FIELDS_BY_KIND[kind]): void {
-  const wrong = [...spendingFields, 'toAccountId', 'toAmount', 'targetBalance'].find(field => (data[field] !== undefined) !== wanted.includes(field));
+  // An opening can say what was paid for it: that of a gold account does.
+  const wrong = [...spendingFields, 'toAccountId', 'toAmount', 'targetBalance'].find(field => (data[field] !== undefined) !== wanted.includes(field) && !(kind === 'opening' && field === 'bahtAmount'));
   if (wrong) throw invalid(wrong);
+  if (data.goldPrice !== undefined && kind !== 'transfer') throw invalid('goldPrice');
   if (data.merchant !== undefined && !wanted.includes('categoryId')) throw invalid('merchant');
   if (data.accountAmount === 0 || (Number(data.accountAmount) < 0 && kind !== 'opening' && kind !== 'adjustment')) throw invalid('accountAmount');
   if (data.toAccountId === data.accountId) throw invalid('toAccountId');
@@ -149,7 +152,7 @@ async function holdAccounts(client: Client, entries: Entry[]): Promise<void> {
 }
 /** Whose account a transfer goes to, from the account itself. A closed one of another person is not offered, so it is refused like one that does not exist. */
 async function findTarget(client: Client, user: User, toAccountId: unknown): Promise<Target | undefined> {
-  const {rows: [target]} = await client.query('SELECT owner_user_id AS "ownerUserId", archived_at IS NULL AND active AS open FROM app.accounts JOIN app.users ON user_id = owner_user_id WHERE account_id = $1', [toAccountId]);
+  const {rows: [target]} = await client.query('SELECT owner_user_id AS "ownerUserId", archived_at IS NULL AND active AND currency <> $2 AS open FROM app.accounts JOIN app.users ON user_id = owner_user_id WHERE account_id = $1', [toAccountId, GOLD]);
   return target && (target.open || target.ownerUserId === user.userId) ? target : undefined;
 }
 /** Only the person who entered a transaction changes it. Whoever received the transfer can see it, and is told no more than that it is not theirs. */
@@ -166,8 +169,8 @@ async function createTransaction({client, user, by, data}: Change): Promise<Valu
   const target = kind === 'transfer' ? await findTarget(client, user, data.toAccountId) : undefined;
   if (kind === 'transfer' && !target) throw invalid('toAccountId');
   const receiver = target?.ownerUserId ?? user.userId;
-  await client.query('INSERT INTO app.transactions (transaction_id, kind, owner_user_id, created_by, updated_by, counterparty_user_id, occurred_on, category_id, original_currency, original_amount, baht_amount, is_estimate, note, merchant) VALUES ($1, $2, $3, $13, $13, nullif($4::uuid, $3::uuid), $5, $6, $7, $8, $9, $10, $11, $12)',
-    [data.transactionId, kind, user.userId, receiver, ...parentValues(data), data.merchant, by]);
+  await client.query('INSERT INTO app.transactions (transaction_id, kind, owner_user_id, created_by, updated_by, counterparty_user_id, occurred_on, category_id, original_currency, original_amount, baht_amount, is_estimate, note, merchant, gold_price) VALUES ($1, $2, $3, $13, $13, nullif($4::uuid, $3::uuid), $5, $6, $7, $8, $9, $10, $11, $12, $14)',
+    [data.transactionId, kind, user.userId, receiver, ...parentValues(data), data.merchant, by, data.goldPrice]);
   const lines = linesOf(kind, data);
   await holdAccounts(client, lines);
   if (correcting) {
@@ -200,7 +203,7 @@ async function updateTransaction(change: Change): Promise<Values> {
     && (await findTarget(client, user, data.toAccountId))?.ownerUserId !== (current.counterpartyUserId ?? user.userId)) throw invalid('toAccountId');
   await holdAccounts(client, [...lines, ...before]);
   // A screen that knows of no merchants does not send it, and then it stays.
-  await update(change, TRANSACTIONS, data.transactionId, 'updated_by = $3, occurred_on = $4, category_id = $5, original_currency = $6, original_amount = $7, baht_amount = $8, is_estimate = $9, note = $10, merchant = $11', [change.by, ...parentValues(data), data.merchant === undefined ? current.merchant : data.merchant]);
+  await update(change, TRANSACTIONS, data.transactionId, 'updated_by = $3, occurred_on = $4, category_id = $5, original_currency = $6, original_amount = $7, baht_amount = $8, is_estimate = $9, note = $10, merchant = $11, gold_price = $12', [change.by, ...parentValues(data), data.merchant === undefined ? current.merchant : data.merchant, data.goldPrice]);
   for (const [index, line] of lines.entries()) await client.query('UPDATE app.entries SET account_id = $3, amount = $4 WHERE transaction_id = $1 AND line_no = $2 AND (account_id, amount) IS DISTINCT FROM ($3::uuid, $4::bigint)', [data.transactionId, index + 1, line.accountId, line.amount]);
   return await find(client, TRANSACTIONS, data.transactionId) as Values;
 }
@@ -381,7 +384,7 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
     run: async change => {
       const {client, data: {defaultCurrency, language, defaultAccountId}} = change;
       if (defaultCurrency === undefined && language === undefined && defaultAccountId === undefined) throw invalid('data');
-      if (defaultAccountId && !(await client.query('SELECT 1 FROM app.accounts WHERE account_id = $1 AND owner_user_id = app.writer() AND archived_at IS NULL', [defaultAccountId])).rowCount) throw invalid('defaultAccountId');
+      if (defaultAccountId && !(await client.query('SELECT 1 FROM app.accounts WHERE account_id = $1 AND owner_user_id = app.writer() AND archived_at IS NULL AND currency <> $2', [defaultAccountId, GOLD])).rowCount) throw invalid('defaultAccountId');
       return update(change, change.by === change.user.userId ? USERS : {...USERS, columns: VIEWED_COLUMNS}, change.user.userId, 'default_currency = coalesce($3, default_currency), language = coalesce($4, language), default_account_id = CASE WHEN $5 THEN $6::uuid ELSE default_account_id END',
         [defaultCurrency, language, defaultAccountId !== undefined, defaultAccountId]);
     },
@@ -451,7 +454,7 @@ const OPERATIONS = new Map<string, Operation>(Object.entries<Operation>({
       // Nobody sees a removed rate, so its correction must not look saved.
       const current = await holdRate(change);
       if (current.removedAt) throw new Refusal(409, 'rate_removed', {current});
-      return update(change, RATES, change.data.rateId, 'currency_amount = $3, baht_amount = $4, source = NULL, updated_by = $5', [change.data.currencyAmount, change.data.bahtAmount, change.by]);
+      return update(change, RATES, change.data.rateId, 'currency_amount = $3, baht_amount = $4, selling_amount = NULL, source = NULL, updated_by = $5', [change.data.currencyAmount, change.data.bahtAmount, change.by]);
     },
   },
   'rate.remove': {
@@ -490,6 +493,8 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   accounts_pkey: () => invalid('accountId'),
   categories_pkey: () => invalid('categoryId'),
   accounts_currency_fkey: () => invalid('currency'),
+  // Gold is held in an account for gold, and nothing else is.
+  accounts_gold_check: () => invalid('accountType'),
   categories_icon_check: () => invalid('icon'),
   categories_work_check: () => invalid('work'),
   budgets_month_key: () => new Refusal(409, 'budget_exists', {field: 'month'}),
@@ -501,7 +506,9 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   fx_rates_pkey: () => invalid('rateId'),
   fx_rates_currency_check: () => invalid('currency'),
   fx_rates_currency_fkey: () => invalid('currency'),
+  fx_rates_gold_check: () => invalid('currencyAmount'),
   users_default_currency_fkey: () => invalid('defaultCurrency'),
+  users_gold_check: () => invalid('defaultCurrency'),
   users_default_account_fkey: () => invalid('defaultAccountId'),
   category_orders_size_check: () => invalid('categoryIds'),
   transactions_pkey: () => invalid('transactionId'),
@@ -511,7 +518,11 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   transactions_merchant_check: () => invalid('merchant'),
   transactions_category_fkey: () => new Refusal(404, 'not_found', {field: 'categoryId'}),
   transactions_original_currency_fkey: () => invalid('originalCurrency'),
-  // These are checked when the change is saved, by check_transaction in V2.
+  transactions_gold_currency: () => invalid('originalCurrency'),
+  // These are checked when the change is saved, by check_transaction in V9.
+  transactions_gold: () => invalid('accountId'),
+  transactions_gold_price: () => invalid('goldPrice'),
+  transactions_gold_weight: () => new Refusal(409, 'not_enough_gold'),
   transactions_one_opening: () => new Refusal(409, 'opening_exists'),
   transactions_date: () => invalid('occurredOn'),
   transactions_entries: () => invalid('toAmount'),
@@ -522,6 +533,8 @@ const CONSTRAINTS = new Map<string, () => Refusal>(Object.entries({
   work_entries_category_fkey: () => new Refusal(404, 'not_found', {field: 'categoryId'}),
   work_entries_account_fkey: () => new Refusal(404, 'not_found', {field: 'accountId'}),
   work_entries_currency_fkey: () => invalid('originalCurrency'),
+  work_entries_gold_currency: () => invalid('originalCurrency'),
+  work_entries_gold: () => invalid('accountId'),
   // A safety net: work and its payment always say the same. See check_work in V7.
   work_entries_agree: () => invalid('data'),
   work_entries_deleted_paid: () => invalid('data'),

@@ -6,14 +6,14 @@ export type Person = {userId: string; displayName: string; canView: boolean};
 /** Someone who may look at what the signed-in person entered. */
 export type Viewer = {displayName: string};
 export type Currency = {code: string; exponent: number; nameEn: string; nameTh: string};
-export const ACCOUNT_TYPES = ['cash', 'bank', 'card', 'loan', 'other'] as const;
+export const ACCOUNT_TYPES = ['cash', 'bank', 'gold', 'card', 'loan', 'other'] as const;
 /**
  * One's own account. The balance, its value in baht and the use come with the list only, not with the answer to a change.
  * The value goes by the latest rate, which is of the day in rateOn; it is null without one.
  */
 export type Account = {accountId: string; name: string; accountType: (typeof ACCOUNT_TYPES)[number]; ownerUserId: string; currency: string; archivedAt: string | null; version: number;
   /** The address of a small square image, or empty. Not there in a copy from before 1.0.1. */ logo?: string | null;
-  balance?: number; bahtValue?: number | null; rateOn?: string | null; lastUsedAt?: string | null; hasOpening?: boolean};
+  balance?: number; bahtValue?: number | null; rateOn?: string | null; lastUsedAt?: string | null; hasOpening?: boolean; /** Of gold only: what was paid for what is left. */ cost?: number};
 /**
  * What all the accounts come to in baht; null when that is too large to be exact. `rateOn` is the oldest day of a rate that
  * counts, and `withoutRate` are the accounts that hold something of unknown value, which are left out.
@@ -35,7 +35,7 @@ export type Entry = {lineNo: number; accountId: string; amount: number; accountN
  * Amounts are whole numbers in the currency's smallest unit. The owner entered it; the counterparty is the other person a
  * transfer went to, who gets it without the sender's own line.
  */
-export type Transaction = {transactionId: string; kind: TransactionKind; ownerUserId: string; counterpartyUserId: string | null; occurredOn: string; categoryId: string | null; originalCurrency: string | null; originalAmount: number | null; bahtAmount: number | null;
+export type Transaction = {transactionId: string; kind: TransactionKind; ownerUserId: string; counterpartyUserId: string | null; occurredOn: string; categoryId: string | null; originalCurrency: string | null; originalAmount: number | null; bahtAmount: number | null; /** For one baht of gold, where that was bought or sold. */ goldPrice?: number | null; /** Of a sale of gold, above what it had cost. Only in a list. */ profit?: number;
   /** An earlier version of the app marked amounts it had worked out. Nothing says so any more, and new entries are never marked. */ isEstimate: boolean; merchant: string | null; /** Can have several lines. */ note: string | null; voidedAt: string | null; version: number; createdAt: string; entries: Entry[];
   /** Someone else who entered it, or made its last change. Null when that was its owner, and for the receiver of a transfer. */ enteredBy: string | null; changedBy: string | null;
   /** Of an income that was paid for work: that work, its day, its version and when it was entered. */ workId?: string | null; workedOn?: string | null; workVersion?: number | null; workCreatedAt?: string | null};
@@ -48,8 +48,8 @@ export type Work = {workId: string; ownerUserId: string; categoryId: string; wor
   enteredBy: string | null; changedBy: string | null; transaction: Transaction | null};
 /** All work that is not paid and every income of a month, both by the day of the work, or their own, the newest first. */
 export type IncomeMonth = {month: string; unpaid: Work[]; paid: Transaction[]};
-/** The rate of a day: two amounts of the same value, the second in whole baht. Both people share it. The Bank of Thailand published it or, without a `source`, someone wrote it down. */
-export type Rate = {rateId: string; currency: string; rateOn: string; currencyAmount: number; bahtAmount: number; source: 'bot' | null; removedAt: string | null; version: number};
+/** The rate of a day: two amounts of the same value, the second in whole baht. Both people share it. The Bank of Thailand, or for gold the Gold Traders Association, published it or, without a `source`, someone wrote it down. */
+export type Rate = {rateId: string; currency: string; rateOn: string; currencyAmount: number; bahtAmount: number; /** Of gold: what the shops ask. The other amount is what they pay. */ sellingAmount?: number | null; source: 'bot' | 'gta' | null; removedAt: string | null; version: number};
 /** The last exchange between two currencies, as two amounts. Asked for up to a day, it says whether money really changed hands so. */
 export type RateHint = {fromAmount: number; toAmount: number; occurredOn: string; isReal?: boolean};
 

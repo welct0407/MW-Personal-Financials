@@ -3,6 +3,7 @@ import {type Config, loadConfig} from '../lib/config.ts';
 import {createDatabase} from '../lib/database.ts';
 import {type VerifyIdToken, verifyFirebaseClaims} from '../lib/firebase-claims.ts';
 import {log} from '../lib/log.ts';
+import {type GoldSource, goldTraders} from './gold-price.ts';
 import {createHandler} from './handler.ts';
 import {createLoanReader} from './loan-profit.ts';
 import {bankOfThailand, type RateSource} from './online-rates.ts';
@@ -15,12 +16,13 @@ async function tokenVerifier({authMode, projectId}: Config): Promise<VerifyIdTok
 }
 /** Tests never ask the real one. */
 const rateSource = async ({appEnv}: Config): Promise<RateSource> => appEnv === 'test' ? (await import('../test-support/synthetic-rates.ts')).syntheticRates : bankOfThailand;
+const goldSource = async ({appEnv}: Config): Promise<GoldSource> => appEnv === 'test' ? (await import('../test-support/synthetic-gold.ts')).syntheticGold : goldTraders;
 
 try {
   const config = loadConfig();
   const verify = verifyFirebaseClaims({verifyIdToken: await tokenVerifier(config), projectId: config.projectId});
   const database = createDatabase(config.database);
-  const server = createServer(createHandler({origins: config.origins, verify, database, rateSource: await rateSource(config), readLoan: createLoanReader(config.loanReadOrigin, config.loanCashPerson)}));
+  const server = createServer(createHandler({origins: config.origins, verify, database, rateSource: await rateSource(config), goldSource: await goldSource(config), readLoan: createLoanReader(config.loanReadOrigin, config.loanCashPerson)}));
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;
   // In the test environment (where synthetic sign-in is possible) only this machine can connect.

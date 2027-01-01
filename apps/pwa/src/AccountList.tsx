@@ -3,6 +3,7 @@ import {BAHT} from './amount.ts';
 import {AccountLogo} from './AccountLogo.tsx';
 import {ACCOUNT_TYPES, type Account} from './api.ts';
 import {Group} from './fields.tsx';
+import {isGold} from './gold.ts';
 import {Icon} from './Icon.tsx';
 import {type Label, useLanguage} from './language.tsx';
 import {dayText, Spoken, useLedger} from './money.tsx';
@@ -14,7 +15,7 @@ import {useSay, useSayParts} from './wording.ts';
 /* Accounts with their balances, for one's own and for the view of another person. Nothing here changes anything. */
 
 export const TYPES: Record<Account['accountType'], Label> = {
-  cash: ['Cash', 'เงินสด'], bank: ['Bank', 'ธนาคาร'], card: ['Card', 'บัตร'], loan: ['Loan', 'เงินกู้'], other: ['Other', 'อื่น ๆ'],
+  cash: ['Cash', 'เงินสด'], bank: ['Bank', 'ธนาคาร'], gold: ['Gold', 'ทองคำ'], card: ['Card', 'บัตร'], loan: ['Loan', 'เงินกู้'], other: ['Other', 'อื่น ๆ'],
 };
 
 /** Rows by type of account, then by name. */
@@ -24,10 +25,10 @@ export function ByType<T extends Pick<Account, 'accountId' | 'name' | 'accountTy
   return ACCOUNT_TYPES.map(type => ({type, items: sorted.filter(account => account.accountType === type)})).filter(({items}) => items.length)
     .map(({type, items}) => <Group key={type} title={t(...TYPES[type])} list>{items.map(account => <li key={account.accountId}>{row(account)}</li>)}</Group>);
 }
-/** The balance at the end of a row. */
+/** The balance at the end of a row. Gold also says what it is worth. */
 export function Balance({account}: {account: Account}) {
-  const {text, spoken, word} = useLedger().balance(account);
-  return <span className="row-value"><Spoken text={text} spoken={spoken}/>{word && <small>{word}</small>}</span>;
+  const {balance, baht} = useLedger(), {text, spoken, word} = balance(account), worth = isGold(account) && typeof account.bahtValue === 'number' ? baht(account.bahtValue) : null;
+  return <span className="row-value"><Spoken text={text} spoken={spoken}/>{word && <small>{word}</small>}{worth && <small><Spoken text={worth.text} spoken={worth.spoken}/></small>}</span>;
 }
 /** Each account opens its own screen, under this address. */
 export function AccountLinks({accounts, address, marked}: {accounts: Account[]; address: string; /** The default account, where there is a choice. */ marked?: string | null}) {

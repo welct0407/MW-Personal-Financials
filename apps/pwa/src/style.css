@@ -701,3 +701,9 @@ a.summary:active { background: var(--fill-pressed) }
 /* Windows High Contrast removes shadows and backgrounds, so controls and bars get a system border. */
 @media (forced-colors: active) { .primary-button, .secondary-button, .round-button, .google-button, .sheet-cancel, .switch, .segments, dialog, .leaving, nav { border: 1px solid ButtonText; } }
 @media (min-width: 1051px) and (forced-colors: active) { nav a[aria-current] { forced-color-adjust: none; background: SelectedItem; color: SelectedItemText; } }
+/* What the gold in an account cost, and its price. */
+.gold-fact>.row-value { color: var(--label) }
+/* To buy and to sell, side by side and as wide as the cards. */
+.two-buttons { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: 12px; margin: 0 0 24px }
+.two-buttons>.secondary-button { min-height: 50px; border-radius: 25px; background-color: var(--bg-cell); box-shadow: none }
+.two-buttons>.secondary-button:active { background-color: var(--glass-fill-pressed) }

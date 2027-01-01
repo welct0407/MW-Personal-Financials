@@ -17,7 +17,7 @@ const verify = verifyFirebaseClaims({projectId: 'test-project', verifyIdToken: a
 }});
 // Nothing listens on port 1, so these tests also show that no database is needed to refuse someone.
 const database = createDatabase({host: '127.0.0.1', port: 1, database: 'none', user: 'none', password: undefined});
-const server = createServer(createHandler({origins: [web], verify, database, rateSource: async () => [], readLoan: createLoanReader(null)}));
+const server = createServer(createHandler({origins: [web], verify, database, rateSource: async () => [], goldSource: async () => null, readLoan: createLoanReader(null)}));
 let base = '';
 before(async () => {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

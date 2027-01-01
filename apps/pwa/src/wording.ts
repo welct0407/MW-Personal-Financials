@@ -355,6 +355,25 @@ export const words = {
 
   // History of a record. {name} is the one who did it, and never the record's owner.
   addedBy: ['Added by {name}', 'เพิ่มโดย {name}'], changedBy: ['Changed by {name}', 'แก้ไขโดย {name}'], deletedBy: ['Deleted by {name}', 'ลบโดย {name}'],
+
+  // ---------- Gold ----------
+  // It is weighed in baht, so a weight is always {weight} "3 baht gold" and money is always THB. No line may break inside a weight.
+  gold: ['Gold', 'ทองคำ'], goldWeight: ['{weight}\u00a0baht\u00a0gold', '{weight}\u00a0บาท\u2060ทอง'], goldSpoken: ['{weight} baht of gold', 'ทองคำ {weight} บาท'], goldUnit: ['baht\u00a0gold', 'บาท\u2060ทอง'],
+  worthToday: ['Worth Today', 'มูลค่าวันนี้'], worthThen: ['Worth', 'มูลค่า'], buy: ['Buy', 'ซื้อ'], sell: ['Sell', 'ขาย'],
+  averageCost: ['Average Cost', 'ต้นทุนเฉลี่ย'], goldPriceToday: ['Gold Price Today', 'ราคารับซื้อวันนี้'], goldPriceLast: ['Gold Price', 'ราคารับซื้อ'], goldPer: ['For 1\u00a0baht\u00a0gold, 96.5% bar', 'ทองคำแท่ง 96.5% น้ำหนัก 1\u00a0บาท'],
+  // Rows: in the gold account {weight} is only the number
+  bought: ['Bought {weight}', 'ซื้อ {weight}'], sold: ['Sold {weight}', 'ขาย {weight}'], each: ['{amount} each', 'บาทละ {amount}'],
+  cost: ['Cost', 'ต้นทุน'], profit: ['Profit', 'กำไร'], loss: ['Loss', 'ขาดทุน'], profitOf: ['Profit, {amount}', 'กำไร {amount}'], lossOf: ['Loss, {amount}', 'ขาดทุน {amount}'], // the last two only spoken
+  // The sheets to buy and to sell
+  buyGold: ['Buy Gold', 'ซื้อทอง'], sellGold: ['Sell Gold', 'ขายทอง'], editBuy: ['Edit Purchase', 'แก้ไขการซื้อ'], editSell: ['Edit Sale', 'แก้ไขการขาย'],
+  weight: ['Weight', 'น้ำหนัก'], pricePerBaht: ['Price per Baht Gold', 'ราคาต่อบาททอง'], totalPaid: ['Total Paid', 'จ่ายทั้งหมด'], totalReceived: ['Total Received', 'ได้รับเงินทั้งหมด'], payFrom: ['Pay From', 'จ่ายจาก'],
+  priceToday: ['Today’s price. Change it to what you paid.', 'ราคาวันนี้ แก้เป็นราคาที่จ่ายจริงได้'], priceOfDay: ['Price of {date}', 'ราคาวันที่ {date}'],
+  notEnoughGold: ['Not enough gold on that day.', 'ทองไม่พอในวันนั้น'], noBahtAccount: ['Add a THB account first.', 'เพิ่มบัญชี THB ก่อน'],
+  askBuy: ['Delete this purchase?', 'ลบการซื้อนี้ใช่ไหม'], askSell: ['Delete this sale?', 'ลบการขายนี้ใช่ไหม'],
+  goldOwned: ['Gold You Already Own', 'ทองที่มีอยู่แล้ว'],
+  // The price, among the rates
+  noPrice: ['No price. Not included.', 'ไม่มีราคา ไม่ได้รวม'], addPrice: ['Add Gold Price', 'เพิ่มราคาทอง'], editPrice: ['Edit Gold Price', 'แก้ไขราคาทอง'], deletePrice: ['Delete Price', 'ลบราคา'], priceWhole: ['Whole baht only.', 'ใส่เป็นบาทเต็มเท่านั้น'],
+  priceDeleted: ['Price deleted', 'ลบราคาแล้ว'], priceRestored: ['Price restored', 'กู้คืนราคาแล้ว'], goldTraders: ['Gold Traders Association', 'สมาคมค้าทองคำ'],
 } satisfies Record<string, Label>;
 
 export type Word = keyof typeof words;

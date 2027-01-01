@@ -5,6 +5,7 @@ import {startAccount} from './choices.ts';
 import {Sheet} from './dialogs.tsx';
 import {DayField, dayFits, Group, SelectField, Trouble} from './fields.tsx';
 import {useFinding} from './finding.ts';
+import {forMoney} from './gold.ts';
 import {Icon} from './Icon.tsx';
 import {type AllTicks, MOST, paidTogether, paymentFor, ratesFor, type Sum, unpaidSum} from './income.ts';
 import {useLanguage} from './language.tsx';
@@ -62,7 +63,7 @@ export function uncover(row: Element | null) {
 }
 
 /** The accounts that money can come into, the one used last first, and the one to start with: without a default, the one that all are for. */
-const openOf = (accounts: readonly Account[]) => accounts.filter(item => !item.archivedAt).sort((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '') || a.name.localeCompare(b.name));
+const openOf = (accounts: readonly Account[]) => forMoney(accounts).filter(item => !item.archivedAt).sort((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '') || a.name.localeCompare(b.name));
 function firstOf(works: readonly Work[], open: readonly Account[], defaultAccountId: string | null): string {
   const [one, ...more] = new Set(works.map(item => item.accountId));
   return startAccount(open, defaultAccountId ?? undefined, more.length ? null : one);

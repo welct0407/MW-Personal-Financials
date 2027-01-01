@@ -1,9 +1,10 @@
 import {useEffect, useRef, useState} from 'react';
 import {actingAs, type Call, type Post} from './acting.ts';
-import {type Person, Problem, type RateHint, type User} from './api.ts';
+import {type Person, Problem, type Rate, type RateHint, type User} from './api.ts';
 import {useBook} from './book.ts';
 import type {Data} from './data.ts';
 import {returnFocus, useCovered} from './dialogs.tsx';
+import {forMoney, isBehind, isGold} from './gold.ts';
 import {useHold} from './holds.ts';
 import {useLanguage} from './language.tsx';
 import type {Message} from './Messages.tsx';
@@ -64,12 +65,12 @@ function useOtherSession({own, call, person, control, exit, speakIn, ended}: Oth
     if (!open.current) return 'failed';
     const turn = ++latest.current, since = book.orders();
     try {
-      const [{user, currencies}, {accounts, netWorth}, {categories, order}] = await Promise.all([
-        read<{user: Omit<User, 'email' | 'language' | 'isSuper'>; currencies: Data['currencies']}>('/api/session'), read<Pick<Data, 'accounts' | 'netWorth'>>('/api/accounts'), read<Pick<Data, 'categories' | 'order'>>('/api/categories')]);
+      const [{user, currencies}, {accounts: money, gold = [], netWorth}, {categories, order}] = await Promise.all([
+        read<{user: Omit<User, 'email' | 'language' | 'isSuper'>; currencies: Data['currencies']}>('/api/session'), read<Pick<Data, 'accounts' | 'netWorth'> & {gold?: Data['accounts']}>('/api/accounts'), read<Pick<Data, 'categories' | 'order'>>('/api/categories')]);
       if (turn !== latest.current || !open.current) return 'loaded';
       // Whom they can send money to: the signed-in person, and everybody else.
       const people = [{userId: own.user.userId, displayName: own.user.displayName, canView: false}, ...own.people.filter(item => item.userId !== userId).map(item => ({...item, canView: false}))];
-      book.take({user: {...user, email: '', language: own.user.language, isSuper: false}, people, viewers: [], currencies, accounts, netWorth, categories, order}, since);
+      book.take({user: {...user, email: '', language: own.user.language, isSuper: false}, people, viewers: [], currencies, accounts: [...money, ...gold], netWorth, categories, order}, since);
       setOutdated(false);
       setFailures(0);
       setLoadedAt(new Date());
@@ -120,17 +121,22 @@ function useOtherSession({own, call, person, control, exit, speakIn, ended}: Oth
     return answer && typeof answer.fromAmount === 'number' ? answer as RateHint : null;
   };
   // The rates are everybody's, so one's own session gets them.
-  const {find: ownFind} = own, find: Session['find'] = post && ownFind && (async (currencies, on) => {
-    const found = await ownFind(currencies, on);
-    const fresh = found.filter(({rateId}) => !taken.current.has(rateId));
-    for (const {rateId} of fresh) taken.current.add(rateId);
+  const {find: ownFind, findGold: ownGold} = own, take = async (found: Rate[]) => {
+    const key = ({rateId, version}: Rate) => `${rateId} ${version}`, fresh = found.filter(rate => !taken.current.has(key(rate)));
+    for (const rate of fresh) taken.current.add(key(rate));
     if (fresh.length) await takeRates.current(fresh);
+    return found;
+  };
+  const find: Session['find'] = post && ownFind && (async (currencies, on) => take(await ownFind(currencies, on)));
+  const findGold: Session['findGold'] = post && ownGold && (async () => {
+    const found = await take(await ownGold());
+    if (found.some(rate => isBehind(data.accounts.filter(isGold), rate))) void load();
     return found;
   });
   // Seen from here the signed-in person is someone else, whose accounts are known already.
-  const targets: Session['targets'] = async to => to === own.user.userId ? own.accounts.filter(({archivedAt}) => !archivedAt) : own.targets(to);
+  const targets: Session['targets'] = async to => to === own.user.userId ? forMoney(own.accounts).filter(({archivedAt}) => !archivedAt) : own.targets(to);
   return {other, failures, reload, session: {
-    ...data, other, read, search, hint, targets, send: post && book.sending(post, afterSaving => void load({afterSaving})), rates: {...rates, load: book.loadRates}, find, finding: false, merchants: merchants ?? [], loan, watch: book.watch,
+    ...data, other, read, search, hint, targets, send: post && book.sending(post, afterSaving => void load({afterSaving})), rates: {...rates, load: book.loadRates}, find, findGold, finding: false, merchants: merchants ?? [], loan, watch: book.watch,
     refresh: own.refresh, outdated, offline: own.offline, copied: null, updating: false, stored: false, loadedAt, waiting: NOTHING_WAITS, signOut: own.signOut,
   }};
 }

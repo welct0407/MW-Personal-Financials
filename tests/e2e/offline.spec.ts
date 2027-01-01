@@ -20,9 +20,11 @@ async function start(page: Page, person: Person, screen = 'transactions') {
   await expect.poll(async () => (await kept(page)).form?.accounts.some(({name}) => name === 'Bank')).toBe(true);
   return line;
 }
-/** The app in another tab of the same browser, or after everything was closed. */
-async function again(page: Page, mode: Wire['mode'] = 'up', screen = 'transactions'): Promise<[Page, Wire]> {
+/** The app in another tab of the same browser, or after everything was closed: then with whoever was signed in, because Safari
+    writes the sign-in of the tests to the disk a moment late, and a page that is closed at once takes it along. */
+async function again(page: Page, mode: Wire['mode'] = 'up', screen = 'transactions', signedIn?: Person): Promise<[Page, Wire]> {
   const opened = await page.context().newPage();
+  if (signedIn) await opened.addInitScript(email => localStorage.setItem('test-sign-in', email), signedIn.email);
   await leaveOut(opened);
   const line = await wire(opened, mode);
   await opened.goto(`/#${screen}`);
@@ -214,7 +216,7 @@ for (const [what, kinds] of Object.entries(ONE)) test(`${what}: the app is close
   await spend(page, '120', 'Closed');
   await done(page);
   await page.close();
-  const [opened, next] = await again(page);
+  const [opened, next] = await again(page, 'up', 'transactions', person);
   await expect(status(opened, '1 entry sent')).toBeVisible();
   // For a moment it can stand under what waits and in the list.
   await expect(row(opened, '120 THB')).toHaveCount(1);
@@ -236,7 +238,7 @@ for (const [what, kinds] of Object.entries(ONE)) for (const arrived of [true, fa
   await page.close();
   expect(await stored(person)).toHaveLength(arrived ? 1 : 0);
   // Without a connection nobody can know yet, so it is locked.
-  const [opened, next] = await again(page, 'down');
+  const [opened, next] = await again(page, 'down', 'transactions', person);
   await expect(waits(opened, '120 THB')).toContainText('Checking if this was sent. It cannot be changed yet.');
   await expect(waits(opened, '120 THB').getByRole('button')).toHaveCount(0);
   await next.back();

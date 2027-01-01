@@ -7,6 +7,7 @@ import type {Data} from './data.ts';
 import {device} from './device.ts';
 import {useHold} from './holds.ts';
 import type {Language, Translate} from './language.tsx';
+import {isBehind} from './gold.ts';
 import type {Identity} from './sign-in.ts';
 import {copyOf, type FormRecord, hintFrom, keepCopy, keepForm, keepPair, type Opening, type Pair, type Run, sendWaiting, withPair} from './waiting.ts';
 import {dropForm, useWaitingList, type WaitingList} from './waiting-list.ts';
@@ -36,6 +37,8 @@ export type Session = Data & {
    * among `rates`, too. While the app is open each is asked for once, except after a failure. Null where that cannot be done.
    */
   find: ((currencies: string[], on: string) => Promise<Rate[]>) | null;
+  /** Gets the latest price of gold, which is then among `rates`. Without one it ends all the same. Null where that cannot be done. */
+  findGold: (() => Promise<Rate[]>) | null;
   /** The app has just been opened, and the rates of today for the person's accounts are on their way. */
   finding: boolean;
   /** What the person has from loans. It comes apart from everything else, after it. */
@@ -95,7 +98,7 @@ export function useFor(): (message: ReactNode) => ReactNode {
   return message => other?.control ? sayParts('doneFor', {name: other.person.displayName, message}) : message;
 }
 
-const REFRESH_AFTER_MS = 60_000, TRY_AGAIN_MS = 30_000, SEND_LOCK = 'mw-wallet-send';
+const REFRESH_AFTER_MS = 60_000, TRY_AGAIN_MS = 30_000, /** One lost answer at the opening is made up for soon. */ FIRST_AGAIN_MS = [2_000, 5_000], /** The price of gold changes during the day. */ GOLD_AFTER_MS = 600_000, SEND_LOCK = 'mw-wallet-send';
 /** How long everything rests before a copy of it is kept, and how long new figures are on their way before the app is offline. */
 const KEEP_AFTER_MS = 2_000, LATE_AFTER_MS = 15_000;
 /** Before anything was loaded: `offline` is without an answer, `unavailable` with one that is of no use. */
@@ -123,6 +126,8 @@ export function useSessionData({origin, identity, known: confirmed, broken, form
   const [outdated, setOutdated] = useState(false), [offline, setOffline] = useState(() => !navigator.onLine), [answeredAt, setAnsweredAt] = useState<Date | null>(null);
   // Why the figures that the app opened with are not said to be on their way any more: no network, no answer for long, or a load that failed.
   const [away, setAway] = useState(() => !navigator.onLine), [late, setLate] = useState(false), [missed, setMissed] = useState(false), /** They were not this person's to see. */ [refused, setRefused] = useState(false);
+  /** How often the first load was tried again early, and the next time. */
+  const early = useRef<{tries: number; timer?: ReturnType<typeof setTimeout>}>({tries: 0});
   const loadedAt = useRef(0), open = useRef(true), latest = useRef(0), who = useRef(identity);
   /** What the next load that succeeds has to do as well, whichever that is. */
   const next = useRef({tell: false, now: false});
@@ -142,7 +147,7 @@ export function useSessionData({origin, identity, known: confirmed, broken, form
   const lostTimes = useRef(0);
   const call: Call = (path, body, within) => watched(callApi(origin, who.current, path, body, within)), book = useBook(call, open), {load: loadLoan, ...loan} = useLoan(call, open), {data, rates, merchants, tell, loadRates, takeRates, loadMerchants} = book;
   /** What each currency and day came to. */
-  const found = useRef(new Map<string, Promise<Rate[]>>()), latestTake = useRef(takeRates), lookedOn = useRef(''), [finding, setFinding] = useState(false);
+  const found = useRef(new Map<string, Promise<Rate[]>>()), latestTake = useRef(takeRates), lookedOn = useRef(''), [finding, setFinding] = useState(false), goldAt = useRef(0), goldAsked = useRef<Promise<Rate[]> | null>(null), [findingGold, setFindingGold] = useState(false);
   /**
    * Loads everything again but the rates and the merchants. Balances have no version, so only the answer to the latest
    * question counts. Every load that succeeds, and nothing else, is followed by sending what waits: without one nothing is
@@ -153,6 +158,7 @@ export function useSessionData({origin, identity, known: confirmed, broken, form
     if (!open.current) return 'failed';
     const turn = ++latest.current, since = book.orders(), losses = lostTimes.current;
     loadedAt.current = Date.now();
+    clearTimeout(early.current.timer);
     if (now) next.current.now = true;
     // That nobody could be asked says nothing about the connection.
     if (!confirmed) {
@@ -162,10 +168,11 @@ export function useSessionData({origin, identity, known: confirmed, broken, form
       return 'offline';
     }
     try {
-      const [session, {accounts, netWorth}, {categories, order}] = await Promise.all([
-        call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts' | 'netWorth'>>('/api/accounts'), call<Pick<Data, 'categories' | 'order'>>('/api/categories')]);
+      const [session, {accounts: money, gold = [], netWorth}, {categories, order}] = await Promise.all([
+        call<Pick<Data, 'user' | 'people' | 'viewers' | 'currencies'>>('/api/session'), call<Pick<Data, 'accounts' | 'netWorth'> & {gold?: Account[]}>('/api/accounts'), call<Pick<Data, 'categories' | 'order'>>('/api/categories')]), accounts = [...money, ...gold];
       // A later question has its own answer.
       if (turn !== latest.current || !open.current) return 'loaded';
+      early.current.tries = FIRST_AGAIN_MS.length;
       setOutdated(false);
       // An answer that was still on its way when the connection went does not mean that it is back.
       if (losses === lostTimes.current) setOffline(false);
@@ -173,6 +180,7 @@ export function useSessionData({origin, identity, known: confirmed, broken, form
       book.take({...session, netWorth, accounts, categories, order}, since);
       const today = localDay(), held = accounts.filter(({archivedAt, currency}) => !archivedAt && isOnline(currency));
       if (held.length && lookedOn.current !== today) {lookedOn.current = today; void findToday(held, today)}
+      if (gold.some(({archivedAt}) => !archivedAt) && Date.now() - goldAt.current >= GOLD_AFTER_MS) void lookAtGold(gold);
       const {tell: all, now: atOnce} = next.current;
       next.current = {tell: false, now: false};
       if (all) tell(null);
@@ -184,6 +192,7 @@ export function useSessionData({origin, identity, known: confirmed, broken, form
       const lost = !answered || error.unknown;
       if (lost) {setOffline(true); next.current.tell = true}
       if (afterSaving) setOutdated(true);
+      if (open.current && navigator.onLine && early.current.tries < FIRST_AGAIN_MS.length) early.current.timer = setTimeout(() => {if (trying.current && navigator.onLine && document.visibilityState === 'visible') void latestRefresh.current()}, FIRST_AGAIN_MS[early.current.tries++]);
       setMissed(true);
       // When a refresh fails, what is on the screen stays.
       setState(now => now === 'not_allowed' ? now : answered ? 'unavailable' : 'offline');
@@ -215,6 +224,19 @@ export function useSessionData({origin, identity, known: confirmed, broken, form
       clearTimeout(late);
       setFinding(false);
     }
+  };
+  /** Whoever asks while an answer is on its way gets the same one. That there is none says nothing to the person. */
+  const findGold: NonNullable<Session['findGold']> = () => {
+    goldAt.current = Date.now();
+    goldAsked.current ??= call<{rates: Rate[]}>('/api/gold-price', {}).then(async ({rates: there}) => {await latestTake.current(there); return there}).finally(() => {goldAsked.current = null});
+    return goldAsked.current.catch(() => []);
+  };
+  const lookAtGold = async (gold: Account[]) => {
+    setFindingGold(true);
+    const late = setTimeout(() => setFindingGold(false), FIND_WITHIN_MS), [rate] = await findGold();
+    clearTimeout(late);
+    setFindingGold(false);
+    if (rate && isBehind(gold, rate)) await load();
   };
   /** True when it ended before everything had been tried. */
   const sendAll = async (now: boolean): Promise<boolean> => {
@@ -265,6 +287,7 @@ export function useSessionData({origin, identity, known: confirmed, broken, form
     return () => {
       open.current = false;
       clearInterval(again);
+      clearTimeout(early.current.timer);
       document.removeEventListener('visibilitychange', returned);
       removeEventListener('offline', lost);
       removeEventListener('online', back);
@@ -329,7 +352,7 @@ export function useSessionData({origin, identity, known: confirmed, broken, form
     restore: async entry => {await waiting.restore(entry); soon()},
   };
   const targets = async (userId: string) => (await call<{accounts: OtherAccount[]}>(`/api/other-accounts?${new URLSearchParams({userId})}`)).accounts.filter(({archivedAt}) => !archivedAt);
-  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (!data || !rates.failures) ? kept.rates : null), load: loadRates}, find: offline || !data ? null : find, finding: finding || updating, merchants: written, loan, send, read: path => call(path), search: wanted => call(SEARCH, wanted), refresh: () => void refresh(), outdated, offline: offline || !data, copied: opened, updating, stored, loadedAt: opened?.answeredAt ?? answeredAt, hint, waiting: list, watch: book.watch}};
+  return {state: 'ready', call, session: {...known, other: null, targets, rates: {...rates, list: rates.list ?? (kept && lent.current && (!data || !rates.failures) ? kept.rates : null), load: loadRates}, find: offline || !data ? null : find, findGold: offline || !data ? null : findGold, finding: finding || findingGold || updating, merchants: written, loan, send, read: path => call(path), search: wanted => call(SEARCH, wanted), refresh: () => void refresh(), outdated, offline: offline || !data, copied: opened, updating, stored, loadedAt: opened?.answeredAt ?? answeredAt, hint, waiting: list, watch: book.watch}};
 }
 
 /** For a change that can also wait on the device: how long an answer may take, and what to do without one. `sent` is whether any try left the device. Once it is kept, nothing is asked of the person any more. */
@@ -402,6 +425,7 @@ export function problemText({unknown, code, field, current}: Problem, t: Transla
   if (code === 'not_paid') return t(...words.notMarkedPaid);
   if (code === 'rate_exists') return t(...words.rateTaken);
   if (code === 'name_taken') return t('Choose a name not already in use.', 'ชื่อนี้มีอยู่แล้ว โปรดใช้ชื่ออื่น');
+  if (code === 'not_enough_gold') return t(...words.notEnoughGold);
   if (code === 'opening_exists') return t('This account already has an opening balance.', 'บัญชีนี้มียอดเริ่มต้นแล้ว');
   if (code === 'no_change') return t('The balance is already correct.', 'ยอดตรงอยู่แล้ว');
   if (code === 'invalid_request' && /^name|^(note|merchant)$/.test(field ?? '')) return t('Use only letters, numbers and common symbols.', 'ใช้เฉพาะตัวอักษร ตัวเลข และสัญลักษณ์ทั่วไป');

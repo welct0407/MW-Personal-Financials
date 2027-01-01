@@ -16,11 +16,11 @@ export type RateSource = (currency: string, on: string) => Promise<unknown>;
 type Published = {rateOn: string; rate: string};
 
 const TIMEOUT_MS = 4_000, MOST_BYTES = 16_384;
-/** No header says more than any program would. */
-export const bankOfThailand: RateSource = async (currency, on) => {
-  const response = await fetch(`https://api.frankfurter.dev/v2/providers/bot/rates?${new URLSearchParams({base: currency, date: on, quotes: 'THB'})}`, {signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error'});
+/** What an address answers. No header says more than any program would. */
+export async function readOnline(address: string): Promise<unknown> {
+  const response = await fetch(address, {signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error'});
   if (!response.ok) throw new Unusable(`HTTP ${response.status}`);
-  // One row is about a hundred bytes. Whatever is longer is not read to its end.
+  // A row of a rate is about a hundred bytes. Whatever is longer is not read to its end.
   const parts: Uint8Array[] = [];
   let bytes = 0;
   for await (const part of response.body ?? []) {
@@ -29,14 +29,17 @@ export const bankOfThailand: RateSource = async (currency, on) => {
     parts.push(part);
   }
   return JSON.parse(Buffer.concat(parts).toString());
-};
-class Unusable extends Error {
+}
+export const bankOfThailand: RateSource = (currency, on) => readOnline(`https://api.frankfurter.dev/v2/providers/bot/rates?${new URLSearchParams({base: currency, date: on, quotes: 'THB'})}`);
+export class Unusable extends Error {
   readonly kind: string;
   constructor(kind: string) {
     super(kind);
     this.kind = kind;
   }
 }
+/** Why there was no answer, for the log: never what was in it. */
+export const kindOf = (error: unknown): string => error instanceof Unusable ? error.kind : error instanceof Error ? error.name : 'unknown';
 
 const DAY_MS = 86_400_000, daysBefore = (day: string, days: number) => new Date(Date.parse(day) - days * DAY_MS).toISOString().slice(0, 10);
 /** The bank closes for some days at most. Anything older is not the rate of the day that was asked for. */
@@ -97,7 +100,7 @@ export function createRateFinder(database: Database, source: RateSource) {
       for (const oldest of known.keys()) if (known.size > REMEMBERED) known.delete(oldest); else break;
       return found;
     } catch (error) {
-      log('WARNING', 'online_rate_failed', {reason: error instanceof Unusable ? error.kind : error instanceof Error ? error.name : 'unknown'});
+      log('WARNING', 'online_rate_failed', {reason: kindOf(error)});
       return null;
     }
   }

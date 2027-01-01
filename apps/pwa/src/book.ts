@@ -18,7 +18,7 @@ export function useBook(read: <T>(path: string) => Promise<T>, open: RefObject<b
     if (!open.current) return;
     const turn = ++latestRates.current;
     try {
-      const {rates: list} = await read<{rates: Rate[]}>('/api/rates');
+      const {rates: money, gold = []} = await read<{rates: Rate[]; gold?: Rate[]}>('/api/rates'), list = [...money, ...gold];
       if (turn === latestRates.current) setRates(known => ({list: list.map(rate => newer(known.list?.find(item => item.rateId === rate.rateId) ?? rate, rate)), failures: 0}));
     } catch { if (turn === latestRates.current) setRates(known => ({...known, failures: known.failures + 1})); }
   };

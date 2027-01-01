@@ -970,6 +970,8 @@ Asked why the loan app opens at once and whether this app can do the same. The p
 - **Before the first load:** look at everything in the copy and add an expense, income or work (kept on the device, sent once the same person is confirmed and the load is in). Edit, delete, transfer, mark as paid, changes of accounts, categories, settings and rates, and the other person's app stay in place but switched off; Transfer and a tapped transaction say "Available in a moment". Categories and Exchange Rates can be opened to look. Search, filters, "more", deleted and other months wait for the load. Income shows the usual loader. The loan part is not saved: the card shows its loading look, then the missing note if it cannot be read.
 - No connection at all: a copy under 24 hours old shows the last figures with "Offline" and the time, and the forms work; older or none, as before.
 
+**A lost first answer (release 1.1.0).** When the first read at opening fails although there is a connection, the app asks again after 2 and 5 seconds, then every 30. A list that is empty in the saved copy says that it is loading or needs a connection, never that there is nothing.
+
 ### On the device, in plain form, and the risk
 
 Added: own account names with balances and baht values, net worth of the accounts, the month's totals by category, the last 50 transactions (amounts, days, merchants) and the other person's display name. They are not encrypted. Anyone who can open this browser profile on the unlocked phone, or read its storage, can read them without signing in, for up to 24 hours after the last load and on disk until the next sign-out or load. The phone's lock is the only protection.
@@ -1013,6 +1015,29 @@ Owner, 30 December 2026: store a round logo for each account, let each account h
 - **Website:** a circle in Accounts, the account, Net Worth and archived accounts, and large at the top of Add and Edit Account, with Choose Picture and Remove Picture. The picture is cut to its middle square and made 144 px on the device; the original goes nowhere. Without a logo there is a drawn one for the type: banknotes and a coin for cash. The saved copy holds the logo too.
 - **Bank logos are data.** They are trademarks and this repository is public, so none is in it.
 - **Release and way back:** V8, API, website, then the logos. The 1.0.0 API and website work on V8. The 1.0.0 API refuses a command with a `logo`, so to go back, take the website back first.
+
+## Gold accounts (release 1.1.0)
+
+### Owner decisions, 1 January 2027
+
+- A new type of account for gold, held in baht weight (96.5%). Buying and selling are recorded with their price and compared with the daily Thai price. Built from accepted mock-ups, on DEV; PROD needs the owner's word.
+- Gold bars only for now. The profit of a sale is shown with the gold and never counts as income. Both were recommended and accepted with the mock-ups.
+
+### How it fits in
+
+- **Unit.** Gold is one more unit next to the currencies, `GLD`, in thousandths of a baht weight. An account has the type `gold` exactly when its unit is `GLD`. It is never offered as a currency.
+- **Buying and selling** are transfers between a baht account and a gold account of the same person, so they are neither expense nor income, and lists, totals and net worth treat them as such. The price per baht weight is kept as typed; the total is what was really paid or received, and that is what counts.
+- **Gold already owned** is the opening balance of the account: weight, day and the total paid.
+- **Average cost.** A purchase adds weight and cost. A sale takes away cost in proportion to its weight; what was received above that is its profit. Nobody can sell more than they held on that day.
+- **Value.** Weight times the price at which shops buy bars back, because that is what the gold would bring.
+
+### The daily price
+
+From the Gold Traders Association (`goldtraders.or.th`), the buying and the selling price of a 96.5% bar. It is asked by the API when somebody with gold opens the app, or the Buy or Sell sheet, at most every ten minutes, and nothing about the person is sent. The price of a day is kept as a rate like the others and follows the source during the day; one that a person types wins. The association offers no published service for programs: this is the address its own website reads, so it can change or stop, and then the last price stays, with its day, and one can be typed. Past days cannot be asked for. It answered a request from Google Cloud on 1 January 2027.
+
+### Release and way back
+
+Migration V9, then API, then website. V9 only adds. Going back to 1.0.3 with a gold account in use is not intended: archive it first.
 
 ## Login across the two apps
 

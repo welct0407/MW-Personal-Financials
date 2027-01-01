@@ -57,6 +57,7 @@ export const rowIcons = {
   transfer: 'M8 3L4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4', // arrow-left-right
   opening: 'M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528', // flag
   correction: 'M12 3v18M19 8l3 8a5 5 0 0 1-6 0zV7M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1M5 8l3 8a5 5 0 0 1-6 0zV7M7 21h10', // scale
+  bought: 'M12 5v14M5 12h14', sold: 'M5 12h14',
   more: 'M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z', // ellipsis
 } as const;
 export type CategoryIcon = keyof typeof categoryIcons;

@@ -1,6 +1,7 @@
 import type {Client} from '../lib/database.ts';
 import {invalid, Refusal} from '../lib/refusal.ts';
 import {isCurrency, isDate, isMonth, isUuid} from './formats.ts';
+import {GOLD, withCosts, withProfits} from './gold.ts';
 import type {User} from './people.ts';
 
 export const ACCOUNT_COLUMNS = 'account_id AS "accountId", name, account_type AS "accountType", owner_user_id AS "ownerUserId", currency, logo, archived_at AS "archivedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
@@ -8,7 +9,7 @@ export const CATEGORY_COLUMNS = 'category_id AS "categoryId", kind, name_en AS "
 /** For use with app.users. Null while the account is archived, so it is the default again once it is back. */
 export const DEFAULT_ACCOUNT = '(SELECT a.account_id FROM app.accounts a WHERE a.account_id = users.default_account_id AND a.archived_at IS NULL) AS "defaultAccountId"';
 export const BUDGET_COLUMNS = 'budget_id AS "budgetId", category_id AS "categoryId", to_char(starts_on, \'YYYY-MM\') AS month, amount, version, created_at AS "createdAt", updated_at AS "updatedAt", nullif(updated_by, owner_user_id) AS "changedBy"';
-export const RATE_COLUMNS = 'rate_id AS "rateId", currency, to_char(rate_on, \'YYYY-MM-DD\') AS "rateOn", currency_amount AS "currencyAmount", baht_amount AS "bahtAmount", source, removed_at AS "removedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
+export const RATE_COLUMNS = 'rate_id AS "rateId", currency, to_char(rate_on, \'YYYY-MM-DD\') AS "rateOn", currency_amount AS "currencyAmount", baht_amount AS "bahtAmount", selling_amount AS "sellingAmount", source, removed_at AS "removedAt", version, created_at AS "createdAt", updated_at AS "updatedAt"';
 /** The work that a transaction pays, or paid once. Both have the same id. */
 const FOR_WORK = 'FROM app.work_entries w WHERE w.work_id = transactions.transaction_id AND w.transaction_id IS NOT NULL';
 // For use where the table is not renamed: the entries are looked up by its own name. Whoever receives a transfer gets only
@@ -16,7 +17,7 @@ const FOR_WORK = 'FROM app.work_entries w WHERE w.work_id = transactions.transac
 // list does not have it. Who entered it and who changed it last is only said when that was not the owner, and only to them.
 // The four about work are there when the income is for work (V7), for a change to that: it has its own version.
 export const TRANSACTION_COLUMNS = `transaction_id AS "transactionId", kind, owner_user_id AS "ownerUserId", counterparty_user_id AS "counterpartyUserId", to_char(occurred_on, 'YYYY-MM-DD') AS "occurredOn", category_id AS "categoryId", original_currency AS "originalCurrency",
-  original_amount AS "originalAmount", baht_amount AS "bahtAmount", is_estimate AS "isEstimate", merchant, note, voided_at AS "voidedAt", version, created_at AS "createdAt", updated_at AS "updatedAt",
+  original_amount AS "originalAmount", baht_amount AS "bahtAmount", gold_price AS "goldPrice", is_estimate AS "isEstimate", merchant, note, voided_at AS "voidedAt", version, created_at AS "createdAt", updated_at AS "updatedAt",
   CASE WHEN owner_user_id = (SELECT app.person()) THEN nullif(created_by, owner_user_id) END AS "enteredBy", CASE WHEN owner_user_id = (SELECT app.person()) THEN nullif(updated_by, owner_user_id) END AS "changedBy",
   (SELECT json_agg(json_strip_nulls(json_build_object('lineNo', e.line_no, 'accountId', e.account_id, 'amount', e.amount, 'accountName', a.name, 'currency', a.currency)) ORDER BY e.line_no)
     FROM app.entries e LEFT JOIN app.accounts a ON a.account_id = e.account_id AND a.owner_user_id <> app.person() WHERE e.transaction_id = transactions.transaction_id) AS entries,
@@ -49,7 +50,8 @@ export const readSession: Read = async (client, user, query) => {
     viewers: others.filter(other => other.viewer).map(({displayName}) => ({displayName})),
   };
 };
-const currencies = async (client: Client) => (await client.query('SELECT code, exponent, name_en AS "nameEn", name_th AS "nameTh" FROM app.currencies ORDER BY sort_order')).rows;
+/** Gold is not among them: nobody chooses it as a currency. */
+const currencies = async (client: Client) => (await client.query('SELECT code, exponent, name_en AS "nameEn", name_th AS "nameTh" FROM app.currencies WHERE code <> $1 ORDER BY sort_order', [GOLD])).rows;
 /** For use with app.users: what a super user gets of another person's settings. The version is for a change to them. */
 export const VIEWED_COLUMNS = `user_id AS "userId", display_name AS "displayName", default_currency AS "defaultCurrency", ${DEFAULT_ACCOUNT}, version`;
 /** For a view: the settings of the person that show in what they see, and nothing else about them. */
@@ -63,7 +65,8 @@ export const readViewedSession: Read = async (client, _user, query) => {
  * balance, whether there is an opening balance, and the last use, to offer the likely account first. Last use goes by when
  * the person entered something, so a back-dated entry counts as recent, and money sent by someone else does not count. The
  * value in baht goes by the latest rate, of the day in rateOn, and is null without one. With them comes how many of the
- * person's own entries still have an estimated amount, and what all the accounts come to.
+ * person's own entries still have an estimated amount, and what all the accounts come to. Those that hold gold are apart, with
+ * what was paid for it: an app from before there were any knows nothing to do with them.
  */
 export const readAccounts: Read = async (client, _user, query) => {
   only(query);
@@ -74,7 +77,7 @@ export const readAccounts: Read = async (client, _user, query) => {
       FROM app.entries e JOIN app.transactions t USING (transaction_id) WHERE t.voided_at IS NULL AND t.owner_user_id = app.person() GROUP BY e.account_id) used USING (account_id)
     ORDER BY lower(name), account_id`);
   const {rows: [{estimateCount}]} = await client.query(`SELECT count(*)::int AS "estimateCount" FROM app.transactions WHERE ${SHOW.get('estimates')}`);
-  return {accounts, estimateCount, netWorth: netWorthOf(accounts)};
+  return {accounts: accounts.filter(({currency}) => currency !== GOLD), gold: await withCosts(client, accounts.filter(({currency}) => currency === GOLD)), estimateCount, netWorth: netWorthOf(accounts)};
 };
 type Worth = {accountId: string; currency: string; balance: number; bahtValue: number | null; rateOn: string | null};
 /**
@@ -132,13 +135,14 @@ export const readMonth: Read = async (client, _user, query) => {
   const part = (income: boolean) => rows.filter(({isIncome}) => isIncome === income).map(({isIncome, ...line}) => line);
   return {month, expenses: part(false), income: part(true)};
 };
-/** The rates of single days, the newest first for each currency. `source` is null for one that a person typed. */
+/** The rates of single days, the newest first for each currency. `source` is null for one that a person typed. The prices of gold are apart, as its accounts are. */
 export const readRates: Read = async (client, _user, query) => {
   only(query);
-  return {rates: (await client.query(`SELECT ${RATE_COLUMNS} FROM app.fx_rates WHERE removed_at IS NULL ORDER BY currency, rate_on DESC`)).rows};
+  const {rows} = await client.query(`SELECT ${RATE_COLUMNS} FROM app.fx_rates WHERE removed_at IS NULL ORDER BY currency, rate_on DESC`);
+  return {rates: rows.filter(({currency}) => currency !== GOLD), gold: rows.filter(({currency}) => currency === GOLD)};
 };
 /**
- * Another person's accounts, to choose where money is sent. There is nothing here about what happens in them. A super user,
+ * Another person's accounts, to choose where money is sent, so without those that hold gold. There is nothing here about what happens in them. A super user,
  * who keeps their details, gets the archived ones too, and what a change needs.
  */
 export const readOtherAccounts: Read = async (client, user, query) => {
@@ -146,7 +150,7 @@ export const readOtherAccounts: Read = async (client, user, query) => {
   if (!isUuid(userId)) throw invalid('userId');
   if (!await otherPerson(client, user, userId)) throw new Refusal(404, 'not_found');
   const [more, which] = user.isSuper ? [', archived_at AS "archivedAt", version', ''] : ['', 'AND archived_at IS NULL'];
-  return {accounts: (await client.query(`SELECT account_id AS "accountId", name, account_type AS "accountType", currency${more} FROM app.accounts WHERE owner_user_id = $1 ${which} ORDER BY lower(name), account_id`, [userId])).rows};
+  return {accounts: (await client.query(`SELECT account_id AS "accountId", name, account_type AS "accountType", currency${more} FROM app.accounts WHERE owner_user_id = $1 AND currency <> '${GOLD}' ${which} ORDER BY lower(name), account_id`, [userId])).rows};
 };
 /** With the order the person gave each kind: only what they put there, whatever became of it since. The app sorts. */
 export const readCategories: Read = async (client, {language}, query) => {
@@ -242,7 +246,7 @@ async function transactions(client: Client, {accountId, show, categoryId, month,
     ORDER BY occurred_on DESC, created_at DESC, transaction_id DESC LIMIT $5`, [accountId, day, time, id, size + 1, ...(counted ? [categoryId, `${month}-01`] : [from, to]), ...(search === undefined ? [] : [search, amount])]);
   const page = rows.slice(0, size), last = page.at(-1);
   return {
-    transactions: page.map(({place, ...transaction}) => transaction),
+    transactions: await withProfits(client, page.map(({place, ...transaction}) => transaction)),
     nextCursor: rows.length > size ? toCursor([last.occurredOn, last.place, last.transactionId]) : null,
   };
 }
@@ -291,8 +295,8 @@ export const readIncome: Read = async (client, _user, query) => {
  */
 export const readRateHint: Read = async (client, _user, query) => {
   const {from, to, on} = only(query, 'from', 'to', 'on');
-  if (!isCurrency(from)) throw invalid('from');
-  if (!isCurrency(to)) throw invalid('to');
+  if (!isCurrency(from) || from === GOLD) throw invalid('from');
+  if (!isCurrency(to) || to === GOLD) throw invalid('to');
   if (on !== undefined && !isDate(on)) throw invalid('on');
   const [more, until, first] = on === undefined ? ['', '', ''] : [', is_real AS "isReal"', 'AND occurred_on <= $3', 'is_real DESC,'];
   const {rows: [hint = null]} = await client.query(`

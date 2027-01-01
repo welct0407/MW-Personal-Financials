@@ -1,9 +1,10 @@
 import {type ReactNode, useContext, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import type {Change, Rate} from './api.ts';
-import {type Amount, BAHT, NO_AMOUNT, SATANG} from './amount.ts';
+import {type Amount, BAHT, GOLD, NO_AMOUNT, SATANG} from './amount.ts';
 import {leaveControl, Sheet} from './dialogs.tsx';
 import {AmountField, DayField, dayFits, Group, SelectField, Still, Trouble} from './fields.tsx';
+import {isGold} from './gold.ts';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import {dayText, Spoken, useLedger} from './money.tsx';
@@ -27,21 +28,22 @@ export function useRateDay(): (rate: Rate) => string {
   const {language} = useLanguage(), say = useSay();
   return ({rateOn, source}) => source === 'bot' ? `${dayText(rateOn, language)} (${say('bankRate')})` : dayText(rateOn, language);
 }
+const PUBLISHED = {bot: 'bankRate', gta: 'goldTraders'} as const;
 
 const SHOWN = 3;
 /** Those that this device kept have no id of their own, so they are only looked at until the others are there. */
 const isKnown = ({version}: Rate) => version > 0;
 /** Everybody's rates by currency. The trip's currency is on top, because it has the newest rate. */
 export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding: boolean) => void}) {
-  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), {send, copied, rates: {list, failures, load}} = useSession(), {currencyName} = useLedger();
-  const [editing, setEditing] = useState<Rate | null>(null), [all, setAll] = useState<string[]>([]), [removed, setRemoved] = useState<Rate | null>(null), [text, setText] = useState<ReactNode>(null);
-  const groups = byCurrency(list ?? []), today = localDay(), offline = useContext(OfflineContext), failed = failures > 0, away = useAway(failures);
+  const {language, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), {send, copied, rates: {list: there, failures, load}} = useSession(), {currencyName, accounts} = useLedger(), /** That the device has none says nothing about now. */ list = copied && !there?.length ? null : there;
+  const [editing, setEditing] = useState<Rate | null>(null), [pricing, setPricing] = useState(false), [all, setAll] = useState<string[]>([]), [removed, setRemoved] = useState<Rate | null>(null), [text, setText] = useState<ReactNode>(null);
+  const known = byCurrency(list ?? []), gold = known.find(([{currency}]) => currency === GOLD), money = known.filter(rates => rates !== gold), groups = list && (gold || accounts.some(isGold)) ? [...money, gold ?? []] : money, today = localDay(), offline = useContext(OfflineContext), failed = failures > 0, away = useAway(failures);
   const open = (rate: Rate) => flushSync(() => {setRemoved(null); setText(null); setEditing(rate)});
   // The "+" is in the top bar, outside this screen. What was just done is over then, too.
   useEffect(() => {if (adding) {setRemoved(null); setText(null)}}, [adding]);
   return <>
     <div role="status">
-      {removed && <Removed key={removed.rateId} rate={removed} restored={() => {setRemoved(null); setText(say('rateRestored'))}}/>}
+      {removed && <Removed key={removed.rateId} rate={removed} restored={() => {setRemoved(null); setText(say(removed.currency === GOLD ? 'priceRestored' : 'rateRestored'))}}/>}
       {text && <div className="card notice"><p>{text}</p></div>}
     </div>
     <p className="note note-above">{say(send ? 'ratesShared' : 'sharedOnly')}</p>
@@ -50,24 +52,25 @@ export function Rates({adding, setAdding}: {adding: boolean; setAdding: (adding:
     {!list && !failed && !offline && <p className="card connecting" role="status"><span className="spinner" aria-hidden="true"/>{say('loading')}</p>}
     {list && !groups.length && <div className="card empty-state"><h2>{say('noRates')}</h2>{send && <><p>{say('noRatesNote')}</p><button className="primary-button" type="button" disabled={copied !== null} onClick={() => flushSync(() => setAdding(true))}>{say('addRate')}</button></>}</div>}
     {groups.map(rates => {
-      const [{currency}] = rates, shown = all.includes(currency) ? rates : rates.slice(0, SHOWN), count = String(rates.length);
-      return <Group key={currency} title={`${currency} · ${currencyName(currency)}`} list>
+      const currency = rates[0]?.currency ?? GOLD, shown = all.includes(currency) ? rates : rates.slice(0, SHOWN), count = String(rates.length);
+      return <Group key={currency} title={currency === GOLD ? currencyName(currency) : `${currency} · ${currencyName(currency)}`} list>
         {shown.map((rate, index) => {
-          const text = <span className="row-text"><span><RateText rate={rate}/></span><small>{!index && isOld(rate.rateOn, today) ? say('dateOld', {date: dayText(rate.rateOn, language), days: String(daysBetween(rate.rateOn, today))}) : dayText(rate.rateOn, language)}{rate.source === 'bot' && ` · ${say('bankRate')}`}</small></span>;
+          const text = <span className="row-text"><span><RateText rate={rate}/></span><small>{!index && isOld(rate.rateOn, today) ? say('dateOld', {date: dayText(rate.rateOn, language), days: String(daysBetween(rate.rateOn, today))}) : dayText(rate.rateOn, language)}{rate.source && ` · ${say(PUBLISHED[rate.source])}`}</small></span>;
           return <li key={rate.rateId}>{send && !isKnown(rate) ? <Still>{text}</Still> : send ? <button className="row" type="button" onClick={() => open(rate)}>{text}<Icon name="next"/></button> : <div className="row">{text}</div>}</li>;
         })}
         {shown.length < rates.length && <li><button className="row row-action" type="button" onClick={() => setAll([...all, currency])}><Spoken text={say('showAllRates', {count})} spoken={say('showAllSpoken', {count, currency: currencyName(currency)})}/></button></li>}
+        {currency === GOLD && send && <li><button className="row row-action" type="button" disabled={copied !== null} onClick={() => flushSync(() => {setRemoved(null); setText(null); setPricing(true)})}>{say('addPrice')}</button></li>}
       </Group>;
     })}
     {list && <p className="note">{say('ratesOnline', {currencies: ONLINE.join(', ')})}</p>}
-    {(adding || editing) && <RateSheet rate={editing} close={() => {setAdding(false); setEditing(null)}} saved={rate => setText(sayParts('rateSaved', {rate: <RateText rate={rate}/>}))} deleted={setRemoved}/>}
+    {(adding || editing || pricing) && <RateSheet rate={editing} currency={pricing ? GOLD : undefined} close={() => {setAdding(false); setEditing(null); setPricing(false)}} saved={rate => setText(sayParts('rateSaved', {rate: <RateText rate={rate}/>}))} deleted={setRemoved}/>}
   </>;
 }
 /** Says that a rate was deleted and offers to undo it. Meanwhile someone may have saved another for that day; then that one stays. */
 function Removed({rate, restored}: {rate: Rate; restored: () => void}) {
   const say = useSay(), saving = useSaving();
   return <div className="card notice">
-    <p>{say('rateDeleted')}</p>
+    <p>{say(rate.currency === GOLD ? 'priceDeleted' : 'rateDeleted')}</p>
     {!saving.problem && <Undo busy={saving.busy} act={() => void saving.save({operation: 'rate.restore', data: {rateId: rate.rateId}, expectedVersion: rate.version}, () => leaveControl(restored))}/>}
     <Trouble saving={saving}/>
   </div>;
@@ -80,7 +83,7 @@ type Draft = {currency: string; rateOn: string; foreign: number | null; baht: Am
 function useDraftNote(rates: readonly Rate[]): (draft: Draft, editing?: Rate) => ReactNode {
   const {language} = useLanguage(), say = useSay(), sayParts = useSayParts();
   return ({currency, rateOn, foreign, baht}, editing) => {
-    if (baht.units !== null && baht.units % SATANG) return say('rateWhole', {code: currency});
+    if (baht.units !== null && baht.units % SATANG) return currency === GOLD ? say('priceWhole') : say('rateWhole', {code: currency});
     const about = (word: 'rateReplaces' | 'rateOdd', rate: Rate) => sayParts(word, {rate: <RateText rate={rate}/>, date: dayText(rate.rateOn, language)});
     const existing = editing ? undefined : rateOfDay(rates, currency, rateOn);
     if (existing) return about('rateReplaces', existing);
@@ -108,7 +111,7 @@ export function RateSheet({rate, currency: asked, close, saved, deleted}: RateSh
   const [base, setBase] = useState(rate), [newId] = useState(() => crypto.randomUUID());
   const foreignField = (units: number, code: string): Amount => ({...toField(units, code), text: rateSide(units, code).text.replace(` ${code}`, '')});
   const start = (from: Rate | null) => {
-    const currency = from?.currency ?? asked ?? (user.defaultCurrency !== BAHT ? user.defaultCurrency : byCurrency(rates)[0]?.[0].currency ?? 'USD');
+    const currency = from?.currency ?? asked ?? (user.defaultCurrency !== BAHT ? user.defaultCurrency : byCurrency(rates).find(([{currency}]) => currency !== GOLD)?.[0].currency ?? 'USD');
     return {currency, foreign: foreignField(from?.currencyAmount ?? usualAmount(rates, currency, exponent(currency)), currency), baht: from ? toField(from.bahtAmount, BAHT) : NO_AMOUNT, date: from?.rateOn ?? localDay()};
   };
   const [first, setFirst] = useState(() => start(base)), [values, setValues] = useState(first), [typedForeign, setTypedForeign] = useState(false);
@@ -125,17 +128,17 @@ export function RateSheet({rate, currency: asked, close, saved, deleted}: RateSh
     if (save) void saving.save(save, record => {close(); saved(record as Rate)});
   };
   const latest = () => {const now = problem?.current as Rate | undefined; if (now) {const next = start(now); setBase(now); setFirst(next); setValues(next)}};
-  const gone = base !== null && problem !== null && isDeleted(problem), ready = Boolean(foreign.units && bahtAmount && dayFits(date)), open = ready && settled || saving.busy, explained = note(draft, base ?? undefined);
-  return <Sheet shared title={say(base ? 'editRate' : 'addRate')} action={gone ? null : t('Save', 'บันทึก')} ready={open} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
+  const gone = base !== null && problem !== null && isDeleted(problem), gold = currency === GOLD, ready = Boolean(foreign.units && bahtAmount && dayFits(date)), open = ready && settled || saving.busy, explained = note(draft, base ?? undefined);
+  return <Sheet shared title={say(gold ? base ? 'editPrice' : 'addPrice' : base ? 'editRate' : 'addRate')} action={gone ? null : t('Save', 'บันทึก')} ready={open} busy={saving.busy} changed={changed && !saving.pending} close={close} submit={submit}>
     <Trouble saving={saving} loadLatest={base ? latest : undefined}/>
-    <Group note={<>{base && <span>{say('rateFixed')}</span>}<span role="status">{explained}</span></>}>
-      {base ? <div className="row"><span className="row-text">{say('rateCurrency')}</span><span className="row-value">{currency}</span></div>
+    <Group note={<>{gold ? <span>{say('goldPer')}</span> : base && <span>{say('rateFixed')}</span>}<span role="status">{explained}</span></>}>
+      {gold ? null : base ? <div className="row"><span className="row-text">{say('rateCurrency')}</span><span className="row-value">{currency}</span></div>
         : <SelectField label={say('rateCurrency')} value={currency} options={currencies.filter(item => item.code !== BAHT).map(item => [item.code, `${item.code} · ${language === 'th' ? item.nameTh : item.nameEn}`])} change={chooseCurrency}/>}
-      <AmountField label={say('rateForeign', {code: currency})} value={foreign} currency={currency} exponent={exponent(currency)} change={value => {setTypedForeign(true); change({foreign: value})}}/>
-      <AmountField label={say('rateBaht')} value={baht} currency={BAHT} exponent={exponent(BAHT)} whole first={!base} change={value => change({baht: value})}/>
+      {!gold && <AmountField label={say('rateForeign', {code: currency})} value={foreign} currency={currency} exponent={exponent(currency)} change={value => {setTypedForeign(true); change({foreign: value})}}/>}
+      <AmountField label={say(gold ? 'pricePerBaht' : 'rateBaht')} value={baht} currency={BAHT} exponent={exponent(BAHT)} whole first={!base} change={value => change({baht: value})}/>
       {base ? <div className="row"><span className="row-text">{say('date')}</span><span className="row-value">{dayText(date, language)}</span></div> : <DayField label={say('date')} value={date} change={value => change({date: value})}/>}
     </Group>
-    {base && !gone && deleted && <Group><button className="row row-action row-destructive" type="button" disabled={!settled || saving.busy} onClick={() => void saving.save({operation: 'rate.remove', data: {rateId: base.rateId}, expectedVersion: base.version}, record => {close(); deleted(record as Rate)})}>{say('deleteRate')}</button></Group>}
+    {base && !gone && deleted && <Group><button className="row row-action row-destructive" type="button" disabled={!settled || saving.busy} onClick={() => void saving.save({operation: 'rate.remove', data: {rateId: base.rateId}, expectedVersion: base.version}, record => {close(); deleted(record as Rate)})}>{say(gold ? 'deletePrice' : 'deleteRate')}</button></Group>}
   </Sheet>;
 }
 

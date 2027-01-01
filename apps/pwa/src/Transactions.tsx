@@ -2,7 +2,7 @@ import {Fragment, type KeyboardEvent, type ReactNode, useRef} from 'react';
 import {flushSync} from 'react-dom';
 import type {Search} from './acting.ts';
 import type {Account, BudgetMonth, Transaction, TransactionPage, Work} from './api.ts';
-import {BAHT, searchNumber} from './amount.ts';
+import {BAHT, GOLD, searchNumber} from './amount.ts';
 import type {Period} from './calendar.ts';
 import {DATES, DatesRow} from './Dates.tsx';
 import {InfoSheet} from './dialogs.tsx';
@@ -10,6 +10,7 @@ import type {EntryKind} from './EntrySheet.tsx';
 import {Group, SelectField, Trouble} from './fields.tsx';
 import {Icon} from './Icon.tsx';
 import {asIncome, workOf} from './income.ts';
+import {type Deal, dealOf} from './gold.ts';
 import type {Filter} from './ledger.ts';
 import {categoryName, dayText, marks, useLedger} from './money.tsx';
 import {useSaving, useSession} from './session.tsx';
@@ -21,6 +22,7 @@ import {useSay, type Word} from './wording.ts';
 
 /** Everything that opens over the person's own screens. */
 export type Sheets = {sheet: 'entry'; kind?: EntryKind; transaction?: Transaction; /** Instead of a transaction. */ work?: Work; /** It opens to say what arrived for that work. */ pay?: boolean; accountId?: string} | {sheet: 'waiting'; entry: Waiting} | {sheet: 'balance'; mode: 'opening' | 'correction'; account: Account; transaction?: Transaction}
+  | {sheet: 'gold'; mode: Deal['mode']; account: Account; transaction?: Transaction}
   | {sheet: 'account'; account?: Account; hint?: string} | {sheet: 'received'; transaction: Transaction} | {sheet: 'details'; transaction: Transaction | Work} | {sheet: 'rate'; currency: string} | {sheet: 'budgets'; figures: BudgetMonth; only?: string};
 export type Open = (sheet: Sheets) => void;
 
@@ -36,10 +38,12 @@ export function OwnTransactions({filter, search, inAccount, inCategory, totals, 
     // What was paid for work is changed as that work.
     const work = workOf(transaction);
     if (work) return () => open({sheet: 'entry', work});
+    const deal = dealOf(transaction, accountOf), gold = deal && accountOf(deal.goldId);
+    if (gold) return () => open({sheet: 'gold', mode: deal.mode, account: gold, transaction});
     if (kind !== 'opening' && kind !== 'adjustment') return () => open({sheet: 'entry', transaction});
     return account ? () => open({sheet: 'balance', mode: kind === 'opening' ? 'opening' : 'correction', account, transaction}) : null;
   };
-  return <TransactionList ask={(filter, page, search) => search ? find<TransactionPage>({...filter, ...page, ...search}) : read<TransactionPage>(`/api/transactions?${new URLSearchParams({...filter, ...page})}`)} watch={watch} filter={filter} search={search} wait={copied !== null} first={Object.keys(filter).length ? null : copied?.transactions} inAccount={inAccount} inCategory={inCategory} totals={totals} open={tap} soon={soon} empty={empty}
+  return <TransactionList ask={(filter, page, search) => search ? find<TransactionPage>({...filter, ...page, ...search}) : read<TransactionPage>(`/api/transactions?${new URLSearchParams({...filter, ...page})}`)} watch={watch} filter={filter} search={search} wait={copied !== null} first={Object.keys(filter).length || !copied?.transactions.length ? null : copied.transactions} inAccount={inAccount} inCategory={inCategory} totals={totals} open={tap} soon={soon} empty={empty}
     control={transaction => send && transaction.voidedAt && !received(transaction) ? <Restore transaction={transaction}/> : null}/>;
 }
 export const restoring = ({transactionId, version}: Transaction) => ({operation: 'transaction.restore', data: {transactionId}, expectedVersion: version});
@@ -112,7 +116,7 @@ const DETAILS: Record<Transaction['kind'], Word> = {expense: 'detailExpense', in
 /** Everything about a transaction or work where nothing can be changed. What it does not have is left out. */
 export function DetailsSheet({transaction: shown, close}: {transaction: Transaction | Work; close: () => void}) {
   const work = 'transactionId' in shown ? workOf(shown) : shown, transaction = 'transactionId' in shown ? shown : asIncome(shown), unpaid = work !== null && work.paidOn === null;
-  const say = useSay(), {language} = useLanguage(), {nameOf, accountOf, money, categories, history, describe, lineText} = useLedger(), {kind, entries: [line, second], originalAmount, originalCurrency, counterpartyUserId, bahtAmount} = transaction;
+  const say = useSay(), {language} = useLanguage(), {nameOf, accountOf, money, baht, categories, history, describe, lineText} = useLedger(), {kind, entries: [line, second], originalAmount, originalCurrency, counterpartyUserId, bahtAmount} = transaction;
   const account = accountOf(line.accountId), currency = account?.currency ?? '', category = categories.find(item => item.categoryId === transaction.categoryId), target = second && accountOf(second.accountId);
   const into = target?.currency ?? second?.currency ?? currency, foreign = !unpaid && originalAmount !== null && originalCurrency !== null && originalCurrency !== currency, changes = history(transaction);
   const amounts: Fact[] = kind === 'transfer' ? [['amountSent', money(-line.amount, currency)], ['amountReceived', second && into !== currency && money(second.amount, into)]]
@@ -120,14 +124,17 @@ export function DetailsSheet({transaction: shown, close}: {transaction: Transact
     : [['amount', foreign || unpaid ? money(originalAmount ?? 0, originalCurrency ?? '') : money(Math.abs(line.amount), currency)], [kind === 'expense' ? 'charged' : 'paidInto', foreign && money(Math.abs(line.amount), currency)], ['bahtValue', foreign && originalCurrency !== BAHT && currency !== BAHT && bahtAmount !== null && money(bahtAmount, BAHT)]];
   const facts: Fact[] = kind === 'transfer' ? [['from', account?.name], ['transferToWho', counterpartyUserId && nameOf(counterpartyUserId)], ['toAccount', target?.name ?? second?.accountName], ...amounts]
     : [...amounts, ['category', category && categoryName(category, language)], ['merchant', transaction.merchant], ['account', account?.name]];
+  const deal = dealOf(transaction, accountOf), sale = deal?.mode === 'sell', {profit, goldPrice} = transaction;
+  const ofGold: Fact[] = deal ? [['weight', money(deal.weight, GOLD)], ['pricePerBaht', goldPrice != null && money(goldPrice, BAHT)], [sale ? 'totalReceived' : 'totalPaid', money(deal.money, BAHT)], [profit !== undefined && profit < 0 ? 'loss' : 'profit', profit !== undefined && baht(profit).text],
+    [sale ? 'toAccount' : 'payFrom', deal.moneyId && accountOf(deal.moneyId)?.name], ['account', accountOf(deal.goldId)?.name]] : [];
   const days: Fact[] = work ? [['workDay', dayText(work.workedOn, language)], ['paidOn', work.paidOn ? dayText(work.paidOn, language) : say('notPaid')]] : [['date', dayText(transaction.occurredOn, language)]];
-  return <InfoSheet title={say(work ? 'work' : DETAILS[kind])} close={close}>
-    <Group><Facts account={account?.name} rows={[...facts, ...days, ['note', transaction.note]]}/></Group>
+  return <InfoSheet title={deal ? describe(transaction).title : say(work ? 'work' : DETAILS[kind])} close={close}>
+    <Group><Facts account={account?.name} rows={[...deal ? ofGold : facts, ...days, ['note', transaction.note]]}/></Group>
     {changes && <p className="note history">{changes}</p>}
   </InfoSheet>;
 }
 type Fact = [label: Word, value: string | null | undefined | false];
-const FIGURES: readonly Word[] = ['amount', 'amountSent', 'amountReceived', 'charged', 'paidInto', 'bahtValue'];
+const FIGURES: readonly Word[] = ['amount', 'amountSent', 'amountReceived', 'charged', 'paidInto', 'bahtValue', 'weight', 'pricePerBaht', 'totalPaid', 'totalReceived', 'profit', 'loss'];
 function Facts({rows, account = ''}: {rows: readonly Fact[]; account?: string}) {
   const say = useSay();
   return rows.map(([label, value]) => value ? <div className="row fact" key={label}><span className="row-text">{say(label, {account})}</span><span className={FIGURES.includes(label) ? 'row-value figure' : label === 'note' ? 'row-value lines' : 'row-value'}>{value}</span></div> : <Fragment key={label}/>);
