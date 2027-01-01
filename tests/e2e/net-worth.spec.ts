@@ -190,6 +190,7 @@ test('what the loan business owes is a row of its own, in the total, and what is
   // The rows say what is in it.
   await expect(summary).toHaveText(/^Total4,400 THB4,400 Thai bahtAccounts minus debts\.$/);
   await expect(rows).toHaveText([/^Loan profit not yet settled1,000 THB/, /^Owed by the loan business2,500 THB/]);
+  await expect(rows.locator('.logo img[src="/icons/loan.png"]')).toHaveCount(2);
   await expect(heading).toBeVisible();
   // Only that is missing: the profit stays in the total.
   now.own = {status: 'ok', unsettled: 100_000, owed: {status: 'missing'}};

@@ -29,11 +29,7 @@ export function AccountLogo({account: {logo, accountType}, large = false}: {acco
   return <span className={large ? 'logo logo-large' : 'logo'} aria-hidden="true">{logo ? <img src={logo} alt="" decoding="sync"/>
     : <svg viewBox="0 0 48 48" aria-hidden="true">{accountType === 'cash' ? <Cash/> : <><circle cx="24" cy="24" r="24" fill={DRAWN[accountType][0]}/><path transform="translate(9.6 9.6) scale(1.2)" d={DRAWN[accountType][1]} fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></>}</svg>}</span>;
 }
-/** The same place in a row that is no account. */
-export function RoundTile({icon}: {icon: keyof typeof categoryIcons}) {
-  return <span className="logo logo-plain" aria-hidden="true"><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={categoryIcons[icon]}/></svg></span>;
-}
-/** The icon of the loan app of the same environment. It turns while the figure is on its way, so the words keep their place. */
-export function LoanTile({waits}: {waits: boolean}) {
+/** In the same place, for what comes from loans: the icon of the loan app of the same environment. While the figure is on its way there is a spinner, so the words keep their place. */
+export function LoanTile({waits = false}: {waits?: boolean}) {
   return waits ? <span className="logo logo-plain" aria-hidden="true"><span className="spinner"/></span> : <span className="logo" aria-hidden="true"><img src="/icons/loan.png" alt="" decoding="sync"/></span>;
 }

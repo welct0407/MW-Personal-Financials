@@ -2,12 +2,11 @@
 
 ## Purpose
 
-Owner, 1 January 2027: in Net Worth, for both people, "Loan profit not yet settled" gets the icon of the loan app, PROD's in PROD and DEV's in DEV.
+Owner, 1 January 2027: in Net Worth, for both people, "Loan profit not yet settled" gets the icon of the loan app, PROD's in PROD and DEV's in DEV. The same day: "Owed by the loan business" too.
 
 ## Contents
 
 - **Website:** `loan.png` in `apps/pwa/pwa/icons` (DEV) and `icons-prod` (PROD), made from the loan app's own 512 px icon of that environment: round, 144 px. Each build carries its own, the publishing script checks it, and it is there offline too. The spinner still stands in its place while the figure loads.
-- "Owed by the loan business" keeps its icon.
 - The API changes only its version number. No migration (V8), no data.
 
 ## Checks
