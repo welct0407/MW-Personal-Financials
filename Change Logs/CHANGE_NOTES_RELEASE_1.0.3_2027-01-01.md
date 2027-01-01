@@ -7,6 +7,7 @@ Owner, 1 January 2027: in Net Worth, for both people, "Loan profit not yet settl
 ## Contents
 
 - **Website:** `loan.png` in `apps/pwa/pwa/icons` (DEV) and `icons-prod` (PROD), made from the loan app's own 512 px icon of that environment: round, 144 px. Each build carries its own, the publishing script checks it, and it is there offline too. The spinner still stands in its place while the figure loads.
+- **Tests:** three browser tests took the first of the month or yesterday for another day or the same month, and failed on 1 January. They hold on every day now; the app was right.
 - The API changes only its version number. No migration (V8), no data.
 
 ## Checks
