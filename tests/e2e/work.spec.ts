@@ -97,7 +97,7 @@ test('the buttons for an expense and for work are coloured glass, unlike each ot
       const [expense, work, bar, tab] = [await style(adders[0]), await style(adders[1]), await style(page.locator('nav')), await style(page.locator('nav a[aria-current=page]'))], solid = contrast === 'more';
       expect([expense.color, work.color], at).toEqual(['rgb(255, 255, 255)', 'rgb(255, 255, 255)']);
       expect([expense.blur, work.blur], at).toEqual([!solid, !solid]);
-      expect([expense.ground, work.ground], at).toEqual(solid ? ['rgb(79, 70, 229)', 'rgb(47, 125, 18)'] : colorScheme === 'light' ? ['rgba(62, 50, 216, 0.78)', 'rgba(14, 92, 0, 0.78)'] : ['rgba(72, 62, 220, 0.82)', 'rgba(34, 98, 12, 0.82)']);
+      expect([expense.ground, work.ground], at).toEqual(solid ? ['rgb(179, 38, 30)', 'rgb(20, 108, 46)'] : colorScheme === 'light' ? ['rgba(184, 20, 20, 0.82)', 'rgba(0, 97, 41, 0.82)'] : ['rgba(184, 24, 24, 0.84)', 'rgba(0, 99, 42, 0.84)']);
       expect(new Set([expense.ground, work.ground, bar.ground]).size, at).toBe(3);
       expect([expense.ground, work.ground], at).not.toContain(tab.ground);
       if (solid || width > 1050) for (const button of adders) expect(await worst(button), at).toBeGreaterThan(4.5);

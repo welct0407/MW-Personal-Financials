@@ -32,11 +32,18 @@ async function steps(owner: Awaited<ReturnType<typeof connectOwner>>, person: Pe
       await owner.query("INSERT INTO app.categories (category_id, name_en, sort_order, icon, archived_at, created_by, updated_by, kind, work) VALUES ($1, $2, 1000, $3, CASE WHEN $4 THEN now() END, $5, $5, $6, $7)", [id, name, more.icon ?? '', more.archived ?? false, userId, more.work ? 'income' : more.kind ?? 'expense', more.work ?? false]);
       return id;
     },
-    account: async (name: string, {type = 'bank', currency = 'THB', opening = 0, logo = '', archived = false} = {}) => {
+    /** With an opening balance, in an account for gold what weighs so much and was `paid` for `since`. */
+    account: async (name: string, {type = 'bank', currency = 'THB', opening = 0, logo = '', archived = false, paid = 0, since = '2020-01-01'} = {}) => {
       const id = randomUUID();
       await owner.query('INSERT INTO app.accounts (account_id, name, account_type, currency, owner_user_id, created_by, updated_by, logo, archived_at) VALUES ($1, $2, $3, $4, $5, $5, $5, $6, CASE WHEN $7 THEN now() END)', [id, name, type, currency, userId, logo, archived]);
-      if (opening) await record('opening', '2020-01-01', id, opening);
+      if (opening) await record('opening', since, id, opening, type === 'gold' ? {baht: paid} : {});
       return id;
+    },
+    /** Gold that was bought or, with a weight below zero, sold: thousandths of a baht of gold, and for how much each and in all. */
+    gold: async (account: string, money: string, weight: number, price: number, day: string, {total = Math.abs(weight) * price / 1_000, note = null}: {total?: number; note?: string | null} = {}) => {
+      const transactionId = randomUUID(), parts = weight > 0 ? {accountId: money, toAccountId: account, accountAmount: total, toAmount: weight} : {accountId: account, toAccountId: money, accountAmount: -weight, toAmount: total};
+      await command(person, 'transaction.create', {transactionId, kind: 'transfer', occurredOn: day, note, isEstimate: false, goldPrice: price, ...parts});
+      return transactionId;
     },
     /** The account with this name. */
     named: async (name: string): Promise<string> => (await owner.query('SELECT account_id AS id FROM app.accounts WHERE name = $1 AND owner_user_id = $2', [name, userId])).rows[0].id,

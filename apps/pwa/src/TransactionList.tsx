@@ -73,7 +73,8 @@ function useTransactions({ask, filter, search = null, watch, wait, first = null}
         const at = ++changes.current;
         setList(({loaded, ...rest}) => ({loaded: loaded && {...loaded, changed: [...loaded.changed, ...saved.map(record => ({record, at}))]}, ...rest}));
       }
-      if (!record || gone.length || (saved.length && asked.current)) again();
+      // What was bought or sold changes the profit of later sales, which only the API works out.
+      if (!record || gone.length || (saved.length && asked.current) || saved.some(({kind, goldPrice, bahtAmount}) => goldPrice || (kind === 'opening' && bahtAmount !== null))) again();
     });
     return () => {turn.current++; stop()};
   }, [wait]);
@@ -139,15 +140,15 @@ function Item({transaction, inAccount, inCategory, tap, still, soon, control}: {
 }
 /** `first` starts the small line. `state` stands where the second amount does. The sign says what the colour does, which only money that has moved has: not what was deleted, or is unpaid. */
 export function Row({transaction, inAccount, inCategory, first: start, state, unpaid = false}: {transaction: Transaction; inAccount?: string; inCategory?: boolean; first?: string; state?: ReactNode; unpaid?: boolean}) {
-  const ledger = useLedger(), say = useSay(), {icon, title, spokenTitle, details: about, lines: [first, second], flow} = ledger.describe(transaction, inAccount, inCategory);
+  const ledger = useLedger(), say = useSay(), {icon, title, spokenTitle, details: about, spokenDetails, lines: [first, second], flow, spokenLine, word} = ledger.describe(transaction, inAccount, inCategory);
   // In the list of deleted ones this is the only place that can say who else did it.
   const deletedBy = transaction.voidedAt && transaction.changedBy ? [say('deletedBy', {name: ledger.nameOf(transaction.changedBy)})] : [];
   const details = [...start ? [start] : [], ...about, ...deletedBy];
   return <>
     <Tile {...icon}/>
-    <span className="row-text"><span>{spokenTitle ? <Spoken text={title} spoken={spokenTitle}/> : title}</span>{details.length > 0 && <small>{details.join(' · ')}</small>}</span>
-    <span className="row-value"><span className={flow && !unpaid && !transaction.voidedAt ? `money-${flow}` : undefined}><Spoken text={ledger.lineText(first)} spoken={ledger.lineSpoken(first)}/></span>
-      {state ? <small>{state}</small> : second && <small><Spoken text={ledger.lineText(second)} spoken={ledger.lineSpoken(second)}/></small>}
+    <span className="row-text"><span>{spokenTitle ? <Spoken text={title} spoken={spokenTitle}/> : title}</span>{details.length > 0 && <small>{spokenDetails && details.length === 1 ? <Spoken text={details[0]} spoken={spokenDetails}/> : details.join(' · ')}</small>}</span>
+    <span className="row-value">{first && <span className={flow && !unpaid && !transaction.voidedAt ? `money-${flow}` : undefined}><Spoken text={ledger.lineText(first)} spoken={spokenLine ?? ledger.lineSpoken(first)}/></span>}
+      {state ? <small>{state}</small> : word ? <small aria-hidden="true">{word}</small> : second && <small><Spoken text={ledger.lineText(second)} spoken={ledger.lineSpoken(second)}/></small>}
     </span>
   </>;
 }

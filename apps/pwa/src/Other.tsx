@@ -1,14 +1,17 @@
 import {useEffect, useRef, useState} from 'react';
 import {actingAs, type Call, type Post} from './acting.ts';
-import {type Person, Problem, type RateHint, type User} from './api.ts';
+import {type Person, Problem, type Rate, type RateHint, type User} from './api.ts';
 import {useBook} from './book.ts';
 import type {Data} from './data.ts';
 import {returnFocus, useCovered} from './dialogs.tsx';
+import {forMoney, isBehind, isGold} from './gold.ts';
 import {useHold} from './holds.ts';
 import {useLanguage} from './language.tsx';
 import type {Message} from './Messages.tsx';
 import {LedgerContext, openDefault} from './money.tsx';
 import {type Heard, useLoan} from './loan.ts';
+import {FIND_WITHIN_MS, GOLD_AFTER_MS} from './rates.ts';
+import type {Account} from './records.ts';
 import {OfflineHere, useAway} from './offline.tsx';
 import {useOrders} from './orders.ts';
 import {Screens} from './Screens.tsx';
@@ -59,21 +62,42 @@ function useOtherSession({own, call, person, control, exit, speakIn, ended}: Oth
   closing.current = ended;
   useEffect(() => {if (over && !covered) closing.current(over === 'saveUnknown' ? over : 'walletEnded')}, [over, covered]);
 
+  const takeRates = useRef(book.takeRates), /** Which were taken in here. One that has gone from the list since was deleted, and does not come back. */ taken = useRef(new Set<string>());
+  takeRates.current = book.takeRates;
+  // The rates are everybody's, so one's own session gets them.
+  const {find: ownFind, findGold: ownGold} = own, take = async (found: Rate[]) => {
+    const key = ({rateId, version}: Rate) => `${rateId} ${version}`, fresh = found.filter(rate => !taken.current.has(key(rate)));
+    for (const rate of fresh) taken.current.add(key(rate));
+    if (fresh.length) await takeRates.current(fresh);
+    return found;
+  };
+  /** The one who looks may have no gold, so that nobody has asked for the price yet. It is everybody's, so this changes nothing of the person's. */
+  const goldAt = useRef(0), [findingGold, setFindingGold] = useState(false), lookAtGold = async (gold: Account[]) => {
+    if (!ownGold || Date.now() - goldAt.current < GOLD_AFTER_MS || gold.every(({archivedAt}) => archivedAt)) return;
+    goldAt.current = Date.now();
+    setFindingGold(true);
+    const late = setTimeout(() => setFindingGold(false), FIND_WITHIN_MS), [rate] = await take(await ownGold());
+    clearTimeout(late);
+    setFindingGold(false);
+    if (rate && isBehind(gold, rate)) await load();
+  };
+
   /** `told`: one's own session has just been loaded. Otherwise it finds out itself whether there is a connection. */
   const load = async ({afterSaving = false, told = false} = {}): Promise<Heard> => {
     if (!open.current) return 'failed';
     const turn = ++latest.current, since = book.orders();
     try {
-      const [{user, currencies}, {accounts, netWorth}, {categories, order}] = await Promise.all([
-        read<{user: Omit<User, 'email' | 'language' | 'isSuper'>; currencies: Data['currencies']}>('/api/session'), read<Pick<Data, 'accounts' | 'netWorth'>>('/api/accounts'), read<Pick<Data, 'categories' | 'order'>>('/api/categories')]);
+      const [{user, currencies}, {accounts: money, gold = [], netWorth}, {categories, order}] = await Promise.all([
+        read<{user: Omit<User, 'email' | 'language' | 'isSuper'>; currencies: Data['currencies']}>('/api/session'), read<Pick<Data, 'accounts' | 'netWorth'> & {gold?: Data['accounts']}>('/api/accounts'), read<Pick<Data, 'categories' | 'order'>>('/api/categories')]);
       if (turn !== latest.current || !open.current) return 'loaded';
       // Whom they can send money to: the signed-in person, and everybody else.
       const people = [{userId: own.user.userId, displayName: own.user.displayName, canView: false}, ...own.people.filter(item => item.userId !== userId).map(item => ({...item, canView: false}))];
-      book.take({user: {...user, email: '', language: own.user.language, isSuper: false}, people, viewers: [], currencies, accounts, netWorth, categories, order}, since);
+      book.take({user: {...user, email: '', language: own.user.language, isSuper: false}, people, viewers: [], currencies, accounts: [...money, ...gold], netWorth, categories, order}, since);
       setOutdated(false);
       setFailures(0);
       setLoadedAt(new Date());
       if (told) book.tell(null);
+      void lookAtGold(gold);
       return 'loaded';
     } catch (error) {
       if (turn !== latest.current || !open.current) return 'loaded';
@@ -97,8 +121,6 @@ function useOtherSession({own, call, person, control, exit, speakIn, ended}: Oth
     return () => {open.current = false; latest.current++; stop()};
   }, []);
 
-  const takeRates = useRef(book.takeRates), /** Which were taken in here. One that has gone from the list since was deleted, and does not come back. */ taken = useRef(new Set<string>());
-  takeRates.current = book.takeRates;
   const other: Other = {person, control, exit, speakIn, over}, reload = () => all();
   if (!data) return {session: null, other, failures, reload};
   const sent = acting.post, post: Post | null = sent && (async (command, within) => {
@@ -119,18 +141,16 @@ function useOtherSession({own, call, person, control, exit, speakIn, ended}: Oth
     const answer = own.offline ? null : await read<Partial<RateHint>>(`/api/rate-hint?${new URLSearchParams({from, to, on})}`).catch(() => null);
     return answer && typeof answer.fromAmount === 'number' ? answer as RateHint : null;
   };
-  // The rates are everybody's, so one's own session gets them.
-  const {find: ownFind} = own, find: Session['find'] = post && ownFind && (async (currencies, on) => {
-    const found = await ownFind(currencies, on);
-    const fresh = found.filter(({rateId}) => !taken.current.has(rateId));
-    for (const {rateId} of fresh) taken.current.add(rateId);
-    if (fresh.length) await takeRates.current(fresh);
+  const find: Session['find'] = post && ownFind && (async (currencies, on) => take(await ownFind(currencies, on)));
+  const findGold: Session['findGold'] = post && ownGold && (async () => {
+    const found = await take(await ownGold());
+    if (found.some(rate => isBehind(data.accounts.filter(isGold), rate))) void load();
     return found;
   });
   // Seen from here the signed-in person is someone else, whose accounts are known already.
-  const targets: Session['targets'] = async to => to === own.user.userId ? own.accounts.filter(({archivedAt}) => !archivedAt) : own.targets(to);
+  const targets: Session['targets'] = async to => to === own.user.userId ? forMoney(own.accounts).filter(({archivedAt}) => !archivedAt) : own.targets(to);
   return {other, failures, reload, session: {
-    ...data, other, read, search, hint, targets, send: post && book.sending(post, afterSaving => void load({afterSaving})), rates: {...rates, load: book.loadRates}, find, finding: false, merchants: merchants ?? [], loan, watch: book.watch,
+    ...data, other, read, search, hint, targets, send: post && book.sending(post, afterSaving => void load({afterSaving})), rates: {...rates, load: book.loadRates}, find, findGold, finding: findingGold, merchants: merchants ?? [], loan, watch: book.watch,
     refresh: own.refresh, outdated, offline: own.offline, copied: null, updating: false, stored: false, loadedAt, waiting: NOTHING_WAITS, signOut: own.signOut,
   }};
 }

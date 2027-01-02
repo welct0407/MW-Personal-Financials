@@ -1,7 +1,8 @@
 import {createContext, type ReactNode, useContext} from 'react';
-import {type Amount, BAHT, type Marks, marksOf, SATANG, shownUnits, toAmount, writeAmount, writeShort} from './amount.ts';
+import {type Amount, BAHT, GOLD, type Marks, marksOf, SATANG, shownUnits, toAmount, writeAmount, writeShort, writeWeight} from './amount.ts';
 import type {Account, Category, Currency, Order, Rate, Transaction} from './api.ts';
 import {inOrder, NO_ORDER} from './choices.ts';
+import {averageOf, dealOf} from './gold.ts';
 import {type Language, useLanguage} from './language.tsx';
 import {localDay} from './months.ts';
 import type {TileProps} from './Icon.tsx';
@@ -37,21 +38,24 @@ export const isDebt = ({accountType}: Pick<Account, 'accountType'>): boolean => 
 
 export type Line = {currency: string; units: number; sign: '' | '+' | '-'};
 /** A transaction as one row: what it is, the small line under it, and its amounts. The note is only there once it is opened. */
-export type Description = {icon: TileProps; title: string; spokenTitle?: string; details: string[]; lines: Line[]; /** Money that came in or went out. A transfer, an opening balance or a correction is neither. */ flow?: 'in' | 'out'};
+export type Description = {icon: TileProps; title: string; spokenTitle?: string; details: string[]; spokenDetails?: string; lines: Line[]; /** What a screen reader says for the first amount, where its sign is not enough. */ spokenLine?: string; /** What the first amount is, in a word below it. */ word?: string; /** Money that came in or went out. A transfer, an opening balance or a correction is neither. For gold that was sold, in its own account, it is the profit. */ flow?: 'in' | 'out'};
 
 export function useLedger() {
   const {language} = useLanguage(), say = useSay(), ledger = useContext(LedgerContext), {userId, names, currencies, accounts, categories} = ledger;
   const find = (code: string) => currencies.find(currency => currency.code === code);
-  const exponent = (code: string) => find(code)?.exponent ?? 2;
-  const currencyName = (code: string) => {const found = find(code); return found ? language === 'th' ? found.nameTh : found.nameEn : code};
+  const exponent = (code: string) => code === GOLD ? 3 : find(code)?.exponent ?? 2;
+  const currencyName = (code: string) => {if (code === GOLD) return say('gold'); const found = find(code); return found ? language === 'th' ? found.nameTh : found.nameEn : code};
   /** The digits, without a sign. Baht is whole wherever it is shown; `exact` is for the sheet where an amount is typed. */
-  const digits = (units: number, code: string) => code === BAHT ? writeShort(shownUnits(units, code), exponent(code), marks) : writeAmount(units, exponent(code), marks);
-  const exactDigits = (units: number, code: string) => (code === BAHT ? writeShort : writeAmount)(units, exponent(code), marks);
-  /** "1,200 THB" or "12.50 USD". */
-  const money = (units: number, code: string) => `${digits(units, code)} ${code}`;
-  const spoken = (units: number, code: string) => `${digits(units, code)} ${currencyName(code)}`;
+  const digits = (units: number, code: string) => code === BAHT ? writeShort(shownUnits(units, code), exponent(code), marks) : exactDigits(units, code);
+  const exactDigits = (units: number, code: string) => code === GOLD ? writeWeight(units, marks) : (code === BAHT ? writeShort : writeAmount)(units, exponent(code), marks);
+  /** With its currency. Gold is weighed in baht, so it says each time that it is gold. */
+  const named = (digits: string, code: string) => code === GOLD ? say('goldWeight', {weight: digits}) : `${digits} ${code}`;
+  const spokenAs = (digits: string, code: string) => code === GOLD ? say('goldSpoken', {weight: digits}) : `${digits} ${currencyName(code)}`;
+  /** "1,200 THB", "12.50 USD" or "1.5 baht gold". */
+  const money = (units: number, code: string) => named(digits(units, code), code);
+  const spoken = (units: number, code: string) => spokenAs(digits(units, code), code);
   /** The same with the satang, when there are any. */
-  const exact = (units: number, code: string) => `${exactDigits(units, code)} ${code}`;
+  const exact = (units: number, code: string) => named(exactDigits(units, code), code);
   const accountOf = (id: string) => accounts.find(account => account.accountId === id);
   const nameOf = (id: string | null) => (id && names[id]) ?? '';
 
@@ -66,8 +70,22 @@ export function useLedger() {
   function describe(transaction: Transaction, inAccount?: string, inCategory = false): Description {
     const {kind, merchant, entries, originalAmount, originalCurrency, ownerUserId, counterpartyUserId} = transaction;
     const [first] = entries, second = entries.find(entry => entry.lineNo === 2), account = accountOf(first.accountId), currency = account?.currency ?? '';
-    const about = (...parts: (string | null | undefined)[]) => parts.filter((part): part is string => Boolean(part));
+    const about = (...parts: (string | null | undefined | false)[]) => parts.filter((part): part is string => Boolean(part));
     const line = (units: number, code: string, sign?: Line['sign']): Line => ({currency: code, units, sign: sign ?? (units < 0 ? '-' : '+')});
+    const deal = dealOf(transaction, accountOf);
+    if (deal) {
+      const {mode, goldId, weight, money: paid, moneyId} = deal, sale = mode === 'sell', word = sale ? 'sold' : 'bought', spokenTitle = say(word, {weight: spoken(weight, GOLD)}), {profit, goldPrice} = transaction;
+      if (inAccount === goldId) {
+        const price = goldPrice ?? averageOf({weight, cost: paid}) ?? 0, each = {icon: {row: word} as const, title: say(word, {weight: digits(weight, GOLD)}), spokenTitle, details: [say('each', {amount: money(price, BAHT)})], spokenDetails: say('each', {amount: spoken(price, BAHT)})};
+        // What came of a sale is not known before the list was asked for again.
+        if (!sale) return {...each, lines: [line(paid, BAHT, '')]};
+        if (profit === undefined) return {...each, lines: []};
+        const shown = line(profit, BAHT), sign = signOf(shown);
+        return {...each, lines: [shown], word: say(sign === '-' ? 'loss' : 'profit'), spokenLine: say(sign === '-' ? 'lossOf' : 'profitOf', {amount: spoken(profit, BAHT)}), flow: !sign ? undefined : sign === '-' ? 'out' : 'in'};
+      }
+      // That it is gold stands in the title, so one account is enough.
+      return {icon: {row: moneyId ? 'transfer' : 'opening'}, title: say(word, {weight: money(weight, GOLD)}), spokenTitle, details: about(!inAccount && moneyId ? accountOf(moneyId)?.name : accountOf(goldId)?.name), lines: [line(paid, BAHT, inAccount ? sale ? '+' : '-' : '')]};
+    }
     if (kind === 'opening' || kind === 'adjustment') return {icon: {row: kind === 'opening' ? 'opening' : 'correction'}, title: say(kind === 'opening' ? 'opening' : 'correction'), details: about(inAccount ? null : account?.name), lines: [line(first.amount, currency)]};
     if (kind !== 'transfer' || !second) {
       const sign = kind === 'expense' ? '-' : '+', lines = [line(originalAmount ?? 0, originalCurrency ?? currency, sign)], category = categories.find(item => item.categoryId === transaction.categoryId);
@@ -101,7 +119,7 @@ export function useLedger() {
   return {
     ...ledger, exponent, currencyName, money, spoken, exact, accountOf, nameOf, balance, describe, history,
     /** What a field starts with. Baht has no ".00" there. */
-    toField: (units: number, code: string): Amount => toAmount(units, exponent(code), marks, code === BAHT),
+    toField: (units: number, code: string): Amount => code === GOLD ? {...toAmount(units, exponent(code), marks), text: exactDigits(units, code)} : toAmount(units, exponent(code), marks, code === BAHT),
     signed: (units: number, code: string) => `${units < 0 ? MINUS : '+'}${exact(units, code)}`,
     /** Names the amount that the Save button named, or no amount where the two would not be the same. */
     savedText: (units: number, code: string) => code === BAHT && units % SATANG ? say('savedPlain') : say('saved', {amount: money(units, code)}),
@@ -118,7 +136,7 @@ export function useLedger() {
       return {text: say('aboutBaht', {amount: `${minus ? MINUS : ''}${money(units, BAHT)}`}), spoken: say('aboutBaht', {amount: `${minus ? `${say('spokenMinus')} ` : ''}${spoken(units, BAHT)}`})};
     },
     /** One side of a rate: "1,000 JPY", but "12.50 USD". */
-    rateSide: (units: number, code: string) => ({text: `${writeShort(units, exponent(code), marks)} ${code}`, spoken: `${writeShort(units, exponent(code), marks)} ${currencyName(code)}`}),
+    rateSide: (units: number, code: string) => {const text = writeShort(units, exponent(code), marks); return {text: named(text, code), spoken: spokenAs(text, code)}},
     lineText: (line: Line) => `${signOf(line) === '-' ? MINUS : signOf(line)}${money(line.units, line.currency)}`,
     lineSpoken: (line: Line) => `${signOf(line) ? `${say(signOf(line) === '-' ? 'spokenOut' : 'spokenIn')}, ` : ''}${spoken(line.units, line.currency)}`,
   };

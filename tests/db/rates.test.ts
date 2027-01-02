@@ -34,7 +34,7 @@ test('a rate is saved once, corrected, removed and brought back by either person
   assert.deepEqual([answers.map(answer => answer.status), answers.filter(answer => !answer.body.replayed).length], [Array(4).fill(200), 1]);
   const {createdAt, updatedAt, ...record} = answers[0].body.record;
   assert.ok(createdAt && updatedAt);
-  assert.deepEqual(record, {...data, source: null, removedAt: null, version: 1});
+  assert.deepEqual(record, {...data, sellingAmount: null, source: null, removedAt: null, version: 1});
   assert.deepEqual((await ratesOf('JPY', pat)).map(without), [{...record, createdAt}]);
   // The other person corrects it. The first one, who has not seen that, is shown it and changes nothing.
   const again = randomUUID(), changed = await runAs(pat, 'rate.update', {rateId: data.rateId, currencyAmount: 10_000, bahtAmount: 236_000}, 1, again);
@@ -177,7 +177,7 @@ test('up to a day, the hint is the last real exchange, and says when there is on
   await run('transaction.confirm', {transactionId: guess.transactionId, confirmed: true}, 1);
   assert.deepEqual(await hint('from=SGD&to=THB&on=2026-03-10'), {fromAmount: 1_000, toAmount: 26_500, occurredOn: '2026-03-05', isReal: true});
   assert.equal(await hint('from=SGD&to=THB&on=2026-03-10', pat), null);
-  for (const [query, field] of [['from=SGD&to=THB&on=today', 'on'], ['from=SGD&to=THB&on=2026-02-30', 'on'], ['from=SGD&to=THB&on=', 'on'], ['from=SGD&to=THB&on=2026-03-10&on=2026-03-11', 'query']]) assert.deepEqual(said(await call(`/api/rate-hint?${query}`)), [400, 'invalid_request', field], query);
+  for (const [query, field] of [['from=SGD&to=THB&on=today', 'on'], ['from=SGD&to=THB&on=2026-02-30', 'on'], ['from=SGD&to=THB&on=', 'on'], ['from=SGD&to=THB&on=2026-03-10&on=2026-03-11', 'query'], ['from=GLD&to=THB', 'from'], ['from=THB&to=GLD', 'to']]) assert.deepEqual(said(await call(`/api/rate-hint?${query}`)), [400, 'invalid_request', field], query);
 });
 test('in the view of someone, the rates can be read and nothing is changed', async () => {
   const data = rate('CNY', day, 100, 50_000);

@@ -9,6 +9,7 @@ import {DeleteQuestion, DeleteRow, deleting} from './BalanceSheet.tsx';
 import {leaveControl, Sheet} from './dialogs.tsx';
 import {AmountField, AmountInput, DayField, dayFits, Group, NoteField, Segments, SelectField, SwitchRow, Trouble, useAmountProblem} from './fields.tsx';
 import {useFinding} from './finding.ts';
+import {forMoney} from './gold.ts';
 import {Icon} from './Icon.tsx';
 import {NotPaid} from './Income.tsx';
 import {useLanguage} from './language.tsx';
@@ -93,7 +94,7 @@ export function EntrySheet({kind: asked = 'expense', transaction, work: given, p
   const [entry, setEntry] = useState(opened ?? null), [hitch, setHitch] = useState<'failed' | 'locked' | 'changed' | 'deleted' | null>(null), [keeping, setKeeping] = useState(false);
   const forWork = asked === 'work' || job !== null || (opened !== undefined && isWaitingWork(opened)), lastDay = forWork ? lastWorkDay() : localDay();
   // Accounts used last come first, in the order they had when the sheet opened.
-  const [ordered] = useState(() => accounts.filter(account => !account.archivedAt).sort((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '') || a.name.localeCompare(b.name)));
+  const [ordered] = useState(() => forMoney(accounts).filter(account => !account.archivedAt).sort((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '') || a.name.localeCompare(b.name)));
   const field = (units: number, currency: string): Typed => ({value: toField(units, currency), currency});
   const start = (from: Transaction | null, of: Work | null = job, waits: Waiting | null = entry): Values => {
     if (!from) return {paid: false, paidOn: '', amount: NO_AMOUNT, currency: asked === 'transfer' ? '' : user.defaultCurrency, accountId: startAccount(ordered, accountId, defaultAccountId), category: '', merchant: '', toUserId: '', toAccountId: '', date: forWork ? workDay() : localDay(), note: '', other: null, baht: null};

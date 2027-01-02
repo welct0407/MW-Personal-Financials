@@ -57,7 +57,7 @@ test('an entry is saved once, listed, changed, deleted and restored, and the bal
   assert.equal(answers.filter(answer => !answer.body.replayed).length, 1);
   const {createdAt, updatedAt, ...record} = answers[0].body.record;
   assert.ok(createdAt && updatedAt);
-  assert.deepEqual(record, {transactionId: data.transactionId, kind: 'expense', ownerUserId: kimId, counterpartyUserId: null, occurredOn: day, categoryId: expense, originalCurrency: 'THB', originalAmount: 12_050, bahtAmount: 12_050, isEstimate: false, merchant: null, note: 'Lunch', voidedAt: null, version: 1, enteredBy: null, changedBy: null, workId: null, workedOn: null, workVersion: null, workCreatedAt: null,
+  assert.deepEqual(record, {transactionId: data.transactionId, kind: 'expense', ownerUserId: kimId, counterpartyUserId: null, occurredOn: day, categoryId: expense, originalCurrency: 'THB', originalAmount: 12_050, bahtAmount: 12_050, goldPrice: null, isEstimate: false, merchant: null, note: 'Lunch', voidedAt: null, version: 1, enteredBy: null, changedBy: null, workId: null, workedOn: null, workVersion: null, workCreatedAt: null,
     entries: [{lineNo: 1, accountId: wallet, amount: -12_050}]});
   assert.equal(await count('transactions WHERE transaction_id = $1', [data.transactionId]), 1);
   assert.equal(await balanceOf(wallet), 87_950);
@@ -396,7 +396,7 @@ test('a transfer to the other person is one record, and each side sees its own p
   assert.deepEqual([answers.map(answer => answer.status), answers.filter(answer => !answer.body.replayed).length], [Array(4).fill(200), 1]);
   const seen = async (email: string, query = 'limit=100') => (await list(query, email)).transactions.find(item => item.transactionId === transactionId);
   const balances = async () => [await balanceOf(from), await balanceOf(savings, lee), await balanceOf(dollars, lee)];
-  const {createdAt, updatedAt, ...record} = answers[0].body.record, shared = {transactionId, kind: 'transfer', ownerUserId: kimId, counterpartyUserId: leeId, occurredOn: day, categoryId: null, originalCurrency: null, originalAmount: null, bahtAmount: null, isEstimate: true, merchant: null, note: 'Rent', voidedAt: null, version: 1, enteredBy: null, changedBy: null, workId: null, workedOn: null, workVersion: null, workCreatedAt: null};
+  const {createdAt, updatedAt, ...record} = answers[0].body.record, shared = {transactionId, kind: 'transfer', ownerUserId: kimId, counterpartyUserId: leeId, occurredOn: day, categoryId: null, originalCurrency: null, originalAmount: null, bahtAmount: null, goldPrice: null, isEstimate: true, merchant: null, note: 'Rent', voidedAt: null, version: 1, enteredBy: null, changedBy: null, workId: null, workedOn: null, workVersion: null, workCreatedAt: null};
   assert.deepEqual(record, {...shared, entries: [{lineNo: 1, accountId: from, amount: -354_321}, {lineNo: 2, accountId: dollars, amount: 10_000, accountName: 'Lees dollars', currency: 'USD'}]});
   assert.deepEqual(await seen(kim), {createdAt, updatedAt, ...record});
   assert.deepEqual(await seen(lee), {createdAt, updatedAt, ...shared, entries: [{lineNo: 2, accountId: dollars, amount: 10_000}]});

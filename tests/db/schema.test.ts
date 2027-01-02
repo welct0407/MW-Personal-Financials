@@ -25,7 +25,7 @@ const addAccount = async (person: string, name = `Wallet ${randomUUID()}`): Prom
 
 test('the first currencies and categories are there', async () => {
   const {rows: currencies} = await api.query('SELECT code, exponent FROM app.currencies');
-  assert.equal(currencies.length, 13);
+  assert.equal(currencies.length, 14);
   assert.deepEqual(currencies.filter(row => row.exponent === 0).map(row => row.code).sort(), ['JPY', 'KRW', 'VND']);
   const {rows} = await owner.query('SELECT kind, count(*)::int AS n FROM app.categories WHERE created_by IS NULL AND name_en IS NOT NULL AND name_th IS NOT NULL GROUP BY kind ORDER BY kind');
   assert.deepEqual(rows, [{kind: 'expense', n: 14}, {kind: 'income', n: 5}]);

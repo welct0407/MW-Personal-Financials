@@ -5,6 +5,8 @@ import {BAHT} from './amount.ts';
 import type {Account, NetWorth} from './api.ts';
 import {returnFocus} from './dialogs.tsx';
 import {Group} from './fields.tsx';
+import {forMoney, isGold} from './gold.ts';
+import {GoldGain} from './GoldGain.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import type {Loan} from './loan.ts';
@@ -12,7 +14,7 @@ import {Figure, Main} from './Month.tsx';
 import {dayText, Spoken, useLedger} from './money.tsx';
 import {OfflineContext} from './offline.tsx';
 import {RateText, useRateDay} from './Rates.tsx';
-import {daysBetween, isOld, isOnline, rateOfDay} from './rates.ts';
+import {comesItself, daysBetween, isOld, rateOfDay} from './rates.ts';
 import {useSay} from './wording.ts';
 import {type FromLoans, type Part, partsOf, roundedApart, totalOf} from './worth.ts';
 
@@ -40,7 +42,7 @@ function Total({worth, loan, today}: Pick<WorthProps, 'worth' | 'loan' | 'today'
   const missing = withoutRate.map(accountOf).filter(account => account !== undefined), names = missing.slice(0, NAMED).map(({name}) => name).join(', '), more = missing.length - NAMED;
   const date: Record<string, string> = rateOn === null ? {} : {date: dayText(rateOn, language), days: String(daysBetween(rateOn, today))};
   return <>
-    {typeof sum === 'string' ? <p>{sum}</p> : <><Main units={sum} quiet={profit.status === 'loading' && !offline}/><small className={old ? 'old' : undefined}>{say(rateOn === null ? 'netWorthNote' : old ? 'netWorthOld' : 'netWorthRate', date)}</small></>}
+    {typeof sum === 'string' ? <p>{sum}</p> : <><Main units={sum} quiet={profit.status === 'loading' && !offline}/><small className={old ? 'old' : undefined}>{say(rateOn === null || rateOn >= today ? 'netWorthNote' : old ? 'netWorthOld' : 'netWorthRate', date)}</small></>}
     {(profit.status === 'missing' || (profit.status === 'loading' && offline)) && <small className="old">{say('loanMissing')}</small>}
     {owed.status === 'missing' && <small className="old">{say('owedMissing')}</small>}
     {missing.length > 0 && <small className="old">{say(more > 0 ? 'notIncludedMore' : 'notIncluded', {accounts: names, count: String(more)})}</small>}
@@ -70,7 +72,7 @@ function AskAgain({loan: {profit, owed, busy, retry}, describedBy, speak}: Pick<
 export function NetWorthCard({address, worth, loan}: Pick<WorthProps, 'worth' | 'loan'> & {address: string}) {
   const {accounts, accountOf, defaultAccountId} = useLedger(), {t} = useLanguage(), say = useSay(), offline = useContext(OfflineContext), sum = useSum(worth, loan), {profit, owed} = loan, chosen = accountOf(defaultAccountId ?? '');
   // As in the list of accounts: with one account there is no default to speak of.
-  const first = chosen && accounts.filter(({archivedAt}) => !archivedAt).length > 1 ? chosen : null, waits = profit.status === 'loading' && !offline;
+  const first = chosen && forMoney(accounts).filter(({archivedAt}) => !archivedAt).length > 1 ? chosen : null, waits = profit.status === 'loading' && !offline;
   const incomplete = worth.withoutRate.length > 0 || profit.status === 'missing' || owed.status === 'missing' || (profit.status === 'loading' && offline);
   return <div className={first ? 'card summary leads leads-second' : 'card summary leads'}>{first && <DefaultBalance account={first}/>}
     <h2><a id={NET_WORTH} href={address}><span>{say('netWorth')}{incomplete ? <span className="old"> · {say('incomplete')}</span> : waits && ` · ${t('Loading', 'กำลังโหลด')}`}</span><Icon name="next"/></a></h2>
@@ -92,7 +94,7 @@ export function WorthPage({worth, loan, today, finding, addRate, still, speak}: 
   return <>
     <div className="card summary"><h2>{say('total')}</h2><Total worth={worth} loan={loan} today={today}/></div>
     {roundedApart(parts, loan, totalOf(worth, loan)) && <p className="note note-above">{say('roundedApart')}</p>}
-    <ByType accounts={parts.map(({account}) => account)} row={account => <PartRow part={partOf.get(account.accountId) as Part} today={today} still={still} addRate={finding && isOnline(account.currency) ? undefined : addRate}/>}/>
+    <ByType accounts={parts.map(({account}) => account)} row={account => <PartRow part={partOf.get(account.accountId) as Part} today={today} still={still} addRate={finding && comesItself(account.currency) ? undefined : addRate}/>}/>
     {(profit.status !== 'none' || owed.status !== 'none') && <Group title={say('loanBusiness')}>{profit.status !== 'none' && <div className="row money money-plain">
       <LoanTile waits={waits}/><span className="row-text" id={profitId}>{waits ? <span role="status">{say('loanLoading')}</span> : say(profit.status === 'ok' ? 'loanProfit' : 'loanMissing')}</span>
       {profit.status === 'ok' ? <span className="row-value"><Spoken text={baht(profit.unsettled).text} spoken={baht(profit.unsettled).spoken}/></span> : again(profitId)}
@@ -102,13 +104,14 @@ export function WorthPage({worth, loan, today, finding, addRate, still, speak}: 
     </div>}</Group>}
   </>;
 }
-/** In baht, with the balance in the account's own currency and the rate below. What has no rate is not counted, and says so. */
+/** In baht, with the balance in the account's own currency and the rate below. What has no rate is not counted, and says so. Gold has its price on its own screen, so here it says nothing of it but that it is old, and below the name what the gold has gained or lost. */
 function PartRow({part: {account, baht: value}, today, still, addRate}: {part: Part; today: string; still: boolean; addRate?: (currency: string) => void}) {
-  const {language} = useLanguage(), {balance, baht, rates} = useLedger(), say = useSay(), rateDay = useRateDay(), own = balance(account), {currency, rateOn, archivedAt} = account;
+  const {language} = useLanguage(), {balance, baht, rates} = useLedger(), say = useSay(), rateDay = useRateDay(), own = balance(account), {currency, rateOn, archivedAt} = account, gold = isGold(account);
   const foreign = currency !== BAHT, held = Boolean(account.balance), rate = foreign && held && value !== null && rateOn ? rateOfDay(rates ?? [], currency, rateOn) : undefined;
   const lines: [string, ReactNode][] = [];
   if (archivedAt) lines.push(['archived', say('archivedTag')]);
-  if (value === null) lines.push(['none', say(rateOn ? 'netWorthTooLarge' : 'noRateRow')]);
+  if (value === null) lines.push(['none', say(rateOn ? 'netWorthTooLarge' : gold ? 'noPrice' : 'noRateRow')]);
+  else if (gold) {if (held) lines.push(['gain', <GoldGain key="gain" account={account}/>]); if (rateOn && held && isOld(rateOn, today)) lines.push(['day', say('dateOld', {date: dayText(rateOn, language), days: String(daysBetween(rateOn, today))})])}
   else if (rate) lines.push(['rate', <RateText key="rate" rate={rate}/>], ['day', isOld(rate.rateOn, today) ? say('dateOld', {date: rateDay(rate), days: String(daysBetween(rate.rateOn, today))}) : rateDay(rate)]);
   else if (foreign && held && rateOn) lines.push(['day', say('valueDate', {date: dayText(rateOn, language)})]);
   const counted = foreign && held && value !== null, main = counted || !foreign ? baht(value ?? 0) : own;
@@ -116,6 +119,6 @@ function PartRow({part: {account, baht: value}, today, still, addRate}: {part: P
     <AccountLogo account={account}/>
     <span className="row-text"><span>{account.name}</span>{lines.map(([key, line]) => <small key={key}>{line}</small>)}</span>
     <span className="row-value"><Spoken text={main.text} spoken={main.spoken}/>{(counted || own.word) && <small>{counted && <Spoken text={own.text} spoken={own.spoken}/>}{counted && own.word && ' · '}{own.word}</small>}</span>
-    {addRate && value === null && !rateOn && <button className="secondary-button" type="button" disabled={still} onClick={() => addRate(currency)}>{say('addRateOf', {currency})}</button>}
+    {addRate && value === null && !rateOn && <button className="secondary-button" type="button" disabled={still} onClick={() => addRate(currency)}>{gold ? say('addPrice') : say('addRateOf', {currency})}</button>}
   </div>;
 }

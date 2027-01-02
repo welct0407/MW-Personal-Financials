@@ -65,8 +65,8 @@ export async function open(page: Page, person: Person, screen = 'accounts', othe
 export async function leaveOut(page: Page, others: Person[] = [], currencies: string[] = []) {
   // Also as someone else asks for them.
   for (const path of ['**/api/rates', '**/api/rates?as=*']) await page.route(path, async route => {
-    const response = await route.fetch(), {rates, ...rest} = await response.json();
-    await route.fulfill({response, json: {...rest, rates: rates?.filter((rate: {currency: string}) => currencies.includes(rate.currency))}});
+    const response = await route.fetch(), {rates, gold, ...rest} = await response.json(), kept = (list?: {currency: string}[]) => list?.filter(({currency}) => currencies.includes(currency));
+    await route.fulfill({response, json: {...rest, rates: kept(rates), gold: kept(gold)}});
   });
   await page.route('**/api/session', async route => {
     const response = await route.fetch(), body = await response.json();
@@ -94,7 +94,7 @@ export async function tap(what: Locator) {
 }
 export const press = (page: Page, name: string) => tap(sheet(page).getByRole('button', {name, exact: true}));
 /** Deletes what is open. That is asked about first, by what it is. */
-export async function remove(page: Page, kind: 'expense' | 'income' | 'refund' | 'transfer' | 'opening balance' | 'correction', name = 'Delete Transaction') {
+export async function remove(page: Page, kind: 'expense' | 'income' | 'refund' | 'transfer' | 'opening balance' | 'correction' | 'purchase' | 'sale', name = 'Delete Transaction') {
   await press(page, name);
   await expect(sheet(page).last()).toHaveAccessibleName(`Delete this ${kind}?`);
   await press(page, 'Delete');

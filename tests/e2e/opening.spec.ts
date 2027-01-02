@@ -589,3 +589,72 @@ for (const [language, scheme] of [['en', 'light'], ['th', 'dark']] as const) tes
     }
   }
 });
+
+/** The answer to the first question about who this is gets lost. Everything else comes, and so does every later answer. */
+const loseFirst = async (page: Page) => {
+  const asked: number[] = [];
+  await page.route('**/api/session', route => {asked.push(Date.now()); return asked.length === 1 ? route.abort('connectionreset') : route.fallback()});
+  return asked;
+};
+test('one lost answer at the opening: what the copy holds stays, nothing is said to be missing, and it is asked again soon', {tag: '@desktop-iphone'}, async ({page, person}) => {
+  await alex(page, person);
+  await page.goto('/#transactions');
+  const asked = await loseFirst(page);
+  await page.reload();
+  await expect(pill(page)).toBeVisible();
+  await expect(row(page, 'Noodles')).toBeVisible();
+  await expect(pill(page)).toHaveCount(0, {timeout: 8_000});
+  await expect(row(page, 'Noodles')).toBeVisible();
+  expect(asked.length).toBe(2);
+  expect(asked[1] - asked[0]).toBeLessThan(6_000);
+});
+test('a copy from before there was anything says so of nothing: what is not loaded is only not there yet', {tag: '@desktop-iphone'}, async ({page, person}) => {
+  await open(page, person, 'overview');
+  await copied(page, ({accounts, transactions}) => !accounts.length && !transactions.length);
+  // Entered elsewhere since.
+  await seed(person, async at => {const vault = await at.account('Vault', {opening: 1_000_000}); await at.spend(vault, 5_000, today(), {merchant: 'Noodles'})});
+  for (const [screen, there] of [['transactions', 'Noodles'], ['accounts', 'Vault'], ['overview', 'Net Worth']] as const) {
+    await page.evaluate(to => {location.hash = to}, screen);
+    await rewrite(page, {accounts: [], transactions: [], month: {month: month(), expenses: [], income: []}});
+    const asked = await loseFirst(page);
+    await page.reload();
+    await expect(pill(page)).toBeVisible();
+    await listen(page);
+    await expect(page.getByRole('main')).toContainText('This appears when you are online.');
+    await expect(page.getByRole('main')).toContainText(there, {timeout: 8_000});
+    expect(asked.length).toBe(2);
+    expect(await heard(page)).not.toMatch(/No Transactions|No Accounts|Add an account|Nothing in/);
+    await page.unroute('**/api/session');
+    await leaveOut(page);
+    await copied(page, ({transactions}) => transactions.length > 0);
+  }
+});
+test('without a copy a lost answer is made up for after two seconds, then five, and not while the device says that it is offline', {tag: '@desktop-iphone'}, async ({page, person}) => {
+  await alex(page, person);
+  await page.goto('/#transactions');
+  await copied(page);
+  await rewrite(page, null);
+  await page.clock.install();
+  let asked = 0;
+  await page.route('**/api/session', route => {asked++; return route.abort('connectionreset')});
+  await page.reload();
+  await expect(page.getByRole('heading', {name: 'You’re Offline'})).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText('No Transactions');
+  expect(asked).toBe(1);
+  for (const [wait, times] of [[2_500, 2], [5_500, 3]] as const) {await page.clock.runFor(wait); await expect.poll(() => asked).toBe(times); await expect(pill(page)).toBeVisible(); await page.waitForTimeout(300)}
+  // From then on only every thirty seconds.
+  await page.clock.runFor(15_000);
+  await page.waitForTimeout(300);
+  expect(asked).toBe(3);
+  await page.clock.runFor(16_000);
+  await expect.poll(() => asked).toBe(4);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', {get: () => false}));
+  asked = 0;
+  await page.reload();
+  await expect(page.getByRole('heading', {name: 'You’re Offline'})).toBeVisible();
+  await expect.poll(() => asked).toBe(1);
+  await page.waitForTimeout(300);
+  await page.clock.runFor(12_000);
+  await page.waitForTimeout(300);
+  expect(asked).toBe(1);
+});

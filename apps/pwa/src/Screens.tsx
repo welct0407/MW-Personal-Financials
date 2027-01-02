@@ -1,6 +1,7 @@
 import {type ReactNode, type RefObject, useContext, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {AccountDetail, AccountSheet, Accounts, type Opened} from './Accounts.tsx';
+import {BAHT} from './amount.ts';
 import {isWork, type Person, type Transaction, type Work} from './api.ts';
 import {BalanceSheet} from './BalanceSheet.tsx';
 import {BudgetSheet} from './BudgetSheet.tsx';
@@ -10,6 +11,8 @@ import {leaveControl, mustGo, returnFocus, useCovered} from './dialogs.tsx';
 import {type EntryKind, EntrySheet} from './EntrySheet.tsx';
 import {BUDGETS} from './features.ts';
 import {Group, Still} from './fields.tsx';
+import {dealOf, forMoney} from './gold.ts';
+import {GoldSheet} from './GoldSheet.tsx';
 import {useHold} from './holds.ts';
 import {Icon} from './Icon.tsx';
 import {Income, incomeMonths} from './Income.tsx';
@@ -50,7 +53,7 @@ type ScreensProps = {
  * about the person whose app it is. Where there is no `send`, nothing that changes anything is there either.
  */
 export function Screens({place, wide, orders, message, setMessage, speak, own}: ScreensProps) {
-  const {language: spoken, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), about = useFor(), to = useTo(), {user, people, other, send, accounts, categories, outdated, read, refresh, watch, offline, copied, updating, stored, loadedAt, waiting} = useSession(), /** Nothing here can be opened or changed yet. */ still = copied !== null, {savedText} = useLedger();
+  const {language: spoken, t} = useLanguage(), say = useSay(), sayParts = useSayParts(), about = useFor(), to = useTo(), {user, people, other, send, accounts, categories, outdated, read, refresh, watch, offline, copied, updating, stored, loadedAt, waiting} = useSession(), /** Nothing here can be opened or changed yet. */ still = copied !== null, {savedText, accountOf} = useLedger();
   const [sheet, setSheet] = useState<Sheets | null>(null), [addingCategory, setAddingCategory] = useState(false), [addingRate, setAddingRate] = useState(false), [sortingHere, setSorting] = useState(false), [listed, setListed] = useState(EVERYTHING);
   useHold(Object.keys(filterOf(listed, accounts)).length > 0 || searchOf(listed) !== null, 'seen');
   const unsaved = own && [own.currency, own.language].find(({problem}) => problem), cameFrom = own?.cameFrom;
@@ -63,7 +66,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   // Without a load it is not known whether it is there.
   const wrong = stored ? null : place.id === 'account' && !account ? to('accounts') : place.id === 'net-worth' && !accounts.length ? to('overview') : place.id === 'income' && place.month !== undefined && place.month !== month ? to('income') : ((place.id === 'budget' || place.id === 'category') && !category) || (place.month !== undefined && place.month !== month) ? to(planned ? 'budgets' : 'overview') : null;
   // The copy can be without what was added elsewhere since, so the first load decides.
-  const missing = still ? null : wrong, unknown = still && wrong !== null;
+  const missing = still ? null : wrong, unknown = still && (wrong !== null || (place.id === 'overview' && !accounts.length) || (place.id === 'accounts' && !live.length));
   // Asked again with every change of the address: the next wrong one can come before the last change was heard of.
   useEffect(() => {if (missing && place.hash !== missing) mustGo(missing)}, [missing, place]);
   const here = missing ? placeFromHash(missing, place.tab) : place, {id} = here, screen = screens[id], sorting = sortingHere && id === 'categories' && !offline, at = account?.accountId ?? (category ? `${category.categoryId} ${month}` : id);
@@ -100,8 +103,9 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   const add = (kind: EntryKind) => {
     if (offline && other) return tell(say('controlOffline', {name: other.person.displayName}));
     if (offline && !canWait(kind)) return updating ? tellSoon() : tell(say('transferOffline'));
-    if (!live.length && offline) return updating ? tellSoon() : tell(say('noAccountOffline'));
-    open(live.length ? {sheet: 'entry', kind, accountId: account?.accountId} : {sheet: 'account', hint: say('noAccounts')});
+    const some = forMoney(live).length > 0;
+    if (!some && offline) return updating ? tellSoon() : tell(say('noAccountOffline'));
+    open(some ? {sheet: 'entry', kind, accountId: account?.accountId} : {sheet: 'account', hint: say('noAccounts')});
   };
   /** What waits is looked at once more first: by now it may be on its way, or gone. */
   const openWaiting = async (transactionId: string) => {
@@ -141,8 +145,8 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
   const close = () => setSheet(null);
   const saved = (record: Transaction | Work) => {
     const {originalAmount, originalCurrency, entries: [line]} = isWork(record) ? asIncome(record) : record, transaction = isWork(record) ? record.transaction : record;
-    const code = accounts.find(item => item.accountId === line.accountId)?.currency ?? '';
-    const text = originalAmount !== null && originalCurrency ? savedText(originalAmount, originalCurrency) : savedText(Math.abs(line.amount), code);
+    const code = accounts.find(item => item.accountId === line.accountId)?.currency ?? '', deal = transaction && dealOf(transaction, accountOf);
+    const text = deal ? savedText(deal.money, BAHT) : originalAmount !== null && originalCurrency ? savedText(originalAmount, originalCurrency) : savedText(Math.abs(line.amount), code);
     // Unpaid work is in no list of transactions, whatever is shown.
     // Whether a search still finds it is for the API to say.
     const ofList = id === 'transactions' && transaction !== null && !belongs(transaction, filterOf(listed, accounts));
@@ -178,6 +182,7 @@ export function Screens({place, wide, orders, message, setMessage, speak, own}: 
     {sheet?.sheet === 'entry' && <EntrySheet kind={sheet.kind} transaction={sheet.transaction} work={sheet.work} pay={sheet.pay} accountId={sheet.accountId} close={close} saved={saved} deleted={deleted} marked={marked} kept={tell}/>}
     {sheet?.sheet === 'waiting' && <WaitingLedger entry={sheet.entry}><EntrySheet key={sheet.entry.transactionId} entry={sheet.entry} close={close} saved={saved} deleted={deleted} kept={tell} removed={removed => show({removed, on: address})}/></WaitingLedger>}
     {sheet?.sheet === 'balance' && <BalanceSheet mode={sheet.mode} account={sheet.account} transaction={sheet.transaction} close={close} saved={saved} deleted={deleted}/>}
+    {sheet?.sheet === 'gold' && <GoldSheet mode={sheet.mode} account={sheet.account} transaction={sheet.transaction} close={close} saved={saved} deleted={deleted}/>}
     {sheet?.sheet === 'account' && <AccountSheet account={sheet.account ?? null} hint={sheet.hint} close={close} archived={record => show({archived: record, preferred: user.defaultAccountId === record.accountId, on: to('accounts')})} opened={opened}/>}
     {sheet?.sheet === 'rate' && <RateSheet rate={null} currency={sheet.currency} close={close} saved={rate => show({text: sayParts('rateSaved', {rate: <RateText rate={rate}/>}), on: address})}/>}
     {BUDGETS && sheet?.sheet === 'budgets' && <BudgetSheet figures={sheet.figures} only={sheet.only} close={close} saved={from => show({text: about(say('budgetsSaved', {month: monthText(from, spoken)})), on: address})} ended={(record, amount) => show({ended: record, amount, on: address})}/>}
@@ -243,8 +248,8 @@ function OwnOverview(props: OwnOverviewProps) {
 }
 /** What every screen about a month has to ask with. */
 function useTotals(month: string) {
-  const {read, watch, copied} = useSession();
-  return useMonth(month, {ask: readTotals(read), watch, wait: copied !== null, first: copied?.month});
+  const {read, watch, copied} = useSession(), known = copied?.month;
+  return useMonth(month, {ask: readTotals(read), watch, wait: copied !== null, first: known?.expenses.length || known?.income.length ? known : null});
 }
 function Standing({today, month, choose, open, last, speak}: OwnOverviewProps) {
   const to = useTo(), {copied} = useSession(), state = useTotals(month);

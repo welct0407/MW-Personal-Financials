@@ -1,4 +1,5 @@
 import type {Data} from './data.ts';
+import {forMoney} from './gold.ts';
 import {localDay, monthOf} from './months.ts';
 import type {Account, Category, Change, Command, Currency, Entry, Kind, Merchant, MonthLine, MonthTotals, NetWorth, Order, Person, Rate, RateHint, Transaction, User, Work} from './records.ts';
 
@@ -147,7 +148,7 @@ export function formRecord(uid: string, {user, accounts, categories, currencies,
   return {
     uid, schema: SCHEMA, savedAt,
     person: {userId: user.userId, defaultCurrency: user.defaultCurrency, language: user.language},
-    accounts: accounts.filter(item => !item.archivedAt && item.ownerUserId === user.userId).map(item => ({accountId: item.accountId, name: item.name, accountType: item.accountType, currency: item.currency, lastUsedAt: item.lastUsedAt ?? null})),
+    accounts: forMoney(accounts).filter(item => !item.archivedAt && item.ownerUserId === user.userId).map(item => ({accountId: item.accountId, name: item.name, accountType: item.accountType, currency: item.currency, lastUsedAt: item.lastUsedAt ?? null})),
     categories: of('expense'),
     currencies: currencies.map(item => ({code: item.code, exponent: item.exponent, nameEn: item.nameEn, nameTh: item.nameTh})),
     rates: rates?.filter(item => !item.removedAt).map(item => ({currency: item.currency, rateOn: item.rateOn, currencyAmount: item.currencyAmount, bahtAmount: item.bahtAmount, ...(item.source && {source: item.source})})) ?? earlier?.rates ?? [],
@@ -191,7 +192,7 @@ type Shape = 'text' | 'text?' | 'number' | 'number?' | 'flag' | 'flag?' | 'day' 
 const USER = {userId: 'text', displayName: 'text', defaultCurrency: 'text', defaultAccountId: 'text?', language: 'text', isSuper: 'flag', version: 'number'} as const satisfies Partial<Record<keyof User, Shape>>;
 const PERSON = {userId: 'text', displayName: 'text', canView: 'flag'} as const satisfies Record<keyof Person, Shape>;
 const CURRENCY = {code: 'text', exponent: 'number', nameEn: 'text', nameTh: 'text'} as const satisfies Record<keyof Currency, Shape>;
-const ACCOUNT = {accountId: 'text', name: 'text', accountType: 'text', ownerUserId: 'text', currency: 'text', logo: 'text?', archivedAt: 'text?', version: 'number', balance: 'number?', bahtValue: 'number?', rateOn: 'day?', lastUsedAt: 'text?', hasOpening: 'flag?'} as const satisfies Record<keyof Account, Shape>;
+const ACCOUNT = {accountId: 'text', name: 'text', accountType: 'text', ownerUserId: 'text', currency: 'text', logo: 'text?', archivedAt: 'text?', version: 'number', balance: 'number?', bahtValue: 'number?', rateOn: 'day?', lastUsedAt: 'text?', hasOpening: 'flag?', cost: 'number?'} as const satisfies Record<keyof Account, Shape>;
 const CATEGORY = {categoryId: 'text', kind: 'text', nameEn: 'text?', nameTh: 'text?', sortOrder: 'number', work: 'flag', icon: 'text', archivedAt: 'text?', version: 'number', recentCount: 'number?'} as const satisfies Record<keyof Category, Shape>;
 const WORTH = {total: 'number?', rateOn: 'day?', withoutRate: ['text']} as const satisfies Record<keyof NetWorth, Shape>;
 const LINE = {categoryId: 'text', amount: 'number', count: 'number'} as const satisfies Record<keyof MonthLine, Shape>;

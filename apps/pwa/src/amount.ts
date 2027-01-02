@@ -6,6 +6,8 @@
 /** The largest amount the database accepts. */
 export const MAX_UNITS = 999_999_999_999;
 export const BAHT = 'THB', SATANG = 100;
+/** The unit of an account that holds gold: one baht of weight, with three decimals. It is no currency to choose, and this code is never shown. */
+export const GOLD = 'GLD';
 export type Marks = {decimal: '.' | ','; group: string};
 /** A comma is a decimal point only where the device's own number format has one. Anywhere else it only groups digits. */
 export function marksOf(parts: readonly {type: string; value: string}[]): Marks {
@@ -67,6 +69,8 @@ export function writeAmount(units: number, exponent: number, {decimal, group}: M
 }
 /** The same without decimals when they are all zero. */
 export const writeShort = (units: number, exponent: number, marks: Marks): string => units % 10 ** exponent ? writeAmount(units, exponent, marks) : writeAmount(units / 10 ** exponent, 0, marks);
+/** A weight of gold, in thousandths, without zeros at its end. */
+export const writeWeight = (units: number, marks: Marks): string => {const [whole, part] = [writeAmount(units - units % 1_000, 3, marks).slice(0, -4), String(Math.abs(units % 1_000)).padStart(3, '0').replace(/0+$/, '')]; return part ? whole + marks.decimal + part : whole};
 /** What a screen shows of an amount: baht is whole there, half a baht going away from zero. What is saved stays exact. */
 export const shownUnits = (units: number, currency: string): number => currency === BAHT ? Math.sign(units) * Math.floor((Math.abs(units) + SATANG / 2) / SATANG) * SATANG || 0 : units;
 /** What a field starts with. */

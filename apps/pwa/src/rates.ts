@@ -1,12 +1,16 @@
 /** Which proportion suggests an amount in another currency, and what that amount is. Nothing here is saved by itself. */
-import {BAHT, convert, SATANG} from './amount.ts';
+import {BAHT, convert, GOLD, SATANG} from './amount.ts';
 import type {Rate, RateHint} from './records.ts';
 
 /** The currencies whose rates the server gets from the Bank of Thailand. Those of the others are typed. */
 export const ONLINE: readonly string[] = ['USD', 'EUR', 'GBP', 'JPY', 'SGD', 'HKD', 'CNY', 'AUD', 'MYR'];
 export const isOnline = (currency: string): boolean => ONLINE.includes(currency);
+/** Nobody has to type these: they come by themselves. */
+export const comesItself = (currency: string): boolean => isOnline(currency) || currency === GOLD;
 /** How long anything waits for them. */
 export const FIND_WITHIN_MS = 5_000;
+/** The price of gold changes during the day. */
+export const GOLD_AFTER_MS = 600_000;
 
 /** A rate, or an exchange, older than this many days is an old one. */
 export const FRESH_DAYS = 7;
@@ -64,7 +68,7 @@ export function suggest(units: number, to: string, known: Proportion, least = 1)
 /* ---------- Writing down a rate ---------- */
 
 /** Whole numbers that give a rate three or four digits in baht. */
-const USUAL: Record<string, number> = {JPY: 1_000, TWD: 1_000, KRW: 10_000, VND: 100_000};
+const USUAL: Record<string, number> = {JPY: 1_000, TWD: 1_000, KRW: 10_000, VND: 100_000, [GOLD]: 1};
 /** The amount to fill in for a new rate, in smallest units: that of the currency's last rate, or else a round one. */
 export const usualAmount = (rates: readonly Rate[], currency: string, exponent: number): number => rateOf(rates, currency, '9999-12-31')?.currencyAmount ?? (USUAL[currency] ?? 100) * 10 ** exponent;
 /** The rate of exactly that day. There is one at most. */
