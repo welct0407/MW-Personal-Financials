@@ -869,7 +869,7 @@ The five points below. "Only what I see" for the language; "make update automati
    - Every touch is also heard so that an iPhone shows a pressed button (`:active`).
 3. **Net worth window:** the group with the loan profit and the owed amount has the title "Loan Business" (ธุรกิจสินเชื่อ), also while loading or missing. Since release 1.0.3 both rows have the icon of the loan app of the same environment (`loan.png` in both icon folders, made from the loan app's 512 px icon).
 4. **Day headings in Transactions** (Today, Yesterday, dates): 20 px (`--type-title3`), bold, in the label colour; the same in an account, a category and Deleted; other group titles stay small and grey.
-5. **Glass buttons.** Expense (indigo) and Work (green, drawn a little darker) are 78 % colour in light and 82 % in dark, with a blur of 8 px so the list shows softly behind, a light rim and bright top and bottom edges, and a small soft give when pressed (reduced motion: light only). White text is at least 4.5:1 over the worst backdrop. Solid for more contrast, reduced transparency, no blur support and forced colours. In the sidebar the same material on the plain ground. They still differ from the bar and from each other. The black Exit button of the read-only app keeps its solid look and may get the press.
+5. **Glass buttons.** Expense (red) and Work (green), as the amounts they lead to and the same in DEV and PROD (owner, 2 January 2027, release 1.2.0; before, Expense had the tint and Work a more yellow green), are 82 % colour in light and 84 % in dark, with a blur of 8 px so the list shows softly behind, a light rim and bright top and bottom edges, and a small soft give when pressed (reduced motion: light only). White text is at least 4.5:1 over the worst backdrop. Solid for more contrast, reduced transparency, no blur support and forced colours. In the sidebar the same material on the plain ground. They still differ from the bar and from each other. The black Exit button of the read-only app keeps its solid look and may get the press.
 
 ### Release and way back
 
@@ -1026,6 +1026,7 @@ Owner, 30 December 2026: store a round logo for each account, let each account h
 ### How it fits in
 
 - **Unit.** Gold is one more unit next to the currencies, `GLD`, in thousandths of a baht weight. An account has the type `gold` exactly when its unit is `GLD`. It is never offered as a currency.
+- **Net worth page** (owner, 2 January 2027, release 1.2.0): the row of a gold account, and no other, says below the name what the gold held has gained or lost, with the percentage, in green or red. Overview does not.
 - **Buying and selling** are transfers between a baht account and a gold account of the same person, so they are neither expense nor income, and lists, totals and net worth treat them as such. The price per baht weight is kept as typed; the total is what was really paid or received, and that is what counts.
 - **Gold already owned** is the opening balance of the account: weight, day and the total paid.
 - **Average cost.** A purchase adds weight and cost. A sale takes away cost in proportion to its weight; what was received above that is its profit. Nobody can sell more than they held on that day.

@@ -1,11 +1,12 @@
 import {useContext} from 'react';
 import {AccountLogo} from './AccountLogo.tsx';
-import {BAHT, GOLD} from './amount.ts';
+import {GOLD} from './amount.ts';
 import type {Account} from './api.ts';
 import {Group} from './fields.tsx';
-import {averageOf, percentOf} from './gold.ts';
+import {averageOf} from './gold.ts';
+import {GoldGain} from './GoldGain.tsx';
 import {useLanguage} from './language.tsx';
-import {dayText, marks, Spoken, useLedger} from './money.tsx';
+import {dayText, Spoken, useLedger} from './money.tsx';
 import {localDay} from './months.ts';
 import {OfflineContext} from './offline.tsx';
 import {isOld, rateOf} from './rates.ts';
@@ -17,14 +18,13 @@ import {useSay} from './wording.ts';
 
 /** What is there, and how far that is above or below its cost. Without a price it is only the weight. */
 function GoldCard({account}: {account: Account}) {
-  const say = useSay(), {balance, baht, money, spoken} = useLedger(), {cost = 0, bahtValue, rateOn, balance: weight = 0} = account, held = balance(account);
+  const say = useSay(), {balance, baht, money, spoken} = useLedger(), {bahtValue, rateOn, balance: weight = 0} = account, held = balance(account);
   if (typeof bahtValue !== 'number') return <div className="card balance"><div className="balance-of"><AccountLogo account={account}/><h2>{say('weight')}</h2></div><p><Spoken text={held.text} spoken={held.spoken}/></p></div>;
-  const worth = baht(bahtValue), gain = bahtValue - cost, percent = percentOf(gain, cost), {text} = baht(gain), up = gain > 0 && !text.startsWith('0 '), down = gain < 0 && !text.startsWith('0 ');
-  const part = percent === null ? null : `${up ? '+' : down ? '\u2212' : ''}${percent.toFixed(1).replace('.', marks.decimal)}%`;
+  const worth = baht(bahtValue);
   return <div className="card balance">
     <div className="balance-of"><AccountLogo account={account}/><h2>{say(rateOn && rateOn < localDay() ? 'worthThen' : 'worthToday')}</h2></div>
     <p><Spoken text={worth.text} spoken={worth.spoken}/></p>
-    {weight > 0 && <p className="about"><b className={up ? 'money-in' : down ? 'money-out' : undefined}><Spoken text={`${up ? '+' : ''}${text}${part ? ` (${part})` : ''}`} spoken={`${say(down ? 'lossOf' : 'profitOf', {amount: spoken(Math.abs(gain), BAHT)})}${percent === null ? '' : `, ${percent.toFixed(1)}%`}`}/></b></p>}
+    {weight > 0 && <p className="about"><b><GoldGain account={account}/></b></p>}
     <small><Spoken text={money(weight, GOLD)} spoken={spoken(weight, GOLD)}/></small>
   </div>;
 }

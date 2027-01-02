@@ -6,6 +6,7 @@ import type {Account, NetWorth} from './api.ts';
 import {returnFocus} from './dialogs.tsx';
 import {Group} from './fields.tsx';
 import {forMoney, isGold} from './gold.ts';
+import {GoldGain} from './GoldGain.tsx';
 import {Icon} from './Icon.tsx';
 import {useLanguage} from './language.tsx';
 import type {Loan} from './loan.ts';
@@ -103,14 +104,14 @@ export function WorthPage({worth, loan, today, finding, addRate, still, speak}: 
     </div>}</Group>}
   </>;
 }
-/** In baht, with the balance in the account's own currency and the rate below. What has no rate is not counted, and says so. Gold has its price on its own screen, so here it says nothing of it but that it is old. */
+/** In baht, with the balance in the account's own currency and the rate below. What has no rate is not counted, and says so. Gold has its price on its own screen, so here it says nothing of it but that it is old, and below the name what the gold has gained or lost. */
 function PartRow({part: {account, baht: value}, today, still, addRate}: {part: Part; today: string; still: boolean; addRate?: (currency: string) => void}) {
   const {language} = useLanguage(), {balance, baht, rates} = useLedger(), say = useSay(), rateDay = useRateDay(), own = balance(account), {currency, rateOn, archivedAt} = account, gold = isGold(account);
   const foreign = currency !== BAHT, held = Boolean(account.balance), rate = foreign && held && value !== null && rateOn ? rateOfDay(rates ?? [], currency, rateOn) : undefined;
   const lines: [string, ReactNode][] = [];
   if (archivedAt) lines.push(['archived', say('archivedTag')]);
   if (value === null) lines.push(['none', say(rateOn ? 'netWorthTooLarge' : gold ? 'noPrice' : 'noRateRow')]);
-  else if (gold) {if (rateOn && held && isOld(rateOn, today)) lines.push(['day', say('dateOld', {date: dayText(rateOn, language), days: String(daysBetween(rateOn, today))})])}
+  else if (gold) {if (held) lines.push(['gain', <GoldGain key="gain" account={account}/>]); if (rateOn && held && isOld(rateOn, today)) lines.push(['day', say('dateOld', {date: dayText(rateOn, language), days: String(daysBetween(rateOn, today))})])}
   else if (rate) lines.push(['rate', <RateText key="rate" rate={rate}/>], ['day', isOld(rate.rateOn, today) ? say('dateOld', {date: rateDay(rate), days: String(daysBetween(rate.rateOn, today))}) : rateDay(rate)]);
   else if (foreign && held && rateOn) lines.push(['day', say('valueDate', {date: dayText(rateOn, language)})]);
   const counted = foreign && held && value !== null, main = counted || !foreign ? baht(value ?? 0) : own;

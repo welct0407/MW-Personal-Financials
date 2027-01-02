@@ -360,6 +360,26 @@ for (const control of [false, true]) test(`${control ? 'full control' : 'read on
   await expect(fact(page, 'Gold Price Today')).toContainText('57,600 THB');
   expect(asked).toBe(1);
 });
+test('among the net worth its row says what it has gained or lost, in green or red, and no other row does', async ({page, person}) => {
+  const {bank, gold} = await start(person);
+  await open(page, person, 'net-worth');
+  const gain = row(page, 'Bars').locator('.row-text small');
+  await expect(gain).toHaveCount(1);
+  await expect(gain).toContainText('+16,800 THB (+10.8%)');
+  await expect(gain).toContainText('Profit, 16,800 Thai baht, 10.8%');
+  await expect(gain.locator('.money-in')).toHaveCSS('color', GREEN);
+  await expect(page.getByRole('main').locator('.money-in, .money-out')).toHaveCount(1);
+  // Bought far above the price of today, so there is a loss.
+  await seed(person, at => at.gold(gold, bank, 1_000, 9_000_000, ago(1)));
+  await page.reload();
+  await expect(gain).toContainText('\u221215,600 THB (\u22126.3%)');
+  await expect(gain.locator('.money-out')).toHaveCSS('color', RED);
+  // With nothing left there is nothing to gain.
+  await seed(person, at => at.gold(gold, bank, -4_000, 5_760_000, ago(0)));
+  await page.reload();
+  await expect(page.getByText('Accounts minus debts.')).toBeVisible();
+  await expect(page.getByRole('main').locator('.money-in, .money-out')).toHaveCount(0);
+});
 test('without a connection gold is only looked at', {tag: '@desktop-iphone'}, async ({page, person, context}) => {
   await start(person);
   await open(page, person);

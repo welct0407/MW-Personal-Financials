@@ -79,12 +79,15 @@
   --pay-fill: #146c2e;
   --on-pay-fill: #ffffff;
   /* The buttons for an expense and for work: coloured glass over what scrolls below. White text is at least 4.5:1 on them, even
-     where all of that is white (work.spec.ts). Their light keeps to the rim, clear of the text. The green is more yellow than
-     the teal beside it in PROD. */
-  --work-button: #2f7d12;
+     where all of that is white (work.spec.ts). Their light keeps to the rim, clear of the text. Red and green as the amounts
+     they lead to, and the same in DEV and PROD. */
+  --expense-button: #b3261e;
+  --expense-edge: transparent;
+  --adder-glass: rgba(184, 20, 20, .82);
+  --work-button: #146c2e;
   --on-work-button: #ffffff;
   --work-edge: transparent;
-  --work-glass: rgba(14, 92, 0, .78);
+  --work-glass: rgba(0, 97, 41, .82);
   --adder-filter: saturate(180%) blur(8px);
   --adder-edge: inset 0 1px 0 rgba(255, 255, 255, .75), inset 0 0 0 1px rgba(255, 255, 255, .34), inset 0 -8px 10px -7px rgba(255, 255, 255, .55);
   --work-rim: var(--adder-edge);
@@ -127,7 +130,10 @@
     --sheet-bg: #1c1c1e;
     --negative: #ff6961;
     --positive: #30d158;
-    --work-glass: rgba(34, 98, 12, .82);
+    --expense-edge: #ff9d96;
+    --work-edge: #6fdc8c;
+    --adder-glass: rgba(184, 24, 24, .84);
+    --work-glass: rgba(0, 99, 42, .84);
     --adder-pressed: inset 0 0 14px 2px rgba(255, 255, 255, .38);
     --due-bg: #35260c;
     --due-edge: #c98a1b;
@@ -186,12 +192,12 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root { --bar-bg: var(--bar-bg-opaque); --bar-filter: none; --glass-panel: var(--bg-grouped); --glass-panel-filter: none; }
 }
-/* The tint in use: text and icons, the soft background, the primary button and its edge, and the glass of the button for an expense. data-env is set on <html> by the build. */
-:root[data-env="prod"] { --tint: #0f766e; --tint-button: #0f766e; --tint-on-button: #ffffff; --tint-soft: #e7f1f0; --tint-edge: transparent; --adder-glass: rgba(0, 88, 82, .78); }
-:root[data-env="dev"] { --tint: #4f46e5; --tint-button: #4f46e5; --tint-on-button: #ffffff; --tint-soft: #edecfc; --tint-edge: transparent; --adder-glass: rgba(62, 50, 216, .78); }
+/* The tint in use: text and icons, the soft background, and the primary button and its edge. data-env is set on <html> by the build. */
+:root[data-env="prod"] { --tint: #0f766e; --tint-button: #0f766e; --tint-on-button: #ffffff; --tint-soft: #e7f1f0; --tint-edge: transparent; }
+:root[data-env="dev"] { --tint: #4f46e5; --tint-button: #4f46e5; --tint-on-button: #ffffff; --tint-soft: #edecfc; --tint-edge: transparent; }
 @media (prefers-color-scheme: dark) {
-  :root[data-env="prod"] { --tint: #5eead4; --tint-soft: #243534; --adder-glass: rgba(11, 95, 88, .82); }
-  :root[data-env="dev"] { --tint: #a5b4fc; --tint-soft: #2c2e39; --tint-edge: #a5b4fc; --work-edge: #8ad46a; --adder-glass: rgba(72, 62, 220, .82); }
+  :root[data-env="prod"] { --tint: #5eead4; --tint-soft: #243534; }
+  :root[data-env="dev"] { --tint: #a5b4fc; --tint-soft: #2c2e39; --tint-edge: #a5b4fc; }
 }
 /* The floating tab bar: item height, capsule, its distance from the screen edge, and the space the content leaves for it. */
 :root {
@@ -203,8 +209,8 @@
 @media (min-width: 768px) and (max-width: 1050px) { :root { --tab-bar-bottom: calc(16px + env(safe-area-inset-bottom)); } }
 /* Solid colour where the bars are solid. After the colours above, so that it wins. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  :root[data-env] { --adder-glass: var(--tint-button); --work-glass: var(--work-button); --adder-filter: none; --adder-edge: inset 0 0 0 1px var(--tint-edge); --work-rim: inset 0 0 0 1px var(--work-edge); --adder-sheen: none; }
+  :root[data-env] { --adder-glass: var(--expense-button); --work-glass: var(--work-button); --adder-filter: none; --adder-edge: inset 0 0 0 1px var(--expense-edge); --work-rim: inset 0 0 0 1px var(--work-edge); --adder-sheen: none; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root[data-env] { --adder-glass: var(--tint-button); --work-glass: var(--work-button); --adder-edge: inset 0 0 0 1px var(--tint-edge); --work-rim: inset 0 0 0 1px var(--work-edge); --adder-sheen: none; }
+  :root[data-env] { --adder-glass: var(--expense-button); --work-glass: var(--work-button); --adder-edge: inset 0 0 0 1px var(--expense-edge); --work-rim: inset 0 0 0 1px var(--work-edge); --adder-sheen: none; }
 }
